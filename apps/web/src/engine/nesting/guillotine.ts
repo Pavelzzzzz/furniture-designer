@@ -1,21 +1,9 @@
-// Guillotine cutting stock algorithm for 2D rectangular parts
-
-export interface Part2D {
-  id: string
-  width: number
-  height: number
-  quantity: number
-  canRotate: boolean
-  grainDirection?: 'horizontal' | 'vertical' | 'none'
-}
-
-export interface Sheet {
-  width: number
-  height: number
-}
+import type { Part } from '@/stores/project'
+import type { NestingAlgorithm } from './algorithms'
 
 export interface PlacedPart {
   partId: string
+  name: string
   x: number
   y: number
   width: number
@@ -24,9 +12,10 @@ export interface PlacedPart {
 }
 
 export interface SheetLayout {
-  sheet: Sheet
+  sheetWidth: number
+  sheetHeight: number
   parts: PlacedPart[]
-  utilization: number // 0-1
+  utilization: number
 }
 
 export interface NestingResult {
@@ -34,27 +23,30 @@ export interface NestingResult {
   totalParts: number
   totalSheets: number
   averageUtilization: number
-  waste: number // total waste area
+  algorithm: NestingAlgorithm
 }
 
 /**
- * Simple guillotine nesting algorithm (shelf-based)
- * Sorts parts by height (descending), places left-to-right, top-to-bottom
+ * Guillotine shelf-based nesting.
+ * Sorts parts by height (desc), places left-to-right, top-to-bottom.
  */
 export function guillotineNest(
-  parts: Part2D[],
-  sheet: Sheet,
-  kerf: number = 3
+  parts: Part[],
+  sheetWidth: number,
+  sheetHeight: number,
+  kerf: number = 3,
+  algorithm: NestingAlgorithm = 'guillotine',
+  allowRotation: boolean = false
 ): NestingResult {
   // Expand quantities
-  const expanded: Array<{ part: Part2D; rotated: boolean }> = []
+  const expanded: Array<{ part: Part; rotated: boolean }> = []
   for (const p of parts) {
     for (let i = 0; i < p.quantity; i++) {
       expanded.push({ part: p, rotated: false })
     }
   }
 
-  // Sort by height descending (guillotine heuristic)
+  // Sort by height descending
   expanded.sort((a, b) => {
     const hA = Math.max(a.part.height, a.part.width)
     const hB = Math.max(b.part.height, b.part.width)
@@ -74,38 +66,35 @@ export function guillotineNest(
     let rotated = false
 
     // Try rotation if allowed
-    if (part.canRotate && w > h) {
+    if (allowRotation && w > h) {
       ;[w, h] = [h, w]
       rotated = true
     }
 
-    // Check if fits on current sheet
     if (!currentSheet) {
-      currentSheet = { sheet: { ...sheet }, parts: [], utilization: 0 }
+      currentSheet = { sheetWidth, sheetHeight, parts: [], utilization: 0 }
       sheets.push(currentSheet)
     }
 
-    // Try to place on current shelf
-    if (currentX + w > sheet.width) {
-      // New shelf
+    // New shelf if needed
+    if (currentX + w > sheetWidth) {
       currentX = 0
       currentY += shelfHeight + kerf
       shelfHeight = 0
     }
 
-    // Check if fits vertically
-    if (currentY + h > sheet.height) {
-      // New sheet
-      currentSheet = { sheet: { ...sheet }, parts: [], utilization: 0 }
+    // New sheet if needed
+    if (currentY + h > sheetHeight) {
+      currentSheet = { sheetWidth, sheetHeight, parts: [], utilization: 0 }
       sheets.push(currentSheet)
       currentX = 0
       currentY = 0
       shelfHeight = 0
     }
 
-    // Place part
     currentSheet.parts.push({
       partId: part.id,
+      name: part.name,
       x: currentX,
       y: currentY,
       width: w,
@@ -125,30 +114,16 @@ export function guillotineNest(
     for (const p of s.parts) {
       usedArea += p.width * p.height
     }
-    s.utilization = usedArea / (s.sheet.width * s.sheet.height)
+    s.utilization = usedArea / (s.sheetWidth * s.sheetHeight)
     totalPartArea += usedArea
-    totalSheetArea += s.sheet.width * s.sheet.height
+    totalSheetArea += s.sheetWidth * s.sheetHeight
   }
 
   return {
     sheets,
     totalParts: expanded.length,
     totalSheets: sheets.length,
-    averageUtilization: totalSheetArea > 0 ? totalPartArea / totalSheetArea : 0,
-    waste: totalSheetArea - totalPartArea
+    averageUtilization: totalSheetArea > 0 ? (totalPartArea / totalSheetArea) * 100 : 0,
+    algorithm
   }
-}
-
-/**
- * Free/irregular nesting using a simple bottom-left heuristic
- * More efficient than guillotine for irregular shapes
- */
-export function freeNest(
-  parts: Part2D[],
-  sheet: Sheet,
-  kerf: number = 3
-): NestingResult {
-  // For MVP, use guillotine as fallback
-  // Full irregular nesting requires polygon clipping (port of DeepNest)
-  return guillotineNest(parts, sheet, kerf)
 }
