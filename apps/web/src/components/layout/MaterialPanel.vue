@@ -1,0 +1,58 @@
+<script setup lang="ts">
+import { useProjectStore } from '@/stores/project'
+import { useUIStore } from '@/stores/ui'
+
+const projectStore = useProjectStore()
+const uiStore = useUIStore()
+
+function addCustomMaterial() {
+  const name = prompt('Название материала:')
+  if (!name) return
+  const thickness = parseFloat(prompt('Толщина (мм):') || '16')
+  const price = parseFloat(prompt('Цена за лист (руб):') || '0')
+  projectStore.project.materials.push({
+    id: crypto.randomUUID(),
+    name,
+    type: 'ldsp',
+    thickness,
+    pricePerSheet: price,
+    sheetSize: { width: 2800, height: 2070 }
+  })
+  uiStore.addToast('success', `Материал добавлен: ${name}`)
+}
+</script>
+
+<template>
+  <div class="flex flex-col h-full">
+    <div class="toolbar-section">
+      <div class="flex items-center justify-between mb-2">
+        <div class="toolbar-title mb-0">Материалы</div>
+        <button class="btn btn-ghost btn-sm" @click="addCustomMaterial">+ Добавить</button>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <div
+          v-for="mat in projectStore.materials"
+          :key="mat.id"
+          class="panel p-3 flex items-center justify-between cursor-pointer hover:shadow-md transition-shadow"
+          :class="{ 'border-l-4 border-l-blue-500': projectStore.project.settings.defaultMaterialId === mat.id }"
+          @click="projectStore.project.settings.defaultMaterialId = mat.id"
+        >
+          <div class="flex items-center gap-3">
+            <div
+              class="w-8 h-8 rounded border border-gray-300"
+              :style="{ backgroundColor: mat.color || '#ddd' }"
+            />
+            <div>
+              <div class="text-sm font-medium">{{ mat.name }}</div>
+              <div class="text-xs text-muted">
+                {{ mat.thickness }}мм · {{ mat.vendor || '—' }} · {{ mat.pricePerSheet ? `${mat.pricePerSheet}₽` : '—' }}
+              </div>
+            </div>
+          </div>
+          <div v-if="projectStore.project.settings.defaultMaterialId === mat.id" class="text-blue-500">✓</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
