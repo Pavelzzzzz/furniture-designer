@@ -1,0 +1,72 @@
+[
+  {
+    "name": "MaxRects BSSF",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 0.7452964782714844,
+    "all_packed": true
+  },
+  {
+    "name": "MaxRects BL",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 0.5202293395996094,
+    "all_packed": true
+  },
+  {
+    "name": "MaxRects BAF",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 0.4525184631347656,
+    "all_packed": true
+  },
+  {
+    "name": "MaxRects BLSF",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 0.4868507385253906,
+    "all_packed": true
+  },
+  {
+    "name": "Guillotine BSSF-SAS",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 0.5002021789550781,
+    "all_packed": true
+  },
+  {
+    "name": "Guillotine BSSF-LAS",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 0.40078163146972656,
+    "all_packed": true
+  },
+  {
+    "name": "Guillotine BAF-SAS",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 0.3924369812011719,
+    "all_packed": true
+  },
+  {
+    "name": "Skyline BL",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 1.6913414001464844,
+    "all_packed": true
+  },
+  {
+    "name": "Skyline MWF",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 1.5499591827392578,
+    "all_packed": true
+  },
+  {
+    "name": "Наш (guillotine.ts)",
+    "sheets": 2,
+    "utilization": 71.46583850931677,
+    "time_ms": 0.5,
+    "all_packed": true
+  }
+]
