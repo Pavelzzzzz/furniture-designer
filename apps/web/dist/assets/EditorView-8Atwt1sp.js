@@ -1,0 +1,1 @@
+import{u as e,_ as o}from"./index-C2kywI2t.js";import{e as t,o as s,f as r,q as a}from"./vue-vendor-BI4oOVAj.js";import"./three-vendor-DaPCGwEs.js";const c={class:"h-full flex flex-col"},p=t({__name:"EditorView",setup(_){return e(),(n,f)=>(s(),r("div",c,[a(o)]))}});export{p as default};
