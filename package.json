@@ -1,0 +1,31 @@
+{
+  "name": "furniture-designer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Online furniture designer 2D/3D → cutting plans + hardware specs",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "preview": "pnpm --filter web preview",
+    "test": "pnpm --filter web test",
+    "test:ui": "pnpm --filter web test:ui",
+    "test:e2e": "pnpm --filter web test:e2e",
+    "lint": "eslint . --cache",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit",
+    "worker:build": "pnpm --filter web worker:build"
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "^3.8.0",
+    "@types/node": "^22.7.0",
+    "eslint": "^9.12.0",
+    "prettier": "^3.3.3",
+    "typescript": "^5.6.2",
+    "vitest": "^2.1.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "packageManager": "pnpm@9.12.0"
+}

@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@engine/*": ["src/engine/*"],
+      "@stores/*": ["src/stores/*"],
+      "@components/*": ["src/components/*"],
+      "@composables/*": ["src/composables/*"]
+    }
+  },
+  "include": ["src/**/*", "vite.config.ts", "vite.worker.config.ts", "*.d.ts"],
+  "exclude": ["node_modules", "dist"]
+}
