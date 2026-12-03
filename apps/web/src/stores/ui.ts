@@ -5,7 +5,7 @@ export const useUIStore = defineStore('ui', () => {
   const showToolbar = ref(true)
   const showSidebar = ref(true)
   const activeTab = ref<'modules' | 'materials' | 'hardware' | 'properties'>('modules')
-  const sidebarTab = ref<'tree' | 'properties' | 'nesting' | 'hardware'>('tree')
+  const sidebarTab = ref<'modules' | 'tree' | 'properties' | 'materials' | 'nesting' | 'hardware'>('modules')
   const theme = ref<'light' | 'dark'>('light')
   const language = ref<'ru' | 'en'>('ru')
   const toasts = ref<Array<{ id: string; type: 'success' | 'error' | 'warning' | 'info'; message: string }>>([])

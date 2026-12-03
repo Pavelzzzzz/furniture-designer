@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useUIStore } from '@/stores/ui'
 import { useProjectStore } from '@/stores/project'
-import ModuleTree from '@/components/layout/ModuleTree.vue'
-import ModuleProperties from '@/components/layout/ModuleProperties.vue'
-import MaterialPanel from '@/components/layout/MaterialPanel.vue'
-import HardwarePanel from '@/components/layout/HardwarePanel.vue'
 
-const importInput = ref<HTMLInputElement | null>(null)
+const route = useRoute()
 const uiStore = useUIStore()
 const projectStore = useProjectStore()
+const importInput = ref<HTMLInputElement | null>(null)
 
-onMounted(() => uiStore.initTheme())
+const navItems = [
+  { name: 'editor', label: 'Конструктор', icon: '◧' },
+  { name: 'nesting', label: 'Раскрой', icon: '▤' },
+  { name: 'hardware', label: 'Фурнитура', icon: '⚙' },
+  { name: 'export', label: 'Экспорт', icon: '↧' },
+  { name: 'settings', label: 'Настройки', icon: '☷' }
+]
 
 function exportProject() {
   const json = projectStore.exportProject()
@@ -51,82 +55,136 @@ function newProject() {
     uiStore.addToast('success', 'Новый проект создан')
   }
 }
+
+function onKeydown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    projectStore.saveToStorage()
+    uiStore.addToast('success', 'Проект сохранён')
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
   <header class="app-header">
-    <div class="flex items-center gap-4">
-      <button class="btn btn-ghost btn-sm" @click="uiStore.toggleToolbar" title="Панель инструментов">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="3" y1="12" x2="21" y2="12"></line>
-          <line x1="3" y1="6" x2="21" y2="6"></line>
-          <line x1="3" y1="18" x2="21" y2="18"></line>
-        </svg>
-      </button>
-      <h1>{{ projectStore.project.name }}</h1>
+    <div class="header-left">
+      <span class="logo">▣</span>
+      <input
+        class="project-name"
+        :value="projectStore.project.name"
+        @input="e => projectStore.project.name = (e.target as HTMLInputElement).value"
+        title="Название проекта"
+      />
     </div>
 
-    <div class="flex items-center gap-2">
-      <button class="btn btn-secondary btn-sm" @click="projectStore.saveToStorage()" title="Сохранить (Ctrl+S)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
-          <polyline points="17 21 17 13 7 13 7 21"></polyline>
-          <polyline points="7 3 7 8 15 8"></polyline>
-        </svg>
-        Сохранить
-      </button>
+    <nav class="main-nav">
+      <router-link
+        v-for="item in navItems"
+        :key="item.name"
+        :to="{ name: item.name }"
+        class="nav-link"
+        :class="{ active: route.name === item.name }"
+      >
+        <span class="nav-icon">{{ item.icon }}</span>
+        <span class="nav-label">{{ item.label }}</span>
+      </router-link>
+    </nav>
 
-      <button class="btn btn-secondary btn-sm" @click="exportProject" title="Экспорт проекта">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="17 8 12 3 7 8"></polyline>
-          <line x1="12" y1="3" x2="12" y2="15"></line>
-        </svg>
+    <div class="header-right">
+      <button class="btn btn-ghost btn-sm" @click="newProject" title="Новый проект">＋</button>
+      <button class="btn btn-ghost btn-sm" @click="importProject" title="Импорт">↥</button>
+      <button class="btn btn-ghost btn-sm" @click="exportProject" title="Экспорт JSON">↧</button>
+      <button
+        class="btn btn-ghost btn-sm"
+        @click="uiStore.setTheme(uiStore.theme === 'light' ? 'dark' : 'light')"
+        :title="uiStore.theme === 'light' ? 'Тёмная тема' : 'Светлая тема'"
+      >
+        {{ uiStore.theme === 'light' ? '☾' : '☀' }}
       </button>
-
-      <button class="btn btn-secondary btn-sm" @click="importProject" title="Импорт проекта">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-      </button>
-
-      <button class="btn btn-secondary btn-sm" @click="newProject" title="Новый проект">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-      </button>
-
-      <div class="tabs" role="tablist">
-        <button role="tab" class="tab" :class="{ active: uiStore.activeTab === 'modules' }" @click="uiStore.setActiveTab('modules')">Модули</button>
-        <button role="tab" class="tab" :class="{ active: uiStore.activeTab === 'materials' }" @click="uiStore.setActiveTab('materials')">Материалы</button>
-        <button role="tab" class="tab" :class="{ active: uiStore.activeTab === 'hardware' }" @click="uiStore.setActiveTab('hardware')">Фурнитура</button>
-        <button role="tab" class="tab" :class="{ active: uiStore.activeTab === 'properties' }" @click="uiStore.setActiveTab('properties')">Свойства</button>
-      </div>
-
-      <button class="btn btn-ghost btn-sm" @click="uiStore.toggleSidebar" title="Боковая панель">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-          <line x1="9" y1="3" x2="9" y2="21"></line>
-        </svg>
-      </button>
+      <input ref="importInput" type="file" accept=".json" class="hidden-input" @change="handleImport" />
     </div>
   </header>
-
-  <template v-if="uiStore.activeTab === 'modules'">
-    <ModuleTree />
-  </template>
-  <template v-if="uiStore.activeTab === 'materials'">
-    <MaterialPanel />
-  </template>
-  <template v-if="uiStore.activeTab === 'hardware'">
-    <HardwarePanel />
-  </template>
-  <template v-if="uiStore.activeTab === 'properties'">
-    <ModuleProperties />
-  </template>
-
-  <input type="file" id="import-file" accept=".json" style="display: none" ref="importInput" @change="handleImport" />
 </template>
+
+<style scoped>
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--header-height);
+  padding: 0 16px;
+  background: var(--color-bg-elevated);
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+  z-index: 100;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 180px;
+}
+
+.logo {
+  font-size: 20px;
+  color: var(--color-primary);
+}
+
+.project-name {
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  width: 100%;
+  min-width: 0;
+}
+
+.project-name:hover { background: var(--color-bg); }
+.project-name:focus { outline: none; background: var(--color-bg); box-shadow: 0 0 0 2px var(--color-primary-light); }
+
+.main-nav {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  justify-content: center;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  transition: all var(--transition-fast);
+}
+
+.nav-link:hover { background: var(--color-bg); color: var(--color-text); text-decoration: none; }
+.nav-link.active { background: var(--color-primary-light); color: var(--color-primary); }
+.nav-icon { font-size: 14px; }
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 180px;
+  justify-content: flex-end;
+}
+
+.hidden-input { display: none; }
+
+@media (max-width: 900px) {
+  .nav-label { display: none; }
+  .header-left, .header-right { min-width: auto; }
+}
+</style>
