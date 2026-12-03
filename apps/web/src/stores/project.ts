@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { generateAllParts } from '@/engine/cabinet/generator'
 
 export interface Material {
   id: string
@@ -143,8 +144,11 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function generateParts() {
-    // This will be implemented by the cabinet engine
+    const materialId = project.value.settings.defaultMaterialId || project.value.materials[0]?.id || ''
+    project.value.parts = generateAllParts(project.value.modules, materialId)
     project.value.updatedAt = Date.now()
+    saveToStorage()
+    return project.value.parts.length
   }
 
   function saveToStorage() {

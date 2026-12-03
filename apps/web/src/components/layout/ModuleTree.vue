@@ -5,69 +5,64 @@ import { useUIStore } from '@/stores/ui'
 const projectStore = useProjectStore()
 const uiStore = useUIStore()
 
-const moduleTypes = [
-  { type: 'cabinet', label: 'Шкаф', icon: '📦' },
-  { type: 'base_cabinet', label: 'Напольный', icon: '🗄️' },
-  { type: 'wall_cabinet', label: 'Навесной', icon: '📐' },
-  { type: 'corner_cabinet', label: 'Угловой', icon: '📐' },
-  { type: 'drawer', label: 'Ящик', icon: '🗃️' },
-  { type: 'shelf', label: 'Полка', icon: '📏' },
-  { type: 'door_swing', label: 'Дверь распашная', icon: '🚪' },
-  { type: 'door_sliding', label: 'Дверь раздвижная', icon: '🚪' }
-] as const
+const iconFor: Record<string, string> = {
+  cabinet: '📦', base_cabinet: '🗄️', wall_cabinet: '📐', corner_cabinet: '📐',
+  drawer: '🗃️', shelf: '📏', door_swing: '🚪', door_sliding: '🚪'
+}
 
-function addModule(type: typeof moduleTypes[number]['type']) {
-  const id = projectStore.addModule({
-    type,
-    name: `${moduleTypes.find(m => m.type === type)?.label || type} ${projectStore.modules.length + 1}`,
-    position: { x: 0, y: 0, z: 0 },
-    rotation: { x: 0, y: 0, z: 0 },
-    dimensions: { width: 800, height: 2400, depth: 600 },
-    parameters: { thickness: 16, backThickness: 3, shelfCount: 0, doorCount: 0 },
-    children: []
-  })
-  projectStore.setCurrentModule(id)
-  uiStore.addToast('success', `Добавлен модуль: ${moduleTypes.find(m => m.type === type)?.label}`)
+function removeModule(id: string) {
+  projectStore.removeModule(id)
+  uiStore.addToast('info', 'Модуль удалён')
 }
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
-    <div class="toolbar-section">
-      <div class="toolbar-title">Модули</div>
-      <div class="grid grid-cols-2 gap-2">
-        <button
-          v-for="m in moduleTypes"
-          :key="m.type"
-          class="btn btn-secondary btn-sm flex items-center justify-center"
-          @click="addModule(m.type)"
-          :title="`Добавить: ${m.label}`"
-        >
-          {{ m.icon }} {{ m.label }}
-        </button>
+  <div class="tree-wrap">
+    <div class="toolbar-title">Дерево модулей</div>
+
+    <div v-if="projectStore.modules.length === 0" class="empty">
+      <p class="text-muted text-sm">Нет модулей.</p>
+      <p class="text-xs text-muted">Добавьте на вкладке «Модули».</p>
+    </div>
+
+    <div v-else class="tree">
+      <div
+        v-for="mod in projectStore.modules"
+        :key="mod.id"
+        class="tree-item"
+        :class="{ selected: projectStore.currentModuleId === mod.id }"
+        @click="projectStore.setCurrentModule(mod.id)"
+      >
+        <span class="icon">{{ iconFor[mod.type] || '📦' }}</span>
+        <span class="tree-name">{{ mod.name }}</span>
+        <span class="tree-dims">{{ mod.dimensions.width }}×{{ mod.dimensions.height }}×{{ mod.dimensions.depth }}</span>
+        <button class="tree-del" title="Удалить" @click.stop="removeModule(mod.id)">✕</button>
       </div>
     </div>
 
-    <div class="toolbar-section flex-1">
-      <div class="toolbar-title">Дерево модулей</div>
-      <div class="tree">
-        <div
-          v-for="mod in projectStore.modules"
-          :key="mod.id"
-          class="tree-item"
-          :class="{ selected: projectStore.currentModuleId === mod.id }"
-          @click="projectStore.setCurrentModule(mod.id)"
-        >
-          <span class="icon">{{ moduleTypes.find(m => m.type === mod.type)?.icon }}</span>
-          <span class="text-sm">{{ mod.name }}</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="toolbar-section">
+    <div class="tree-actions">
       <button class="btn btn-primary btn-sm w-full" @click="projectStore.generateParts()">
         Рассчитать детали
       </button>
     </div>
   </div>
 </template>
+
+<style scoped>
+.tree-wrap { display: flex; flex-direction: column; height: 100%; padding: 12px; }
+.empty { padding: 12px 0; }
+.tree { flex: 1; overflow-y: auto; margin: 8px 0; }
+.tree-item {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px; border-radius: var(--radius-sm);
+  cursor: pointer; font-size: 13px;
+  border-left: 3px solid transparent;
+}
+.tree-item:hover { background: var(--color-bg); }
+.tree-item.selected { background: var(--color-primary-light); border-left-color: var(--color-primary); }
+.tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-dims { font-size: 10px; color: var(--color-text-muted); }
+.tree-del { opacity: 0; border: none; background: transparent; cursor: pointer; color: var(--color-danger); font-size: 12px; }
+.tree-item:hover .tree-del { opacity: 1; }
+.tree-actions { padding-top: 8px; border-top: 1px solid var(--color-border); }
+</style>
