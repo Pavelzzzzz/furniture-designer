@@ -65,10 +65,14 @@ export function guillotineNest(
     let h = part.height
     let rotated = false
 
-    // Try rotation if allowed
-    if (allowRotation && w > h) {
-      ;[w, h] = [h, w]
-      rotated = true
+    // Rotate to fit the sheet: swap only if the original orientation
+    // doesn't fit but the rotated one does.
+    if (allowRotation) {
+      const fits = (pw: number, ph: number) => pw <= sheetWidth && ph <= sheetHeight
+      if (!fits(w, h) && fits(h, w)) {
+        ;[w, h] = [h, w]
+        rotated = true
+      }
     }
 
     if (!currentSheet) {
