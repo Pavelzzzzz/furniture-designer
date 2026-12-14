@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GHCR for new furniture-designer image (every 2 min)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

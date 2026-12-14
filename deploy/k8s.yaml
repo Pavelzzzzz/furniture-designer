@@ -1,0 +1,60 @@
+# furniture-designer on k3s @ DEPLOY_HOST
+# Image built by GitHub Actions -> ghcr.io/pavelzzzzz/furniture-designer
+# Deploy automation: deploy/furniture-deploy.sh + systemd timer (see setup-100.sh)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: furniture-designer
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: furniture-designer
+  namespace: furniture-designer
+  labels:
+    app: furniture-designer
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: furniture-designer
+  template:
+    metadata:
+      labels:
+        app: furniture-designer
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/pavelzzzzz/furniture-designer:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 2
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: furniture-designer
+  namespace: furniture-designer
+spec:
+  type: NodePort
+  selector:
+    app: furniture-designer
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: 30100
