@@ -28,7 +28,7 @@ fi
 HDRS=()
 [[ -n "$AUTHH" ]] && HDRS+=(-H "$AUTHH")
 DIGEST=$(curl -fsSI -m 15 ${HDRS[@]+"${HDRS[@]}"} \
-    -H "Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+    -H "Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json" \
     "https://ghcr.io/v2/$REPO/manifests/$TAG" 2>/dev/null \
     | tr -d '\r' | awk 'tolower($1)=="docker-content-digest:"{print $2}' || true)
 
