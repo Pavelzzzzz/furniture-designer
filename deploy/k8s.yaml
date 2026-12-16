@@ -28,7 +28,10 @@ spec:
       containers:
         - name: web
           image: ghcr.io/pavelzzzzz/furniture-designer:latest
-          imagePullPolicy: IfNotPresent
+          # Always: mutable tag `latest` — kubelet must re-check the registry on every
+          # pod start, otherwise IfNotPresent silently serves a stale image (see incident
+          # 2026-12-15: blank page because the new bundle never reached the node).
+          imagePullPolicy: Always
           ports:
             - containerPort: 80
           resources:
