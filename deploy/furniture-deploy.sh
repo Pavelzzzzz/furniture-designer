@@ -79,7 +79,9 @@ case "$POD_IMAGE_ID" in
 esac
 
 # 2) the served HTML must reference an entry bundle that actually exists in the container
-ENTRY_JS=$(kubectl -n "$NS" exec "$POD" -- sh -c 'grep -o "/assets/index-[^"]*\.js" /usr/share/nginx/html/index.html | head -1' || true)
+#    (no intermediate shell inside the container — avoids quoting issues; grep -oE prints
+#    one match per line, head takes the first)
+ENTRY_JS=$(kubectl -n "$NS" exec "$POD" -- grep -oE '/assets/index-[A-Za-z0-9_-]+\.js' /usr/share/nginx/html/index.html 2>/dev/null | head -1 | tr -d '[:space:]' || true)
 if [[ -z "$ENTRY_JS" ]]; then
     die "entry bundle not found in served index.html — rolling back"
 fi
