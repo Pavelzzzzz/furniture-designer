@@ -1,6 +1,6 @@
 # furniture-designer on k3s (NodePort 30100)
 # Image built by GitHub Actions -> ghcr.io/pavelzzzzz/furniture-designer
-# Deploy automation: deploy/furniture-deploy.sh + systemd timer (see setup-100.sh)
+# Deploy automation: deploy/furniture-deploy.sh + systemd timer (see setup-node.sh)
 apiVersion: v1
 kind: Namespace
 metadata:
