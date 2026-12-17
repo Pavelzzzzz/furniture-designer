@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import type { VisualRole } from '@/engine/cabinet/visuals'
+import type { Module } from '@/stores/project'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { buildModuleVisuals, visualKey } from '@/engine/cabinet/visuals'
 import { magnetSnap, toSnapBox } from '@/engine/snap'
 import { useProjectStore } from '@/stores/project'
 
@@ -125,10 +128,87 @@ function animate() {
   renderer.render(scene, camera)
 }
 
+const ROLE_COLORS: Record<VisualRole, number> = {
+  body: 0xD4A574,
+  back: 0xBC8F5E,
+  front: 0xE3BE96,
+  handle: 0x4B5563,
+}
+const HIGHLIGHT_COLOR = 0x2563EB
+
+function createMaterial(role: VisualRole): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color: ROLE_COLORS[role],
+    roughness: 0.75,
+    metalness: 0.05,
+  })
+}
+
+/** Remove and dispose all panel meshes of a module group (keeps the outline edges). */
+function disposeParts(group: THREE.Group) {
+  const parts = group.userData.parts as THREE.Mesh[] | undefined
+  if (parts) {
+    for (const mesh of parts) {
+      group.remove(mesh)
+      mesh.geometry.dispose()
+    }
+  }
+  const materials = group.userData.materials as THREE.Material[] | undefined
+  if (materials) {
+    for (const mat of materials) mat.dispose()
+  }
+  group.userData.parts = []
+  group.userData.materials = []
+}
+
+/** Rebuild the module's panel meshes from its type, dimensions and parameters. */
+function buildParts(group: THREE.Group, mod: Module) {
+  disposeParts(group)
+  const materialsByRole = new Map<VisualRole, THREE.MeshStandardMaterial>()
+  const materials: THREE.MeshStandardMaterial[] = []
+  const parts: THREE.Mesh[] = []
+  for (const b of buildModuleVisuals(mod)) {
+    let material = materialsByRole.get(b.role)
+    if (!material) {
+      material = createMaterial(b.role)
+      materialsByRole.set(b.role, material)
+      materials.push(material)
+    }
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(b.width / 1000, b.height / 1000, b.depth / 1000),
+      material,
+    )
+    mesh.position.set(b.x / 1000, b.y / 1000, b.z / 1000)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    mesh.userData.moduleId = mod.id
+    group.add(mesh)
+    parts.push(mesh)
+  }
+  group.userData.parts = parts
+  group.userData.materials = materials
+}
+
+function applyHighlight(group: THREE.Group, selected: boolean) {
+  const materials = group.userData.materials as
+    THREE.MeshStandardMaterial[] | undefined
+  if (materials) {
+    for (const mat of materials) {
+      mat.emissive.setHex(selected ? HIGHLIGHT_COLOR : 0x000000)
+      mat.emissiveIntensity = selected ? 0.35 : 0
+    }
+  }
+  const edges = group.userData.edges as THREE.LineSegments
+  const lineMat = edges.material as THREE.LineBasicMaterial | undefined
+  if (lineMat)
+    lineMat.color.setHex(selected ? 0x1D4ED8 : 0x92400E)
+}
+
 /**
  * Reconcile scene objects with the store modules in place:
- * geometries are rebuilt only when dimensions change, transforms are updated
- * every sync (cheap), so drag gestures don't churn GPU resources.
+ * geometries are rebuilt only when dimensions or layout parameters change,
+ * transforms are updated every sync (cheap), so drag gestures don't churn
+ * GPU resources.
  */
 function syncModules() {
   if (!scene)
@@ -142,51 +222,46 @@ function syncModules() {
     let group = moduleObjects.get(mod.id)
     if (!group) {
       group = new THREE.Group()
-      const mesh = new THREE.Mesh()
-      mesh.userData.moduleId = mod.id
-      mesh.castShadow = true
-      mesh.receiveShadow = true
       const edges = new THREE.LineSegments()
-      group.add(mesh)
       group.add(edges)
-      group.userData.mesh = mesh
       group.userData.edges = edges
-      group.userData.dims = ''
+      group.userData.visualKey = ''
+      group.userData.dimsKey = ''
+      group.userData.parts = []
+      group.userData.materials = []
       moduleObjects.set(mod.id, group)
       scene.add(group)
     }
 
-    const mesh = group.userData.mesh as THREE.Mesh
     const edges = group.userData.edges as THREE.LineSegments
-    moduleMeshes.push(mesh)
 
-    // Geometry only depends on dimensions — rebuild when they change.
+    // Panel meshes only depend on type, dimensions and layout parameters.
+    const key = visualKey(mod)
+    if (group.userData.visualKey !== key) {
+      group.userData.visualKey = key
+      buildParts(group, mod)
+    }
+    for (const part of group.userData.parts as THREE.Mesh[])
+      moduleMeshes.push(part)
+
+    // Bounding-box outline only depends on dimensions.
     const dims = mod.dimensions
     const dimsKey = `${dims.width}x${dims.height}x${dims.depth}`
-    if (group.userData.dims !== dimsKey) {
-      group.userData.dims = dimsKey
-      const geo = new THREE.BoxGeometry(
+    if (group.userData.dimsKey !== dimsKey) {
+      group.userData.dimsKey = dimsKey
+      const boxGeo = new THREE.BoxGeometry(
         dims.width / 1000,
         dims.height / 1000,
         dims.depth / 1000,
-      );
-      (mesh.geometry as THREE.BufferGeometry | undefined)?.dispose()
-      mesh.geometry = geo
-      const edgeGeo = new THREE.EdgesGeometry(geo);
+      )
+      const edgeGeo = new THREE.EdgesGeometry(boxGeo)
+      boxGeo.dispose();
       (edges.geometry as THREE.BufferGeometry | undefined)?.dispose()
       edges.geometry = edgeGeo
     }
 
     // Selection appearance
-    const selected = mod.id === projectStore.currentModuleId
-    const mat = mesh.material as THREE.MeshStandardMaterial | undefined
-    if (mat) {
-      mat.color.setHex(selected ? 0x2563EB : 0xD4A574)
-      mat.opacity = selected ? 0.9 : 0.6
-    }
-    const lineMat = edges.material as THREE.LineBasicMaterial | undefined
-    if (lineMat)
-      lineMat.color.setHex(selected ? 0x1D4ED8 : 0x92400E)
+    applyHighlight(group, mod.id === projectStore.currentModuleId)
 
     // Transform: X/Z are horizontal (mm → m), Y is elevation above the floor.
     group.position.set(
@@ -202,11 +277,9 @@ function syncModules() {
     if (seen.has(id))
       continue
     scene.remove(group)
-    const mesh = group.userData.mesh as THREE.Mesh
-    const edges = group.userData.edges as THREE.LineSegments;
-    (mesh.geometry as THREE.BufferGeometry | undefined)?.dispose();
-    (edges.geometry as THREE.BufferGeometry | undefined)?.dispose();
-    (mesh.material as THREE.Material | undefined)?.dispose();
+    disposeParts(group)
+    const edges = group.userData.edges as THREE.LineSegments
+    edges.geometry?.dispose();
     (edges.material as THREE.Material | undefined)?.dispose()
     moduleObjects.delete(id)
   }

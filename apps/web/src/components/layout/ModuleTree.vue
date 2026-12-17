@@ -1,20 +1,10 @@
 <script setup lang="ts">
+import { modulePreset } from '@/engine/cabinet/presets'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
 const uiStore = useUIStore()
-
-const iconFor: Record<string, string> = {
-  cabinet: '📦',
-  base_cabinet: '🗄️',
-  wall_cabinet: '📐',
-  corner_cabinet: '📐',
-  drawer: '🗃️',
-  shelf: '📏',
-  door_swing: '🚪',
-  door_sliding: '🚪',
-}
 
 function removeModule(id: string) {
   projectStore.deleteModule(id)
@@ -45,17 +35,26 @@ function removeModule(id: string) {
         :class="{ selected: projectStore.currentModuleId === mod.id }"
         @click="projectStore.setCurrentModule(mod.id)"
       >
-        <span class="icon">{{ iconFor[mod.type] || '📦' }}</span>
+        <span class="icon">{{ modulePreset(mod.type).icon }}</span>
         <span class="tree-name">{{ mod.name }}</span>
-        <span class="tree-dims">{{ mod.dimensions.width }}×{{ mod.dimensions.height }}×{{ mod.dimensions.depth }}</span>
-        <button class="tree-del" title="Удалить" @click.stop="removeModule(mod.id)">
+        <span class="tree-dims">{{ mod.dimensions.width }}×{{ mod.dimensions.height }}×{{
+          mod.dimensions.depth
+        }}</span>
+        <button
+          class="tree-del"
+          title="Удалить"
+          @click.stop="removeModule(mod.id)"
+        >
           ✕
         </button>
       </div>
     </div>
 
     <div class="tree-actions">
-      <button class="btn btn-primary btn-sm w-full" @click="projectStore.generateParts()">
+      <button
+        class="btn btn-primary btn-sm w-full"
+        @click="projectStore.generateParts()"
+      >
         Рассчитать детали
       </button>
     </div>

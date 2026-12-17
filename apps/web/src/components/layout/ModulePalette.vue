@@ -1,23 +1,15 @@
 <script setup lang="ts">
+import type { ModuleType } from '@/engine/cabinet/presets'
+import { MODULE_PRESETS, modulePreset } from '@/engine/cabinet/presets'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
 const uiStore = useUIStore()
 
-const moduleTypes = [
-  { type: 'cabinet', label: 'Шкаф', icon: '📦' },
-  { type: 'base_cabinet', label: 'Напольный', icon: '🗄️' },
-  { type: 'wall_cabinet', label: 'Навесной', icon: '📐' },
-  { type: 'corner_cabinet', label: 'Угловой', icon: '📐' },
-  { type: 'drawer', label: 'Ящик', icon: '🗃️' },
-  { type: 'shelf', label: 'Полка', icon: '📏' },
-  { type: 'door_swing', label: 'Дверь распашная', icon: '🚪' },
-  { type: 'door_sliding', label: 'Дверь раздвижная', icon: '🚪' },
-] as const
-
-function addModule(type: (typeof moduleTypes)[number]['type']) {
-  const width = 800
+function addModule(type: ModuleType) {
+  const preset = modulePreset(type)
+  const width = preset.dimensions.width
   // Place new modules in a row: their left edge touches the right edge
   // of the rightmost existing module (position.x is the center).
   let rightEdge = 0
@@ -25,23 +17,15 @@ function addModule(type: (typeof moduleTypes)[number]['type']) {
     rightEdge = Math.max(rightEdge, m.position.x + m.dimensions.width / 2)
   const id = projectStore.addModule({
     type,
-    name: `${moduleTypes.find(m => m.type === type)?.label || type} ${projectStore.modules.length + 1}`,
-    position: { x: rightEdge + width / 2, y: 0, z: 0 },
+    name: `${preset.label} ${projectStore.modules.length + 1}`,
+    position: { x: rightEdge + width / 2, y: preset.elevation, z: 0 },
     rotation: { x: 0, y: 0, z: 0 },
-    dimensions: { width, height: 2400, depth: 600 },
-    parameters: {
-      thickness: 16,
-      backThickness: 3,
-      shelfCount: 0,
-      doorCount: 0,
-    },
+    dimensions: { ...preset.dimensions },
+    parameters: { ...preset.parameters },
     children: [],
   })
   projectStore.setCurrentModule(id)
-  uiStore.addToast(
-    'success',
-    `Добавлен модуль: ${moduleTypes.find(m => m.type === type)?.label}`,
-  )
+  uiStore.addToast('success', `Добавлен модуль: ${preset.label}`)
 }
 </script>
 
@@ -52,14 +36,14 @@ function addModule(type: (typeof moduleTypes)[number]['type']) {
     </div>
     <div class="palette-grid">
       <button
-        v-for="m in moduleTypes"
-        :key="m.type"
+        v-for="p in MODULE_PRESETS"
+        :key="p.type"
         class="palette-btn"
-        :title="`Добавить: ${m.label}`"
-        @click="addModule(m.type)"
+        :title="`Добавить: ${p.label}`"
+        @click="addModule(p.type)"
       >
-        <span class="palette-icon">{{ m.icon }}</span>
-        <span class="palette-label">{{ m.label }}</span>
+        <span class="palette-icon">{{ p.icon }}</span>
+        <span class="palette-label">{{ p.label }}</span>
       </button>
     </div>
   </div>
