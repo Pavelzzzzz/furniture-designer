@@ -66,9 +66,6 @@ importers:
       '@playwright/test':
         specifier: ^1.47.2
         version: 1.65.2
-      '@types/fabric':
-        specifier: ^5.3.7
-        version: 5.3.11
       '@types/three':
         specifier: ^0.169.0
         version: 0.169.0
@@ -1242,9 +1239,6 @@ packages:
 
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
-
-  '@types/fabric@5.3.11':
-    resolution: {integrity: sha512-dvicyfS0rDW2KGnwXGz+t+ckMGZUtHzhp8XvaM99R1TsYVsIenf96PbEWCNMHknR6a3/lyYwh1APxxm+DqRkpw==}
 
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
@@ -5504,8 +5498,6 @@ snapshots:
   '@types/draco3d@1.4.10': {}
 
   '@types/estree@1.0.11': {}
-
-  '@types/fabric@5.3.11': {}
 
   '@types/json-schema@7.0.15': {}
 

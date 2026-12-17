@@ -16,18 +16,32 @@ const moduleTypes = [
   { type: 'door_sliding', label: 'Дверь раздвижная', icon: '🚪' },
 ] as const
 
-function addModule(type: typeof moduleTypes[number]['type']) {
+function addModule(type: (typeof moduleTypes)[number]['type']) {
+  const width = 800
+  // Place new modules in a row: their left edge touches the right edge
+  // of the rightmost existing module (position.x is the center).
+  let rightEdge = 0
+  for (const m of projectStore.modules)
+    rightEdge = Math.max(rightEdge, m.position.x + m.dimensions.width / 2)
   const id = projectStore.addModule({
     type,
     name: `${moduleTypes.find(m => m.type === type)?.label || type} ${projectStore.modules.length + 1}`,
-    position: { x: 0, y: 0, z: 0 },
+    position: { x: rightEdge + width / 2, y: 0, z: 0 },
     rotation: { x: 0, y: 0, z: 0 },
-    dimensions: { width: 800, height: 2400, depth: 600 },
-    parameters: { thickness: 16, backThickness: 3, shelfCount: 0, doorCount: 0 },
+    dimensions: { width, height: 2400, depth: 600 },
+    parameters: {
+      thickness: 16,
+      backThickness: 3,
+      shelfCount: 0,
+      doorCount: 0,
+    },
     children: [],
   })
   projectStore.setCurrentModule(id)
-  uiStore.addToast('success', `Добавлен модуль: ${moduleTypes.find(m => m.type === type)?.label}`)
+  uiStore.addToast(
+    'success',
+    `Добавлен модуль: ${moduleTypes.find(m => m.type === type)?.label}`,
+  )
 }
 </script>
 
@@ -52,15 +66,40 @@ function addModule(type: typeof moduleTypes[number]['type']) {
 </template>
 
 <style scoped>
-.palette { padding: 12px; }
-.palette-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
-.palette-btn {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 8px 4px; border: 1px solid var(--color-border);
-  border-radius: var(--radius-md); background: var(--color-bg);
-  cursor: pointer; font-family: inherit; transition: all var(--transition-fast);
+.palette {
+  padding: 12px;
 }
-.palette-btn:hover { border-color: var(--color-primary); background: var(--color-primary-light); }
-.palette-icon { font-size: 18px; line-height: 1; }
-.palette-label { font-size: 10px; color: var(--color-text-muted); text-align: center; line-height: 1.2; }
+.palette-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
+}
+.palette-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  cursor: pointer;
+  font-family: inherit;
+  transition: all var(--transition-fast);
+}
+.palette-btn:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+.palette-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+.palette-label {
+  font-size: 10px;
+  color: var(--color-text-muted);
+  text-align: center;
+  line-height: 1.2;
+}
 </style>

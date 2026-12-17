@@ -18,7 +18,14 @@ export interface Material {
 export interface HardwareItem {
   id: string
   name: string
-  category: 'hinge' | 'drawer_slide' | 'lift_system' | 'sliding_door' | 'leg' | 'connector' | 'handle'
+  category:
+    | 'hinge'
+    | 'drawer_slide'
+    | 'lift_system'
+    | 'sliding_door'
+    | 'leg'
+    | 'connector'
+    | 'handle'
   brand: 'blum' | 'hettich' | 'gtv' | 'boyard' | 'generic'
   article: string
   specs: Record<string, string | number | boolean>
@@ -42,7 +49,14 @@ export interface Part {
 export interface Module {
   id: string
   type:
-    'cabinet' | 'wall_cabinet' | 'base_cabinet' | 'corner_cabinet' | 'drawer' | 'shelf' | 'door_swing' | 'door_sliding'
+    | 'cabinet'
+    | 'wall_cabinet'
+    | 'base_cabinet'
+    | 'corner_cabinet'
+    | 'drawer'
+    | 'shelf'
+    | 'door_swing'
+    | 'door_sliding'
   name: string
   position: { x: number, y: number, z: number }
   rotation: { x: number, y: number, z: number }
@@ -88,6 +102,81 @@ export const useProjectStore = defineStore('project', () => {
   })
 
   const currentModuleId = ref<string | null>(null)
+
+  // --- Undo/redo history ---
+  const HISTORY_LIMIT = 100
+  // Consecutive commits with the same tag inside this window collapse into one undo step.
+  const COALESCE_MS = 800
+  const historyPast = ref<Module[][]>([])
+  const historyFuture = ref<Module[][]>([])
+  let lastHistoryTag = ''
+  let lastHistoryTime = 0
+
+  const canUndo = computed(() => historyPast.value.length > 0)
+  const canRedo = computed(() => historyFuture.value.length > 0)
+
+  function cloneModules(list: Module[]): Module[] {
+    return list.map(m => ({
+      ...m,
+      position: { ...m.position },
+      rotation: { ...m.rotation },
+      dimensions: { ...m.dimensions },
+      parameters: { ...m.parameters },
+      children: [...m.children],
+    }))
+  }
+
+  /**
+   * Snapshot the current modules array BEFORE a mutation.
+   * Calls sharing a tag within COALESCE_MS are coalesced into a single undo step
+   * (used for drag gestures and arrow-key nudges); an empty tag always pushes.
+   */
+  function commitHistory(tag = '') {
+    const now = Date.now()
+    if (
+      tag !== ''
+      && tag === lastHistoryTag
+      && now - lastHistoryTime < COALESCE_MS
+    ) {
+      lastHistoryTime = now // sliding window: a continuous gesture stays one step
+      return
+    }
+    historyPast.value.push(cloneModules(project.value.modules))
+    if (historyPast.value.length > HISTORY_LIMIT)
+      historyPast.value.shift()
+    historyFuture.value = []
+    lastHistoryTag = tag
+    lastHistoryTime = now
+  }
+
+  function resetHistory() {
+    historyPast.value = []
+    historyFuture.value = []
+    lastHistoryTag = ''
+    lastHistoryTime = 0
+  }
+
+  function undo(): boolean {
+    if (historyPast.value.length === 0)
+      return false
+    historyFuture.value.push(cloneModules(project.value.modules))
+    project.value.modules = historyPast.value.pop()!
+    lastHistoryTag = '' // next commit starts a fresh step
+    project.value.updatedAt = Date.now()
+    saveToStorage()
+    return true
+  }
+
+  function redo(): boolean {
+    if (historyFuture.value.length === 0)
+      return false
+    historyPast.value.push(cloneModules(project.value.modules))
+    project.value.modules = historyFuture.value.pop()!
+    lastHistoryTag = ''
+    project.value.updatedAt = Date.now()
+    saveToStorage()
+    return true
+  }
 
   const modules = computed(() => project.value.modules)
   const materials = computed(() => project.value.materials)
@@ -232,9 +321,11 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function addModule(module: Omit<Module, 'id'>) {
+    commitHistory()
     const newModule: Module = { ...module, id: crypto.randomUUID() }
     project.value.modules.push(newModule)
     project.value.updatedAt = Date.now()
+    saveToStorage()
     return newModule.id
   }
 
@@ -247,12 +338,37 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  /** Move a module in 3D space (mm). Rapid calls for one module coalesce into a single undo step. */
+  function moveModule(
+    id: string,
+    position: { x: number, y: number, z: number },
+  ) {
+    commitHistory(`move-${id}`)
+    updateModule(id, { position })
+  }
+
+  /** Rotate a module around the Y axis (degrees). Rapid calls for one module coalesce. */
+  function rotateModuleY(id: string, y: number) {
+    commitHistory(`rotate-${id}`)
+    const mod = project.value.modules.find(m => m.id === id)
+    if (mod)
+      updateModule(id, { rotation: { ...mod.rotation, y } })
+  }
+
   function deleteModule(id: string) {
-    project.value.modules = project.value.modules.filter(m => m.id !== id)
-    // Also delete children recursively
-    const childrenToDelete = project.value.modules.filter(m => m.parentId === id).map(m => m.id)
-    childrenToDelete.forEach(deleteModule)
+    commitHistory()
+    deleteModuleRecursive(id)
     project.value.updatedAt = Date.now()
+    saveToStorage()
+  }
+
+  function deleteModuleRecursive(id: string) {
+    // Also delete children recursively
+    const childrenToDelete = project.value.modules
+      .filter(m => m.parentId === id)
+      .map(m => m.id)
+    project.value.modules = project.value.modules.filter(m => m.id !== id)
+    childrenToDelete.forEach(childId => deleteModuleRecursive(childId))
   }
 
   function setCurrentModule(id: string | null) {
@@ -260,7 +376,10 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function generateParts() {
-    const materialId = project.value.settings.defaultMaterialId || project.value.materials[0]?.id || ''
+    const materialId
+      = project.value.settings.defaultMaterialId
+        || project.value.materials[0]?.id
+        || ''
     project.value.parts = generateAllParts(project.value.modules, materialId)
     project.value.updatedAt = Date.now()
     saveToStorage()
@@ -284,10 +403,9 @@ export const useProjectStore = defineStore('project', () => {
       return null
     if (!Array.isArray(r.hardware) || !Array.isArray(r.parts))
       return null
-    const settings = (typeof r.settings === 'object' && r.settings !== null ? r.settings : {}) as Record<
-      string,
-      unknown
-    >
+    const settings = (
+      typeof r.settings === 'object' && r.settings !== null ? r.settings : {}
+    ) as Record<string, unknown>
     return {
       id: typeof r.id === 'string' ? r.id : crypto.randomUUID(),
       name: typeof r.name === 'string' ? r.name : 'Новый проект',
@@ -298,11 +416,18 @@ export const useProjectStore = defineStore('project', () => {
       hardware: r.hardware as HardwareItem[],
       parts: r.parts as Part[],
       settings: {
-        defaultMaterialId: typeof settings.defaultMaterialId === 'string' ? settings.defaultMaterialId : '',
-        edgeBandingThickness: typeof settings.edgeBandingThickness === 'number' ? settings.edgeBandingThickness : 0.8,
+        defaultMaterialId:
+          typeof settings.defaultMaterialId === 'string'
+            ? settings.defaultMaterialId
+            : '',
+        edgeBandingThickness:
+          typeof settings.edgeBandingThickness === 'number'
+            ? settings.edgeBandingThickness
+            : 0.8,
         sawKerf: typeof settings.sawKerf === 'number' ? settings.sawKerf : 3,
         grainDirection:
-          settings.grainDirection === 'horizontal' || settings.grainDirection === 'vertical'
+          settings.grainDirection === 'horizontal'
+          || settings.grainDirection === 'vertical'
             ? settings.grainDirection
             : 'vertical',
       },
@@ -314,9 +439,12 @@ export const useProjectStore = defineStore('project', () => {
     if (saved) {
       try {
         const parsed = sanitizeProject(JSON.parse(saved))
-        if (parsed)
+        if (parsed) {
           project.value = parsed
-        else console.warn('Stored project failed validation; keeping defaults')
+          resetHistory()
+        } else {
+          console.warn('Stored project failed validation; keeping defaults')
+        }
       } catch {
         // Ignore corrupted data
       }
@@ -339,6 +467,7 @@ export const useProjectStore = defineStore('project', () => {
         return false
       project.value = imported
       project.value.updatedAt = Date.now()
+      resetHistory()
       saveToStorage()
       return true
     } catch {
@@ -363,6 +492,7 @@ export const useProjectStore = defineStore('project', () => {
         grainDirection: 'vertical',
       },
     }
+    resetHistory()
     saveToStorage()
   }
 
@@ -376,6 +506,12 @@ export const useProjectStore = defineStore('project', () => {
     addModule,
     updateModule,
     deleteModule,
+    moveModule,
+    rotateModuleY,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
     setCurrentModule,
     generateParts,
     saveToStorage,

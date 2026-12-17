@@ -60,7 +60,11 @@ describe('project store', () => {
     store.updateModule(id, { name: 'Новое имя' })
     expect(store.project.modules[0]!.name).toBe('Новое имя')
     // dimensions preserved
-    expect(store.project.modules[0]!.dimensions).toEqual({ width: 800, height: 720, depth: 400 })
+    expect(store.project.modules[0]!.dimensions).toEqual({
+      width: 800,
+      height: 720,
+      depth: 400,
+    })
   })
 
   it('updateModule on unknown id is a no-op', () => {
@@ -120,7 +124,13 @@ describe('project store', () => {
     // modules/materials/hardware/parts must be arrays
     globalThis.localStorage.setItem(
       'furniture-project',
-      JSON.stringify({ id: 'x', modules: 'nope', materials: [], hardware: [], parts: [] }),
+      JSON.stringify({
+        id: 'x',
+        modules: 'nope',
+        materials: [],
+        hardware: [],
+        parts: [],
+      }),
     )
     const store = useProjectStore()
     store.loadFromStorage()
@@ -133,7 +143,115 @@ describe('project store', () => {
     const store = useProjectStore()
     expect(store.importProject('%%%')).toBe(false)
     expect(store.importProject('{"id":"x"}')).toBe(false) // missing required arrays
-    expect(store.importProject(JSON.stringify({ modules: [], materials: [], hardware: [], parts: [] }))).toBe(true)
+    expect(
+      store.importProject(
+        JSON.stringify({ modules: [], materials: [], hardware: [], parts: [] }),
+      ),
+    ).toBe(true)
     expect(store.project.modules).toHaveLength(0)
+  })
+})
+
+describe('project store undo/redo history', () => {
+  it('undo reverts addModule and redo restores it', () => {
+    const store = useProjectStore()
+    expect(store.canUndo).toBe(false)
+    expect(store.canRedo).toBe(false)
+    expect(store.undo()).toBe(false)
+    expect(store.redo()).toBe(false)
+
+    const id = store.addModule(baseModule())
+    expect(store.canUndo).toBe(true)
+    expect(store.project.modules).toHaveLength(1)
+
+    expect(store.undo()).toBe(true)
+    expect(store.project.modules).toHaveLength(0)
+    expect(store.canRedo).toBe(true)
+
+    expect(store.redo()).toBe(true)
+    expect(store.project.modules).toHaveLength(1)
+    expect(store.project.modules[0]!.id).toBe(id)
+  })
+
+  it('undo restores a deleted module', () => {
+    const store = useProjectStore()
+    const id = store.addModule(baseModule())
+    store.deleteModule(id)
+    expect(store.project.modules).toHaveLength(0)
+
+    store.undo()
+    expect(store.project.modules).toHaveLength(1)
+    expect(store.project.modules[0]!.id).toBe(id)
+  })
+
+  it('rapid moveModule calls coalesce into a single undo step', () => {
+    const store = useProjectStore()
+    const id = store.addModule(baseModule())
+    // one entry from addModule, then a burst of moves collapses into one
+    for (const x of [100, 200, 300, 400]) {
+      store.moveModule(id, { x, y: 0, z: 0 })
+    }
+    expect(store.project.modules[0]!.position.x).toBe(400)
+
+    store.undo() // collapses the whole drag burst
+    expect(store.project.modules[0]!.position.x).toBe(0)
+  })
+
+  it('rapid rotateModuleY calls coalesce into a single undo step', () => {
+    const store = useProjectStore()
+    const id = store.addModule(baseModule())
+    store.rotateModuleY(id, 30)
+    store.rotateModuleY(id, 60)
+    store.rotateModuleY(id, 90)
+    expect(store.project.modules[0]!.rotation.y).toBe(90)
+
+    store.undo()
+    expect(store.project.modules[0]!.rotation.y).toBe(0)
+  })
+
+  it('a new mutation clears the redo stack', () => {
+    const store = useProjectStore()
+    const id = store.addModule(baseModule())
+    store.undo()
+    expect(store.canRedo).toBe(true)
+
+    store.addModule(baseModule({ name: 'Другой' }))
+    expect(store.canRedo).toBe(false)
+    expect(store.redo()).toBe(false)
+    expect(store.project.modules).toHaveLength(1)
+    expect(id).toBeTruthy()
+  })
+
+  it('history is capped at HISTORY_LIMIT steps', () => {
+    const store = useProjectStore()
+    for (let i = 0; i < 105; i++) {
+      store.addModule(baseModule({ name: `M${i}` }))
+    }
+    expect(store.project.modules).toHaveLength(105)
+
+    let undos = 0
+    while (store.undo()) {
+      undos++
+    }
+    expect(undos).toBe(100)
+    expect(store.project.modules).toHaveLength(5)
+  })
+
+  it('loadFromStorage and importProject reset the history', () => {
+    const store = useProjectStore()
+    store.addModule(baseModule())
+    expect(store.canUndo).toBe(true)
+
+    store.loadFromStorage()
+    expect(store.canUndo).toBe(false)
+    expect(store.canRedo).toBe(false)
+
+    store.addModule(baseModule())
+    expect(
+      store.importProject(
+        JSON.stringify({ modules: [], materials: [], hardware: [], parts: [] }),
+      ),
+    ).toBe(true)
+    expect(store.canUndo).toBe(false)
   })
 })

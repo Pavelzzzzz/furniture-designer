@@ -5,12 +5,14 @@ import MaterialPanel from './MaterialPanel.vue'
 import ModulePalette from './ModulePalette.vue'
 import ModuleProperties from './ModuleProperties.vue'
 import ModuleTree from './ModuleTree.vue'
+import Plan2D from './Plan2D.vue'
 
 const uiStore = useUIStore()
 
 const tabs = [
   { id: 'modules', label: 'Модули' },
   { id: 'tree', label: 'Дерево' },
+  { id: 'plan', label: 'План' },
   { id: 'properties', label: 'Свойства' },
   { id: 'materials', label: 'Материал' },
   { id: 'hardware', label: 'Фурнитура' },
@@ -34,6 +36,7 @@ const tabs = [
     <div class="sidebar-body">
       <ModulePalette v-if="uiStore.sidebarTab === 'modules'" />
       <ModuleTree v-else-if="uiStore.sidebarTab === 'tree'" />
+      <Plan2D v-else-if="uiStore.sidebarTab === 'plan'" />
       <ModuleProperties v-else-if="uiStore.sidebarTab === 'properties'" />
       <MaterialPanel v-else-if="uiStore.sidebarTab === 'materials'" />
       <HardwarePanel v-else-if="uiStore.sidebarTab === 'hardware'" />
@@ -43,19 +46,47 @@ const tabs = [
 
 <style scoped>
 .sidebar {
-  display: flex; flex-direction: column;
-  width: 300px; height: 100%;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  height: 100%;
   background: var(--color-bg-elevated);
   border-left: 1px solid var(--color-border);
 }
-.tabs { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--color-border); flex-wrap: wrap; }
-.tab {
-  border: none; background: transparent; cursor: pointer;
-  font-size: 11px; padding: 4px 7px; border-radius: var(--radius-sm);
-  color: var(--color-text-muted); font-family: inherit;
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px;
+  border-bottom: 1px solid var(--color-border);
+  flex-wrap: wrap;
 }
-.tab:hover { background: var(--color-bg); color: var(--color-text); }
-.tab.active { background: var(--color-primary-light); color: var(--color-primary); font-weight: 600; }
-.sidebar-body { flex: 1; overflow-y: auto; min-height: 0; }
-@media (max-width: 1000px) { .sidebar { width: 260px; } }
+.tab {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 4px 7px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-family: inherit;
+}
+.tab:hover {
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.tab.active {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.sidebar-body {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+@media (max-width: 1000px) {
+  .sidebar {
+    width: 260px;
+  }
+}
 </style>

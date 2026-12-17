@@ -30,7 +30,6 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.47.2",
-    "@types/fabric": "^5.3.7",
     "@types/three": "^0.169.0",
     "@vitejs/plugin-vue": "^5.1.4",
     "@vitest/ui": "^2.1.1",

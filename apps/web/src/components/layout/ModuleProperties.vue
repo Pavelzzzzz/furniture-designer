@@ -4,7 +4,9 @@ import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
 
-const currentModule = computed(() => projectStore.modules.find(m => m.id === projectStore.currentModuleId))
+const currentModule = computed(() =>
+  projectStore.modules.find(m => m.id === projectStore.currentModuleId),
+)
 
 function updateDim(field: 'width' | 'height' | 'depth', value: number) {
   if (currentModule.value) {
@@ -24,8 +26,23 @@ function updateParam(key: string, value: number | string | boolean) {
 
 function onNameInput(e: Event) {
   const mod = currentModule.value
+  if (mod) {
+    projectStore.updateModule(mod.id, {
+      name: (e.target as HTMLInputElement).value,
+    })
+  }
+}
+
+function updatePosition(axis: 'x' | 'y' | 'z', value: number) {
+  const mod = currentModule.value
   if (mod)
-    projectStore.updateModule(mod.id, { name: (e.target as HTMLInputElement).value })
+    projectStore.moveModule(mod.id, { ...mod.position, [axis]: value })
+}
+
+function updateRotationY(value: number) {
+  const mod = currentModule.value
+  if (mod)
+    projectStore.rotateModuleY(mod.id, value)
 }
 </script>
 
@@ -39,7 +56,12 @@ function onNameInput(e: Event) {
       <template v-if="currentModule">
         <div class="form-group">
           <label class="form-label">Название</label>
-          <input class="form-input" type="text" :value="currentModule.name" @input="onNameInput">
+          <input
+            class="form-input"
+            type="text"
+            :value="currentModule.name"
+            @input="onNameInput"
+          >
         </div>
 
         <div class="form-group">
@@ -48,7 +70,9 @@ function onNameInput(e: Event) {
             class="form-input"
             type="number"
             :value="currentModule.dimensions.width"
-            @input="e => updateDim('width', +(e.target as HTMLInputElement).value)"
+            @input="
+              (e) => updateDim('width', +(e.target as HTMLInputElement).value)
+            "
           >
         </div>
 
@@ -58,7 +82,9 @@ function onNameInput(e: Event) {
             class="form-input"
             type="number"
             :value="currentModule.dimensions.height"
-            @input="e => updateDim('height', +(e.target as HTMLInputElement).value)"
+            @input="
+              (e) => updateDim('height', +(e.target as HTMLInputElement).value)
+            "
           >
         </div>
 
@@ -68,7 +94,57 @@ function onNameInput(e: Event) {
             class="form-input"
             type="number"
             :value="currentModule.dimensions.depth"
-            @input="e => updateDim('depth', +(e.target as HTMLInputElement).value)"
+            @input="
+              (e) => updateDim('depth', +(e.target as HTMLInputElement).value)
+            "
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Позиция X (мм)</label>
+          <input
+            class="form-input"
+            type="number"
+            :value="currentModule.position.x"
+            @input="
+              (e) => updatePosition('x', +(e.target as HTMLInputElement).value)
+            "
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Позиция Y (мм)</label>
+          <input
+            class="form-input"
+            type="number"
+            :value="currentModule.position.y"
+            @input="
+              (e) => updatePosition('y', +(e.target as HTMLInputElement).value)
+            "
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Позиция Z (мм)</label>
+          <input
+            class="form-input"
+            type="number"
+            :value="currentModule.position.z"
+            @input="
+              (e) => updatePosition('z', +(e.target as HTMLInputElement).value)
+            "
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Поворот Y (°)</label>
+          <input
+            class="form-input"
+            type="number"
+            :value="currentModule.rotation.y"
+            @input="
+              (e) => updateRotationY(+(e.target as HTMLInputElement).value)
+            "
           >
         </div>
 
@@ -78,7 +154,10 @@ function onNameInput(e: Event) {
             class="form-input"
             type="number"
             :value="currentModule.parameters.thickness"
-            @input="e => updateParam('thickness', +(e.target as HTMLInputElement).value)"
+            @input="
+              (e) =>
+                updateParam('thickness', +(e.target as HTMLInputElement).value)
+            "
           >
         </div>
 
@@ -88,7 +167,10 @@ function onNameInput(e: Event) {
             class="form-input"
             type="number"
             :value="currentModule.parameters.shelfCount"
-            @input="e => updateParam('shelfCount', +(e.target as HTMLInputElement).value)"
+            @input="
+              (e) =>
+                updateParam('shelfCount', +(e.target as HTMLInputElement).value)
+            "
           >
         </div>
 
@@ -98,11 +180,17 @@ function onNameInput(e: Event) {
             class="form-input"
             type="number"
             :value="currentModule.parameters.doorCount"
-            @input="e => updateParam('doorCount', +(e.target as HTMLInputElement).value)"
+            @input="
+              (e) =>
+                updateParam('doorCount', +(e.target as HTMLInputElement).value)
+            "
           >
         </div>
 
-        <button class="btn btn-danger btn-sm mt-4" @click="projectStore.deleteModule(currentModule.id)">
+        <button
+          class="btn btn-danger btn-sm mt-4"
+          @click="projectStore.deleteModule(currentModule.id)"
+        >
           Удалить модуль
         </button>
       </template>

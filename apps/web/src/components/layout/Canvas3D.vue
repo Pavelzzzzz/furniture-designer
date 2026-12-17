@@ -11,7 +11,33 @@ let scene: THREE.Scene
 let camera: THREE.PerspectiveCamera
 let renderer: THREE.WebGLRenderer
 let controls: OrbitControls
-let animationId: number
+let animationId = 0
+
+// --- picking / dragging ---
+const raycaster = new THREE.Raycaster()
+const pointerNdc = new THREE.Vector2()
+/** Visual objects per module id (Group holds box mesh + edge lines). */
+const moduleObjects = new Map<string, THREE.Group>()
+/** Flat list of box meshes used as raycast targets; rebuilt on every sync. */
+const moduleMeshes: THREE.Mesh[] = []
+
+/** Floor plane (y = 0) that drag gestures intersect against. */
+const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+const planeHit = new THREE.Vector3()
+
+let dragModuleId: string | null = null
+let dragOriginY = 0
+let dragStartX = 0
+let dragStartY = 0
+let dragMoved = false
+/** Pointer went down on empty space; a click without movement deselects. */
+let pendingDeselect = false
+const DRAG_THRESHOLD_PX = 4
+
+function snapMm(value: number, fine: boolean): number {
+  const step = fine ? 10 : 50
+  return Math.round(value / step) * step
+}
 
 function initScene() {
   if (!container.value)
@@ -22,7 +48,12 @@ function initScene() {
   scene.background = new THREE.Color(0xF8FAFC)
 
   // Camera
-  camera = new THREE.PerspectiveCamera(45, container.value.clientWidth / container.value.clientHeight, 0.1, 10000)
+  camera = new THREE.PerspectiveCamera(
+    45,
+    container.value.clientWidth / container.value.clientHeight,
+    0.1,
+    10000,
+  )
   camera.position.set(3, 2.5, 4)
   camera.lookAt(0, 1, 0)
 
@@ -73,7 +104,11 @@ function initScene() {
 
   // Ground plane
   const groundGeo = new THREE.PlaneGeometry(20, 20)
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.8, metalness: 0.1 })
+  const groundMat = new THREE.MeshStandardMaterial({
+    color: 0xF8FAFC,
+    roughness: 0.8,
+    metalness: 0.1,
+  })
   const ground = new THREE.Mesh(groundGeo, groundMat)
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.01
@@ -89,40 +124,194 @@ function animate() {
   renderer.render(scene, camera)
 }
 
-function updateModules() {
+/**
+ * Reconcile scene objects with the store modules in place:
+ * geometries are rebuilt only when dimensions change, transforms are updated
+ * every sync (cheap), so drag gestures don't churn GPU resources.
+ */
+function syncModules() {
   if (!scene)
     return
 
-  // Remove existing module meshes
-  const toRemove = scene.children.filter(c => c.userData.isModule)
-  toRemove.forEach(c => scene.remove(c))
+  const seen = new Set<string>()
+  moduleMeshes.length = 0
 
-  // Add module representations
   projectStore.modules.forEach((mod) => {
-    const geo = new THREE.BoxGeometry(mod.dimensions.width / 1000, mod.dimensions.height / 1000, mod.dimensions.depth / 1000)
-    const mat = new THREE.MeshStandardMaterial({
-      color: mod.id === projectStore.currentModuleId ? 0x2563EB : 0xD4A574,
-      roughness: 0.7,
-      metalness: 0.1,
-      transparent: true,
-      opacity: mod.id === projectStore.currentModuleId ? 0.9 : 0.6,
-    })
-    const mesh = new THREE.Mesh(geo, mat)
-    mesh.position.set(mod.position.x / 1000, mod.dimensions.height / 2000 + mod.position.y / 1000, mod.position.z / 1000)
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-    mesh.userData.isModule = true
-    mesh.userData.moduleId = mod.id
-    scene.add(mesh)
+    seen.add(mod.id)
+    let group = moduleObjects.get(mod.id)
+    if (!group) {
+      group = new THREE.Group()
+      const mesh = new THREE.Mesh()
+      mesh.userData.moduleId = mod.id
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      const edges = new THREE.LineSegments()
+      group.add(mesh)
+      group.add(edges)
+      group.userData.mesh = mesh
+      group.userData.edges = edges
+      group.userData.dims = ''
+      moduleObjects.set(mod.id, group)
+      scene.add(group)
+    }
 
-    // Edges
-    const edges = new THREE.EdgesGeometry(geo)
-    const lineMat = new THREE.LineBasicMaterial({ color: mod.id === projectStore.currentModuleId ? 0x1D4ED8 : 0x92400E })
-    const line = new THREE.LineSegments(edges, lineMat)
-    line.position.copy(mesh.position)
-    line.userData.isModule = true
-    scene.add(line)
+    const mesh = group.userData.mesh as THREE.Mesh
+    const edges = group.userData.edges as THREE.LineSegments
+    moduleMeshes.push(mesh)
+
+    // Geometry only depends on dimensions — rebuild when they change.
+    const dims = mod.dimensions
+    const dimsKey = `${dims.width}x${dims.height}x${dims.depth}`
+    if (group.userData.dims !== dimsKey) {
+      group.userData.dims = dimsKey
+      const geo = new THREE.BoxGeometry(
+        dims.width / 1000,
+        dims.height / 1000,
+        dims.depth / 1000,
+      );
+      (mesh.geometry as THREE.BufferGeometry | undefined)?.dispose()
+      mesh.geometry = geo
+      const edgeGeo = new THREE.EdgesGeometry(geo);
+      (edges.geometry as THREE.BufferGeometry | undefined)?.dispose()
+      edges.geometry = edgeGeo
+    }
+
+    // Selection appearance
+    const selected = mod.id === projectStore.currentModuleId
+    const mat = mesh.material as THREE.MeshStandardMaterial | undefined
+    if (mat) {
+      mat.color.setHex(selected ? 0x2563EB : 0xD4A574)
+      mat.opacity = selected ? 0.9 : 0.6
+    }
+    const lineMat = edges.material as THREE.LineBasicMaterial | undefined
+    if (lineMat)
+      lineMat.color.setHex(selected ? 0x1D4ED8 : 0x92400E)
+
+    // Transform: X/Z are horizontal (mm → m), Y is elevation above the floor.
+    group.position.set(
+      mod.position.x / 1000,
+      dims.height / 2000 + mod.position.y / 1000,
+      mod.position.z / 1000,
+    )
+    group.rotation.y = THREE.MathUtils.degToRad(mod.rotation?.y ?? 0)
   })
+
+  // Drop modules removed from the store
+  for (const [id, group] of moduleObjects) {
+    if (seen.has(id))
+      continue
+    scene.remove(group)
+    const mesh = group.userData.mesh as THREE.Mesh
+    const edges = group.userData.edges as THREE.LineSegments;
+    (mesh.geometry as THREE.BufferGeometry | undefined)?.dispose();
+    (edges.geometry as THREE.BufferGeometry | undefined)?.dispose();
+    (mesh.material as THREE.Material | undefined)?.dispose();
+    (edges.material as THREE.Material | undefined)?.dispose()
+    moduleObjects.delete(id)
+  }
+}
+
+function updatePointerNdc(e: PointerEvent) {
+  const rect = renderer.domElement.getBoundingClientRect()
+  pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
+  pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
+}
+
+function pickModule(): string | null {
+  raycaster.setFromCamera(pointerNdc, camera)
+  const hits = raycaster.intersectObjects(moduleMeshes, false)
+  const first = hits[0]
+  if (first)
+    return first.object.userData.moduleId as string
+  return null
+}
+
+function onPointerDown(e: PointerEvent) {
+  if (e.button !== 0 || !e.isPrimary || !renderer)
+    return
+  updatePointerNdc(e)
+  const id = pickModule()
+  if (id) {
+    // Select immediately and arm the drag; disabling controls here (capture
+    // phase, before OrbitControls' bubble handler) suppresses orbiting.
+    projectStore.setCurrentModule(id)
+    dragModuleId = id
+    const mod = projectStore.modules.find(m => m.id === id)
+    dragOriginY = mod?.position.y ?? 0
+    dragStartX = e.clientX
+    dragStartY = e.clientY
+    dragMoved = false
+    pendingDeselect = false
+    controls.enabled = false
+    renderer.domElement.style.cursor = 'grabbing'
+    renderer.domElement.setPointerCapture(e.pointerId)
+  } else {
+    pendingDeselect = true
+    dragModuleId = null
+    dragStartX = e.clientX
+    dragStartY = e.clientY
+  }
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!renderer)
+    return
+
+  if (dragModuleId) {
+    if (
+      !dragMoved
+      && Math.abs(e.clientX - dragStartX) + Math.abs(e.clientY - dragStartY)
+      < DRAG_THRESHOLD_PX
+    ) {
+      return
+    }
+    dragMoved = true
+    updatePointerNdc(e)
+    raycaster.setFromCamera(pointerNdc, camera)
+    if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
+      const x = snapMm(planeHit.x * 1000, e.shiftKey)
+      const z = snapMm(planeHit.z * 1000, e.shiftKey)
+      projectStore.moveModule(dragModuleId, { x, y: dragOriginY, z })
+    }
+    return
+  }
+
+  // Hover cursor feedback
+  updatePointerNdc(e)
+  renderer.domElement.style.cursor = pickModule() ? 'grab' : ''
+}
+
+function finishDrag() {
+  if (!dragModuleId)
+    return
+  renderer.domElement.style.cursor = ''
+  controls.enabled = true
+  if (dragMoved)
+    projectStore.saveToStorage()
+  dragModuleId = null
+  dragMoved = false
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (dragModuleId) {
+    finishDrag()
+    return
+  }
+  // Click on empty space (no orbit movement) deselects.
+  if (pendingDeselect) {
+    pendingDeselect = false
+    const moved
+      = Math.abs(e.clientX - dragStartX) + Math.abs(e.clientY - dragStartY)
+        >= DRAG_THRESHOLD_PX
+    if (!moved && projectStore.currentModuleId)
+      projectStore.setCurrentModule(null)
+  }
+}
+
+function onPointerCancel() {
+  if (dragModuleId)
+    finishDrag()
+  pendingDeselect = false
 }
 
 function onResize() {
@@ -133,18 +322,29 @@ function onResize() {
   renderer.setSize(container.value.clientWidth, container.value.clientHeight)
 }
 
-watch(() => projectStore.modules, updateModules, { deep: true })
-watch(() => projectStore.currentModuleId, updateModules)
+watch(() => projectStore.modules, syncModules, { deep: true })
+watch(() => projectStore.currentModuleId, syncModules)
 
 onMounted(() => {
   initScene()
-  updateModules()
+  syncModules()
   window.addEventListener('resize', onResize)
+  // Capture phase: run before OrbitControls so a drag on a module suppresses orbiting.
+  renderer.domElement.addEventListener('pointerdown', onPointerDown, true)
+  renderer.domElement.addEventListener('pointermove', onPointerMove)
+  renderer.domElement.addEventListener('pointerup', onPointerUp)
+  renderer.domElement.addEventListener('pointercancel', onPointerCancel)
 })
 
 onUnmounted(() => {
   cancelAnimationFrame(animationId)
   window.removeEventListener('resize', onResize)
+  if (renderer) {
+    renderer.domElement.removeEventListener('pointerdown', onPointerDown, true)
+    renderer.domElement.removeEventListener('pointermove', onPointerMove)
+    renderer.domElement.removeEventListener('pointerup', onPointerUp)
+    renderer.domElement.removeEventListener('pointercancel', onPointerCancel)
+  }
   controls?.dispose()
   renderer?.dispose()
 })
