@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup ON DEPLOY_HOST (k3s node). Run as root/sudo:
+# One-time setup ON the k3s node. Run as root/sudo on the node:
 #   curl -fsSL https://raw.githubusercontent.com/Pavelzzzzz/furniture-designer/main/deploy/setup-100.sh | sudo bash
 # Installs: deploy script + systemd timer + k8s manifests, starts auto-deploy.
 set -euo pipefail
