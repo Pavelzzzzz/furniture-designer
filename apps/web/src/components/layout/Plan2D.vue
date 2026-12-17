@@ -154,6 +154,9 @@ function syncFromStore() {
       fill: selected ? 'rgba(59, 130, 246, 0.18)' : 'rgba(148, 163, 184, 0.12)',
       stroke: selected ? '#3b82f6' : '#94a3b8',
     })
+    // `set` does not refresh fabric's cached hit-test coords (aCoords),
+    // so hit-testing (findTarget) would use stale geometry.
+    rect.setCoords()
     const label = labels.get(m.id)
     if (label) {
       label.set({
@@ -269,6 +272,8 @@ function onObjectTransform(opt: { target?: FabricObject, e?: Event }) {
     viewMode.value,
   )
   rect.set({ left: snapped.cx, top: snapped.cy })
+  // `set` does not refresh fabric's cached hit-test coords (aCoords)
+  rect.setCoords()
   canvas?.requestRenderAll()
 }
 

@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProjectStore } from './project'
 
 function createStorageMock(): Storage {
@@ -307,5 +307,59 @@ describe('project store currency/pricing', () => {
     store.loadFromStorage()
     expect(store.project.currency).toBe('BYN')
     expect(store.project.exchangeRates.RUB).toBeGreaterThan(0)
+  })
+})
+
+describe('project store reactive updates', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('updateModule replaces the modules array reference (immutable)', () => {
+    const store = useProjectStore()
+    const id = store.addModule(baseModule())
+    const before = store.project.modules
+    store.updateModule(id, { name: 'Новое' })
+    expect(store.project.modules).not.toBe(before)
+    expect(store.project.modules).toHaveLength(1)
+    expect(store.project.modules[0]!.name).toBe('Новое')
+  })
+
+  it('addModule replaces the modules array reference (immutable)', () => {
+    const store = useProjectStore()
+    const before = store.project.modules
+    store.addModule(baseModule())
+    expect(store.project.modules).not.toBe(before)
+    expect(store.project.modules).toHaveLength(1)
+  })
+
+  it('moveModule persists with a trailing debounce: one write per burst', () => {
+    vi.useFakeTimers()
+    const setItem = vi.spyOn(globalThis.localStorage, 'setItem')
+    const store = useProjectStore()
+    const id = store.addModule(baseModule())
+    expect(setItem).toHaveBeenCalledTimes(1) // addModule saves immediately
+
+    for (const x of [100, 200, 300])
+      store.moveModule(id, { x, y: 0, z: 0 })
+
+    expect(setItem).toHaveBeenCalledTimes(1) // not yet — debounced
+    vi.advanceTimersByTime(250)
+    expect(setItem).toHaveBeenCalledTimes(2)
+
+    const saved = JSON.parse(globalThis.localStorage.getItem('furniture-project')!)
+    expect(saved.modules[0].position.x).toBe(300)
+  })
+
+  it('an explicit saveToStorage cancels a pending debounced write', () => {
+    vi.useFakeTimers()
+    const setItem = vi.spyOn(globalThis.localStorage, 'setItem')
+    const store = useProjectStore()
+    const id = store.addModule(baseModule())
+    store.moveModule(id, { x: 100, y: 0, z: 0 })
+    store.saveToStorage() // flushes now and cancels the pending timer
+    expect(setItem).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(1000)
+    expect(setItem).toHaveBeenCalledTimes(2)
   })
 })

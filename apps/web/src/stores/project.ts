@@ -122,6 +122,8 @@ export const useProjectStore = defineStore('project', () => {
   const HISTORY_LIMIT = 100
   // Consecutive commits with the same tag inside this window collapse into one undo step.
   const COALESCE_MS = 800
+  // Trailing debounce for persisting high-frequency mutations (drag gestures).
+  const PERSIST_DEBOUNCE_MS = 250
   const historyPast = ref<Module[][]>([])
   const historyFuture = ref<Module[][]>([])
   let lastHistoryTag = ''
@@ -353,7 +355,8 @@ export const useProjectStore = defineStore('project', () => {
   function addModule(module: Omit<Module, 'id'>) {
     commitHistory()
     const newModule: Module = { ...module, id: crypto.randomUUID() }
-    project.value.modules.push(newModule)
+    // Immutable replacement: watchers on the modules reference must fire.
+    project.value.modules = [...project.value.modules, newModule]
     project.value.updatedAt = Date.now()
     saveToStorage()
     return newModule.id
@@ -361,11 +364,14 @@ export const useProjectStore = defineStore('project', () => {
 
   function updateModule(id: string, updates: Partial<Module>) {
     const idx = project.value.modules.findIndex(m => m.id === id)
-    const current = idx >= 0 ? project.value.modules[idx] : undefined
-    if (current) {
-      project.value.modules[idx] = { ...current, ...updates }
-      project.value.updatedAt = Date.now()
-    }
+    if (idx < 0)
+      return
+    // Replace the array reference so every watcher/computed sees a fresh snapshot.
+    const next = project.value.modules.slice()
+    next[idx] = { ...project.value.modules[idx]!, ...updates }
+    project.value.modules = next
+    project.value.updatedAt = Date.now()
+    schedulePersist()
   }
 
   /** Move a module in 3D space (mm). Rapid calls for one module coalesce into a single undo step. */
@@ -416,7 +422,23 @@ export const useProjectStore = defineStore('project', () => {
     return project.value.parts.length
   }
 
+  let persistTimer: ReturnType<typeof setTimeout> | null = null
+
+  /** Trailing debounce for high-frequency mutations (drag gestures). */
+  function schedulePersist() {
+    if (persistTimer)
+      clearTimeout(persistTimer)
+    persistTimer = setTimeout(() => {
+      persistTimer = null
+      saveToStorage()
+    }, PERSIST_DEBOUNCE_MS)
+  }
+
   function saveToStorage() {
+    if (persistTimer) {
+      clearTimeout(persistTimer)
+      persistTimer = null
+    }
     try {
       localStorage.setItem('furniture-project', JSON.stringify(project.value))
     } catch (e) {
