@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import type { FabricObject, TPointerEventInfo } from 'fabric'
+import type { PlanViewMode } from '@/engine/plan/projection'
 import { Canvas, Point, Rect, Text } from 'fabric'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  projectModule,
+  unprojectPosition,
+  viewBounds,
+} from '@/engine/plan/projection'
+import { magnetSnap, toSnapBox } from '@/engine/snap'
 import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
@@ -9,6 +16,13 @@ const projectStore = useProjectStore()
 const wrapRef = ref<HTMLDivElement>()
 const canvasEl = ref<HTMLCanvasElement>()
 const isEmpty = ref(true)
+const viewMode = ref<PlanViewMode>('plan')
+
+const VIEWS: Array<{ id: PlanViewMode, label: string }> = [
+  { id: 'plan', label: 'План' },
+  { id: 'facade', label: 'Фасад' },
+  { id: 'section', label: 'Разрез' },
+]
 
 const GRID = 50
 const GRID_FINE = 10
@@ -21,9 +35,20 @@ let resizeObserver: ResizeObserver | null = null
 const rects = new Map<string, Rect>()
 const labels = new Map<string, Text>()
 const rectIds = new WeakMap<Rect, string>()
+/** Floor reference line shown in facade/section views. */
+let floorRect: Rect | null = null
 
 let panning = false
 let panLast = { x: 0, y: 0 }
+
+/** Axes a drag gesture may change in the current view. */
+function dragAxes(mode: PlanViewMode) {
+  if (mode === 'plan')
+    return { x: true, z: true }
+  if (mode === 'facade')
+    return { x: true, y: true }
+  return { z: true, y: true }
+}
 
 function snap(value: number, fine: boolean): number {
   const grid = fine ? GRID_FINE : GRID
@@ -43,6 +68,45 @@ function updateStrokeWidths() {
   for (const label of labels.values()) {
     label.set({ fontSize: 12 / zoom })
   }
+  if (floorRect)
+    floorRect.set({ strokeWidth: 1 / zoom })
+}
+
+function ensureFloorRect() {
+  if (!canvas || floorRect)
+    return
+  floorRect = new Rect({
+    objectCaching: false,
+    originX: 'left',
+    originY: 'center',
+    selectable: false,
+    evented: false,
+    fill: '#94a3b8',
+    stroke: '#94a3b8',
+  })
+  canvas.add(floorRect)
+}
+
+function syncFloorRect() {
+  if (!canvas)
+    return
+  if (viewMode.value === 'plan') {
+    if (floorRect)
+      floorRect.set({ visible: false })
+    return
+  }
+  ensureFloorRect()
+  const b = viewBounds(projectStore.modules, viewMode.value)
+  const minX = b ? b.minX : -1000
+  const maxX = b ? b.maxX : 1000
+  floorRect?.set({
+    visible: true,
+    left: minX - 100,
+    top: 0,
+    width: maxX - minX + 200,
+    height: 1 / zoomOf(),
+    strokeWidth: 1 / zoomOf(),
+  })
 }
 
 function syncFromStore() {
@@ -53,6 +117,7 @@ function syncFromStore() {
   const seen = new Set<string>()
   for (const m of modules) {
     seen.add(m.id)
+    const p = projectModule(m, viewMode.value)
     let rect = rects.get(m.id)
     if (!rect) {
       rect = new Rect({
@@ -81,11 +146,11 @@ function syncFromStore() {
     }
     const selected = projectStore.currentModuleId === m.id
     rect.set({
-      left: m.position.x,
-      top: m.position.z,
-      width: m.dimensions.width,
-      height: m.dimensions.depth,
-      angle: -m.rotation.y,
+      left: p.cx,
+      top: p.cy,
+      width: p.width,
+      height: p.height,
+      angle: p.angle,
       fill: selected ? 'rgba(59, 130, 246, 0.18)' : 'rgba(148, 163, 184, 0.12)',
       stroke: selected ? '#3b82f6' : '#94a3b8',
     })
@@ -93,9 +158,9 @@ function syncFromStore() {
     if (label) {
       label.set({
         text: m.name,
-        left: m.position.x,
-        top: m.position.z,
-        angle: -m.rotation.y,
+        left: p.cx,
+        top: p.cy,
+        angle: p.angle,
       })
     }
   }
@@ -109,6 +174,7 @@ function syncFromStore() {
       labels.delete(id)
     }
   }
+  syncFloorRect()
   updateStrokeWidths()
   canvas.requestRenderAll()
 }
@@ -122,29 +188,20 @@ function fitToModules() {
     return
   const cw = el.clientWidth
   const ch = el.clientHeight
-  if (modules.length === 0) {
+  const b = viewBounds(modules, viewMode.value)
+  if (!b) {
     canvas.setViewportTransform([0.15, 0, 0, 0.15, cw / 2, ch / 2])
     updateStrokeWidths()
     canvas.requestRenderAll()
     return
   }
-  let minX = Infinity
-  let maxX = -Infinity
-  let minZ = Infinity
-  let maxZ = -Infinity
-  for (const m of modules) {
-    minX = Math.min(minX, m.position.x - m.dimensions.width / 2)
-    maxX = Math.max(maxX, m.position.x + m.dimensions.width / 2)
-    minZ = Math.min(minZ, m.position.z - m.dimensions.depth / 2)
-    maxZ = Math.max(maxZ, m.position.z + m.dimensions.depth / 2)
-  }
-  const bw = Math.max(maxX - minX, 1)
-  const bh = Math.max(maxZ - minZ, 1)
+  const bw = Math.max(b.maxX - b.minX, 1)
+  const bh = Math.max(b.maxY - b.minY, 1)
   const zoom = Math.min(Math.min(cw / bw, ch / bh) * 0.85, MAX_ZOOM)
   const z = Math.max(zoom, MIN_ZOOM)
-  const cx = (minX + maxX) / 2
-  const cz = (minZ + maxZ) / 2
-  canvas.setViewportTransform([z, 0, 0, z, cw / 2 - cx * z, ch / 2 - cz * z])
+  const cx = (b.minX + b.maxX) / 2
+  const cy = (b.minY + b.maxY) / 2
+  canvas.setViewportTransform([z, 0, 0, z, cw / 2 - cx * z, ch / 2 - cy * z])
   updateStrokeWidths()
   canvas.requestRenderAll()
 }
@@ -174,15 +231,44 @@ function onObjectTransform(opt: { target?: FabricObject, e?: Event }) {
   const rect = opt.target as Rect
   const e = opt.e as MouseEvent | undefined
   const fine = !!e && e.shiftKey
-  rect.set({
-    left: snap(rect.left ?? 0, fine),
-    top: snap(rect.top ?? 0, fine),
-  })
+  const mod = projectStore.modules.find(m => m.id === id)
+  if (!mod)
+    return
+  // Grid first…
+  const cx = snap(rect.left ?? 0, fine)
+  const cy = snap(rect.top ?? 0, fine)
+  const base = unprojectPosition(
+    viewMode.value,
+    cx,
+    cy,
+    mod.dimensions,
+    mod.position,
+  )
+  // …then magnets win: align edges/centers to neighbours, floor and walls.
+  const others = projectStore.modules.filter(m => m.id !== id).map(toSnapBox)
+  const mag = magnetSnap(
+    toSnapBox({ position: base, dimensions: mod.dimensions }),
+    others,
+    {
+      axes: dragAxes(viewMode.value),
+    },
+  )
   projectStore.moveModule(id, {
-    x: rect.left ?? 0,
-    y: projectStore.modules.find(m => m.id === id)?.position.y ?? 0,
-    z: rect.top ?? 0,
+    x: mag.x,
+    y: mag.y,
+    z: mag.z,
   })
+  // Reflect the snapped position back onto the fabric rect so the magnet
+  // pull is visible during the gesture.
+  const snapped = projectModule(
+    {
+      position: { x: mag.x, y: mag.y, z: mag.z },
+      rotation: mod.rotation,
+      dimensions: mod.dimensions,
+    },
+    viewMode.value,
+  )
+  rect.set({ left: snapped.cx, top: snapped.cy })
   canvas?.requestRenderAll()
 }
 
@@ -222,6 +308,14 @@ function onCanvasMove(opt: TPointerEventInfo) {
 
 function onWindowMouseUp() {
   panning = false
+}
+
+function setView(mode: PlanViewMode) {
+  if (viewMode.value === mode)
+    return
+  viewMode.value = mode
+  syncFromStore()
+  fitToModules()
 }
 
 watch(
@@ -282,6 +376,7 @@ onBeforeUnmount(() => {
   canvas = null
   rects.clear()
   labels.clear()
+  floorRect = null
 })
 
 defineExpose({ fitToModules })
@@ -290,6 +385,18 @@ defineExpose({ fitToModules })
 <template>
   <div ref="wrapRef" class="plan-wrap">
     <canvas ref="canvasEl" />
+    <div class="plan-views">
+      <button
+        v-for="v in VIEWS"
+        :key="v.id"
+        class="plan-view-btn"
+        :class="{ active: viewMode === v.id }"
+        :title="`Вид: ${v.label}`"
+        @click="setView(v.id)"
+      >
+        {{ v.label }}
+      </button>
+    </div>
     <button class="plan-fit" title="Вписать в экран" @click="fitToModules">
       ⤢
     </button>
@@ -306,6 +413,37 @@ defineExpose({ fitToModules })
   height: 100%;
   overflow: hidden;
   background: var(--color-bg);
+}
+.plan-views {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  padding: 2px;
+}
+.plan-view-btn {
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.plan-view-btn:hover {
+  color: var(--color-text);
+}
+.plan-view-btn.active {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-weight: 600;
 }
 .plan-fit {
   position: absolute;

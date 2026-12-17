@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { magnetSnap, toSnapBox } from '@/engine/snap'
 import { useProjectStore } from '@/stores/project'
 
 const container = ref<HTMLDivElement | null>(null)
@@ -271,7 +272,28 @@ function onPointerMove(e: PointerEvent) {
     if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
       const x = snapMm(planeHit.x * 1000, e.shiftKey)
       const z = snapMm(planeHit.z * 1000, e.shiftKey)
-      projectStore.moveModule(dragModuleId, { x, y: dragOriginY, z })
+      // Magnets win over the grid: align edges/centers to neighbours and walls.
+      const dragged = projectStore.modules.find(m => m.id === dragModuleId)
+      if (dragged) {
+        const others = projectStore.modules
+          .filter(m => m.id !== dragModuleId)
+          .map(toSnapBox)
+        const mag = magnetSnap(
+          toSnapBox({
+            position: { ...dragged.position, x, z },
+            dimensions: dragged.dimensions,
+          }),
+          others,
+          { axes: { x: true, z: true } },
+        )
+        projectStore.moveModule(dragModuleId, {
+          x: mag.x,
+          y: dragOriginY,
+          z: mag.z,
+        })
+      } else {
+        projectStore.moveModule(dragModuleId, { x, y: dragOriginY, z })
+      }
     }
     return
   }

@@ -5,6 +5,7 @@ import {
   exportHardwareCSV,
   exportPartsCSV,
 } from '@/engine/export/exporters'
+import { exportGLB } from '@/engine/export/glb'
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { formatPrice } from '@/engine/pricing/currency'
 import { useProjectStore } from '@/stores/project'
@@ -53,6 +54,33 @@ function download(content: string, filename: string, mime: string) {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+async function exportGLBfile() {
+  if (projectStore.modules.length === 0) {
+    uiStore.addToast('warning', 'В проекте нет модулей для экспорта')
+    return
+  }
+  try {
+    const buffer = await exportGLB(projectStore.modules)
+    downloadBlob(
+      new Blob([buffer], { type: 'model/gltf-binary' }),
+      'furniture.glb',
+    )
+    uiStore.addToast('success', 'GLB выгружен (glTF Binary, для AR/просмотра)')
+  } catch (e) {
+    console.error('GLB export failed:', e)
+    uiStore.addToast('error', 'Ошибка экспорта GLB')
+  }
 }
 
 function exportCSV() {
@@ -149,6 +177,20 @@ function exportHW() {
         </p>
         <button class="btn btn-secondary btn-sm" @click="exportHW">
           Скачать CSV
+        </button>
+      </div>
+
+      <div class="panel export-card">
+        <div class="export-card-icon">
+          ◈
+        </div>
+        <h3>3D-модель (GLB)</h3>
+        <p class="text-muted text-sm">
+          glTF Binary со всеми модулями — для просмотра на телефоне и
+          AR-презентации клиенту.
+        </p>
+        <button class="btn btn-secondary btn-sm" @click="exportGLBfile">
+          Скачать GLB
         </button>
       </div>
     </div>
