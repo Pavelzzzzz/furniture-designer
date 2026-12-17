@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { useUIStore } from '@/stores/ui'
 import { useProjectStore } from '@/stores/project'
+import { useUIStore } from '@/stores/ui'
 
 const route = useRoute()
 const uiStore = useUIStore()
@@ -14,7 +14,7 @@ const navItems = [
   { name: 'nesting', label: 'Раскрой', icon: '▤' },
   { name: 'hardware', label: 'Фурнитура', icon: '⚙' },
   { name: 'export', label: 'Экспорт', icon: '↧' },
-  { name: 'settings', label: 'Настройки', icon: '☷' }
+  { name: 'settings', label: 'Настройки', icon: '☷' },
 ]
 
 function exportProject() {
@@ -35,7 +35,8 @@ function importProject() {
 
 function handleImport(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file) return
+  if (!file)
+    return
   const reader = new FileReader()
   reader.onload = (event) => {
     const result = event.target?.result as string
@@ -50,6 +51,7 @@ function handleImport(e: Event) {
 }
 
 function newProject() {
+  // eslint-disable-next-line no-alert -- нативный confirm до появления собственных модалок
   if (confirm('Создать новый проект? Несохранённые изменения будут потеряны.')) {
     projectStore.newProject()
     uiStore.addToast('success', 'Новый проект создан')
@@ -75,9 +77,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <input
         class="project-name"
         :value="projectStore.project.name"
-        @input="e => projectStore.project.name = (e.target as HTMLInputElement).value"
         title="Название проекта"
-      />
+        @input="e => (projectStore.project.name = (e.target as HTMLInputElement).value)"
+      >
     </div>
 
     <nav class="main-nav">
@@ -94,17 +96,23 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     </nav>
 
     <div class="header-right">
-      <button class="btn btn-ghost btn-sm" @click="newProject" title="Новый проект">＋</button>
-      <button class="btn btn-ghost btn-sm" @click="importProject" title="Импорт">↥</button>
-      <button class="btn btn-ghost btn-sm" @click="exportProject" title="Экспорт JSON">↧</button>
+      <button class="btn btn-ghost btn-sm" title="Новый проект" @click="newProject">
+        ＋
+      </button>
+      <button class="btn btn-ghost btn-sm" title="Импорт" @click="importProject">
+        ↥
+      </button>
+      <button class="btn btn-ghost btn-sm" title="Экспорт JSON" @click="exportProject">
+        ↧
+      </button>
       <button
         class="btn btn-ghost btn-sm"
-        @click="uiStore.setTheme(uiStore.theme === 'light' ? 'dark' : 'light')"
         :title="uiStore.theme === 'light' ? 'Тёмная тема' : 'Светлая тема'"
+        @click="uiStore.setTheme(uiStore.theme === 'light' ? 'dark' : 'light')"
       >
         {{ uiStore.theme === 'light' ? '☾' : '☀' }}
       </button>
-      <input ref="importInput" type="file" accept=".json" class="hidden-input" @change="handleImport" />
+      <input ref="importInput" type="file" accept=".json" class="hidden-input" @change="handleImport">
     </div>
   </header>
 </template>
@@ -146,8 +154,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   min-width: 0;
 }
 
-.project-name:hover { background: var(--color-bg); }
-.project-name:focus { outline: none; background: var(--color-bg); box-shadow: 0 0 0 2px var(--color-primary-light); }
+.project-name:hover {
+  background: var(--color-bg);
+}
+.project-name:focus {
+  outline: none;
+  background: var(--color-bg);
+  box-shadow: 0 0 0 2px var(--color-primary-light);
+}
 
 .main-nav {
   display: flex;
@@ -169,9 +183,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   transition: all var(--transition-fast);
 }
 
-.nav-link:hover { background: var(--color-bg); color: var(--color-text); text-decoration: none; }
-.nav-link.active { background: var(--color-primary-light); color: var(--color-primary); }
-.nav-icon { font-size: 14px; }
+.nav-link:hover {
+  background: var(--color-bg);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.nav-link.active {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+.nav-icon {
+  font-size: 14px;
+}
 
 .header-right {
   display: flex;
@@ -181,10 +204,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   justify-content: flex-end;
 }
 
-.hidden-input { display: none; }
+.hidden-input {
+  display: none;
+}
 
 @media (max-width: 900px) {
-  .nav-label { display: none; }
-  .header-left, .header-right { min-width: auto; }
+  .nav-label {
+    display: none;
+  }
+  .header-left,
+  .header-right {
+    min-width: auto;
+  }
 }
 </style>

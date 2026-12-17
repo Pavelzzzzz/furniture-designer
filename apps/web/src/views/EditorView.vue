@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { useUIStore } from '@/stores/ui'
-import Toolbar from '@/components/layout/Toolbar.vue'
-import Sidebar from '@/components/layout/Sidebar.vue'
 import Canvas3D from '@/components/layout/Canvas3D.vue'
+import Sidebar from '@/components/layout/Sidebar.vue'
+import Toolbar from '@/components/layout/Toolbar.vue'
+import { useUIStore } from '@/stores/ui'
 
 const uiStore = useUIStore()
 </script>

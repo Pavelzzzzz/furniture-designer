@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
 import { generateAllParts } from '@/engine/cabinet/generator'
 
 export interface Material {
@@ -10,7 +10,7 @@ export interface Material {
   textureUrl?: string
   color?: string
   pricePerSheet?: number // RUB per standard sheet
-  sheetSize?: { width: number; height: number } // mm
+  sheetSize?: { width: number, height: number } // mm
   vendor?: string
   decorCode?: string
 }
@@ -21,7 +21,7 @@ export interface HardwareItem {
   category: 'hinge' | 'drawer_slide' | 'lift_system' | 'sliding_door' | 'leg' | 'connector' | 'handle'
   brand: 'blum' | 'hettich' | 'gtv' | 'boyard' | 'generic'
   article: string
-  specs: Record<string, string | number>
+  specs: Record<string, string | number | boolean>
   price?: number
   compatibleWith: string[] // module types
 }
@@ -34,18 +34,19 @@ export interface Part {
   depth: number // thickness
   materialId: string
   quantity: number
-  edgeBanding: { top: boolean; right: boolean; bottom: boolean; left: boolean }
+  edgeBanding: { top: boolean, right: boolean, bottom: boolean, left: boolean }
   grainDirection: 'horizontal' | 'vertical' | 'none'
   metadata?: Record<string, unknown>
 }
 
 export interface Module {
   id: string
-  type: 'cabinet' | 'wall_cabinet' | 'base_cabinet' | 'corner_cabinet' | 'drawer' | 'shelf' | 'door_swing' | 'door_sliding'
+  type:
+    'cabinet' | 'wall_cabinet' | 'base_cabinet' | 'corner_cabinet' | 'drawer' | 'shelf' | 'door_swing' | 'door_sliding'
   name: string
-  position: { x: number; y: number; z: number }
-  rotation: { x: number; y: number; z: number }
-  dimensions: { width: number; height: number; depth: number }
+  position: { x: number, y: number, z: number }
+  rotation: { x: number, y: number, z: number }
+  dimensions: { width: number, height: number, depth: number }
   parameters: Record<string, number | string | boolean>
   children: string[] // child module IDs
   parentId?: string
@@ -82,8 +83,8 @@ export const useProjectStore = defineStore('project', () => {
       defaultMaterialId: '',
       edgeBandingThickness: 0.8,
       sawKerf: 3,
-      grainDirection: 'vertical'
-    }
+      grainDirection: 'vertical',
+    },
   })
 
   const currentModuleId = ref<string | null>(null)
@@ -95,24 +96,138 @@ export const useProjectStore = defineStore('project', () => {
 
   function getDefaultMaterials(): Material[] {
     return [
-      { id: 'ldsp-16-white', name: 'ЛДСП 16мм Белый', type: 'ldsp', thickness: 16, color: '#ffffff', pricePerSheet: 1200, sheetSize: { width: 2800, height: 2070 }, vendor: 'EGGER', decorCode: 'W980' },
-      { id: 'ldsp-18-oak', name: 'ЛДСП 18мм Дуб натуральный', type: 'ldsp', thickness: 18, color: '#d4a574', pricePerSheet: 1450, sheetSize: { width: 2800, height: 2070 }, vendor: 'Kronospan', decorCode: 'D01' },
-      { id: 'mdf-16-paint', name: 'МДФ 16мм под покраску', type: 'mdf', thickness: 16, color: '#f5f0e8', pricePerSheet: 1800, sheetSize: { width: 2800, height: 2070 } },
-      { id: 'edge-white-08', name: 'Кромка ПВХ 0.8мм Белая', type: 'edge', thickness: 0.8, color: '#ffffff', pricePerSheet: 50 },
-      { id: 'edge-oak-08', name: 'Кромка ПВХ 0.8мм Дуб', type: 'edge', thickness: 0.8, color: '#d4a574', pricePerSheet: 55 }
+      {
+        id: 'ldsp-16-white',
+        name: 'ЛДСП 16мм Белый',
+        type: 'ldsp',
+        thickness: 16,
+        color: '#ffffff',
+        pricePerSheet: 1200,
+        sheetSize: { width: 2800, height: 2070 },
+        vendor: 'EGGER',
+        decorCode: 'W980',
+      },
+      {
+        id: 'ldsp-18-oak',
+        name: 'ЛДСП 18мм Дуб натуральный',
+        type: 'ldsp',
+        thickness: 18,
+        color: '#d4a574',
+        pricePerSheet: 1450,
+        sheetSize: { width: 2800, height: 2070 },
+        vendor: 'Kronospan',
+        decorCode: 'D01',
+      },
+      {
+        id: 'mdf-16-paint',
+        name: 'МДФ 16мм под покраску',
+        type: 'mdf',
+        thickness: 16,
+        color: '#f5f0e8',
+        pricePerSheet: 1800,
+        sheetSize: { width: 2800, height: 2070 },
+      },
+      {
+        id: 'edge-white-08',
+        name: 'Кромка ПВХ 0.8мм Белая',
+        type: 'edge',
+        thickness: 0.8,
+        color: '#ffffff',
+        pricePerSheet: 50,
+      },
+      {
+        id: 'edge-oak-08',
+        name: 'Кромка ПВХ 0.8мм Дуб',
+        type: 'edge',
+        thickness: 0.8,
+        color: '#d4a574',
+        pricePerSheet: 55,
+      },
     ]
   }
 
   function getDefaultHardware(): HardwareItem[] {
     return [
-      { id: 'blum-clip-top-110', name: 'Петля Blum CLIP top 110°', category: 'hinge', brand: 'blum', article: '71T3550', specs: { angle: 110, softClose: true, mounting: 'screw-on' }, price: 120, compatibleWith: ['door_swing'] },
-      { id: 'blum-clip-top-170', name: 'Петля Blum CLIP top 170°', category: 'hinge', brand: 'blum', article: '71T3650', specs: { angle: 170, softClose: true, mounting: 'screw-on' }, price: 180, compatibleWith: ['door_swing'] },
-      { id: 'blum-tandem-50', name: 'Направляющие Blum TANDEM 500мм', category: 'drawer_slide', brand: 'blum', article: '550H5000', specs: { length: 500, load: 30, softClose: true, type: 'undermount' }, price: 450, compatibleWith: ['drawer'] },
-      { id: 'blum-tandem-45', name: 'Направляющие Blum TANDEM 450мм', category: 'drawer_slide', brand: 'blum', article: '550H4500', specs: { length: 450, load: 30, softClose: true, type: 'undermount' }, price: 420, compatibleWith: ['drawer'] },
-      { id: 'hettich-quadro-50', name: 'Направляющие Hettich Quadro V6 500мм', category: 'drawer_slide', brand: 'hettich', article: '9158770', specs: { length: 500, load: 30, softClose: true, type: 'undermount' }, price: 380, compatibleWith: ['drawer'] },
-      { id: 'confirmin-7x50', name: 'Конфирмат 7×50мм', category: 'connector', brand: 'generic', article: 'CONF-7x50', specs: { diameter: 7, length: 50 }, price: 2, compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'] },
-      { id: 'eccentric-15', name: 'Экцентрик 15мм', category: 'connector', brand: 'generic', article: 'ECC-15', specs: { diameter: 15 }, price: 3, compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'] },
-      { id: 'leg-adjustable-100', name: 'Ножка регулируемая 100мм', category: 'leg', brand: 'generic', article: 'LEG-100', specs: { height: 100, adjustment: 30 }, price: 45, compatibleWith: ['base_cabinet'] }
+      {
+        id: 'blum-clip-top-110',
+        name: 'Петля Blum CLIP top 110°',
+        category: 'hinge',
+        brand: 'blum',
+        article: '71T3550',
+        specs: { angle: 110, softClose: true, mounting: 'screw-on' },
+        price: 120,
+        compatibleWith: ['door_swing'],
+      },
+      {
+        id: 'blum-clip-top-170',
+        name: 'Петля Blum CLIP top 170°',
+        category: 'hinge',
+        brand: 'blum',
+        article: '71T3650',
+        specs: { angle: 170, softClose: true, mounting: 'screw-on' },
+        price: 180,
+        compatibleWith: ['door_swing'],
+      },
+      {
+        id: 'blum-tandem-50',
+        name: 'Направляющие Blum TANDEM 500мм',
+        category: 'drawer_slide',
+        brand: 'blum',
+        article: '550H5000',
+        specs: { length: 500, load: 30, softClose: true, type: 'undermount' },
+        price: 450,
+        compatibleWith: ['drawer'],
+      },
+      {
+        id: 'blum-tandem-45',
+        name: 'Направляющие Blum TANDEM 450мм',
+        category: 'drawer_slide',
+        brand: 'blum',
+        article: '550H4500',
+        specs: { length: 450, load: 30, softClose: true, type: 'undermount' },
+        price: 420,
+        compatibleWith: ['drawer'],
+      },
+      {
+        id: 'hettich-quadro-50',
+        name: 'Направляющие Hettich Quadro V6 500мм',
+        category: 'drawer_slide',
+        brand: 'hettich',
+        article: '9158770',
+        specs: { length: 500, load: 30, softClose: true, type: 'undermount' },
+        price: 380,
+        compatibleWith: ['drawer'],
+      },
+      {
+        id: 'confirmin-7x50',
+        name: 'Конфирмат 7×50мм',
+        category: 'connector',
+        brand: 'generic',
+        article: 'CONF-7x50',
+        specs: { diameter: 7, length: 50 },
+        price: 2,
+        compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'],
+      },
+      {
+        id: 'eccentric-15',
+        name: 'Экцентрик 15мм',
+        category: 'connector',
+        brand: 'generic',
+        article: 'ECC-15',
+        specs: { diameter: 15 },
+        price: 3,
+        compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'],
+      },
+      {
+        id: 'leg-adjustable-100',
+        name: 'Ножка регулируемая 100мм',
+        category: 'leg',
+        brand: 'generic',
+        article: 'LEG-100',
+        specs: { height: 100, adjustment: 30 },
+        price: 45,
+        compatibleWith: ['base_cabinet'],
+      },
     ]
   }
 
@@ -125,8 +240,9 @@ export const useProjectStore = defineStore('project', () => {
 
   function updateModule(id: string, updates: Partial<Module>) {
     const idx = project.value.modules.findIndex(m => m.id === id)
-    if (idx >= 0) {
-      project.value.modules[idx] = { ...project.value.modules[idx], ...updates }
+    const current = idx >= 0 ? project.value.modules[idx] : undefined
+    if (current) {
+      project.value.modules[idx] = { ...current, ...updates }
       project.value.updatedAt = Date.now()
     }
   }
@@ -152,21 +268,63 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function saveToStorage() {
-    localStorage.setItem('furniture-project', JSON.stringify(project.value))
+    try {
+      localStorage.setItem('furniture-project', JSON.stringify(project.value))
+    } catch (e) {
+      console.error('Failed to persist project:', e)
+    }
+  }
+
+  /** Validate an arbitrary parsed JSON value and normalize it into a Project. */
+  function sanitizeProject(raw: unknown): Project | null {
+    if (typeof raw !== 'object' || raw === null)
+      return null
+    const r = raw as Record<string, unknown>
+    if (!Array.isArray(r.modules) || !Array.isArray(r.materials))
+      return null
+    if (!Array.isArray(r.hardware) || !Array.isArray(r.parts))
+      return null
+    const settings = (typeof r.settings === 'object' && r.settings !== null ? r.settings : {}) as Record<
+      string,
+      unknown
+    >
+    return {
+      id: typeof r.id === 'string' ? r.id : crypto.randomUUID(),
+      name: typeof r.name === 'string' ? r.name : 'Новый проект',
+      createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(),
+      updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : Date.now(),
+      modules: r.modules as Module[],
+      materials: r.materials as Material[],
+      hardware: r.hardware as HardwareItem[],
+      parts: r.parts as Part[],
+      settings: {
+        defaultMaterialId: typeof settings.defaultMaterialId === 'string' ? settings.defaultMaterialId : '',
+        edgeBandingThickness: typeof settings.edgeBandingThickness === 'number' ? settings.edgeBandingThickness : 0.8,
+        sawKerf: typeof settings.sawKerf === 'number' ? settings.sawKerf : 3,
+        grainDirection:
+          settings.grainDirection === 'horizontal' || settings.grainDirection === 'vertical'
+            ? settings.grainDirection
+            : 'vertical',
+      },
+    }
   }
 
   function loadFromStorage() {
     const saved = localStorage.getItem('furniture-project')
     if (saved) {
       try {
-        project.value = JSON.parse(saved)
+        const parsed = sanitizeProject(JSON.parse(saved))
+        if (parsed)
+          project.value = parsed
+        else console.warn('Stored project failed validation; keeping defaults')
       } catch {
         // Ignore corrupted data
       }
     }
     // Set default material if not set
-    if (!project.value.settings.defaultMaterialId && project.value.materials.length > 0) {
-      project.value.settings.defaultMaterialId = project.value.materials[0].id
+    const firstMaterial = project.value.materials[0]
+    if (!project.value.settings.defaultMaterialId && firstMaterial) {
+      project.value.settings.defaultMaterialId = firstMaterial.id
     }
   }
 
@@ -176,7 +334,9 @@ export const useProjectStore = defineStore('project', () => {
 
   function importProject(json: string) {
     try {
-      const imported = JSON.parse(json) as Project
+      const imported = sanitizeProject(JSON.parse(json))
+      if (!imported)
+        return false
       project.value = imported
       project.value.updatedAt = Date.now()
       saveToStorage()
@@ -196,7 +356,12 @@ export const useProjectStore = defineStore('project', () => {
       materials: getDefaultMaterials(),
       hardware: getDefaultHardware(),
       parts: [],
-      settings: { defaultMaterialId: '', edgeBandingThickness: 0.8, sawKerf: 3, grainDirection: 'vertical' }
+      settings: {
+        defaultMaterialId: '',
+        edgeBandingThickness: 0.8,
+        sawKerf: 3,
+        grainDirection: 'vertical',
+      },
     }
     saveToStorage()
   }
@@ -217,6 +382,6 @@ export const useProjectStore = defineStore('project', () => {
     loadFromStorage,
     exportProject,
     importProject,
-    newProject
+    newProject,
   }
 })

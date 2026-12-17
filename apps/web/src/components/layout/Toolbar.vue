@@ -12,16 +12,19 @@ function save() {
 
 function generate() {
   const n = projectStore.generateParts()
-  uiStore.addToast(n > 0 ? 'success' : 'warning',
-    n > 0 ? `Рассчитано деталей: ${n}` : 'Нет модулей для расчёта')
+  uiStore.addToast(n > 0 ? 'success' : 'warning', n > 0 ? `Рассчитано деталей: ${n}` : 'Нет модулей для расчёта')
 }
 </script>
 
 <template>
   <div class="toolbar">
     <div class="toolbar-group">
-      <button class="btn btn-primary btn-sm" @click="generate">▦ Рассчитать детали</button>
-      <button class="btn btn-secondary btn-sm" @click="save">💾 Сохранить</button>
+      <button class="btn btn-primary btn-sm" @click="generate">
+        ▦ Рассчитать детали
+      </button>
+      <button class="btn btn-secondary btn-sm" @click="save">
+        💾 Сохранить
+      </button>
     </div>
 
     <div class="toolbar-group toolbar-meta">
@@ -31,7 +34,7 @@ function generate() {
     </div>
 
     <div class="toolbar-group">
-      <button class="btn btn-ghost btn-sm" @click="uiStore.toggleSidebar" title="Панель">
+      <button class="btn btn-ghost btn-sm" title="Панель" @click="uiStore.toggleSidebar">
         {{ uiStore.showSidebar ? '⇥' : '⇤' }}
       </button>
     </div>

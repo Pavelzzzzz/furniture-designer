@@ -2,9 +2,9 @@ use axum::{
     routing::{get, post},
     Router,
 };
-use tower_http::cors::{CorsLayer, Any};
-use tower_http::trace::TraceLayer;
 use std::sync::Arc;
+use tower_http::cors::{Any, CorsLayer};
+use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 mod config;
@@ -38,12 +38,25 @@ async fn main() -> anyhow::Result<()> {
 
     let app = Router::new()
         .route("/health", get(health))
-        .route("/api/projects", get(routes::projects::list).post(routes::projects::create))
-        .route("/api/projects/:id", get(routes::projects::get).put(routes::projects::update).delete(routes::projects::delete))
+        .route(
+            "/api/projects",
+            get(routes::projects::list).post(routes::projects::create),
+        )
+        .route(
+            "/api/projects/:id",
+            get(routes::projects::get)
+                .put(routes::projects::update)
+                .delete(routes::projects::delete),
+        )
         .route("/api/nest", post(routes::nesting::nest))
         .route("/api/export/:format", post(routes::export::export))
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::new().allow_origin(Any).allow_methods(Any).allow_headers(Any))
+        .layer(
+            CorsLayer::new()
+                .allow_origin(Any)
+                .allow_methods(Any)
+                .allow_headers(Any),
+        )
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;

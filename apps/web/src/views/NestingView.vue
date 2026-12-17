@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import type { NestingResult } from '@/engine/nesting'
+import { computed, ref } from 'vue'
+import { nestParts } from '@/engine/nesting'
+import { getAlgorithmInfo, NESTING_ALGORITHMS, type NestingAlgorithm } from '@/engine/nesting/algorithms'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
-import { NESTING_ALGORITHMS, type NestingAlgorithm, getAlgorithmInfo } from '@/engine/nesting/algorithms'
-import { nestParts } from '@/engine/nesting'
-import type { NestingResult } from '@/engine/nesting'
 
 const projectStore = useProjectStore()
 const uiStore = useUIStore()
@@ -35,15 +35,9 @@ function calculateNesting() {
 
   setTimeout(() => {
     try {
-      result.value = nestParts(
-        projectStore.parts,
-        2800,
-        2070,
-        kerf.value,
-        selectedAlgorithm.value,
-        allowRotation.value
-      )
-      uiStore.addToast('success', `Раскрой готов: ${result.value.totalSheets} листов`)
+      const res = nestParts(projectStore.parts, 2800, 2070, kerf.value, selectedAlgorithm.value, allowRotation.value)
+      result.value = res
+      uiStore.addToast('success', `Раскрой готов: ${res.totalSheets} листов`)
     } catch (e) {
       uiStore.addToast('error', `Ошибка раскроя: ${e}`)
     } finally {
@@ -53,7 +47,8 @@ function calculateNesting() {
 }
 
 function exportResult() {
-  if (!result.value) return
+  if (!result.value)
+    return
 
   const data = JSON.stringify(result.value, null, 2)
   const blob = new Blob([data], { type: 'application/json' })
@@ -69,11 +64,15 @@ function exportResult() {
 
 <template>
   <div class="p-6">
-    <h2 class="text-2xl font-bold mb-6">Раскрой материала</h2>
+    <h2 class="text-2xl font-bold mb-6">
+      Раскрой материала
+    </h2>
 
     <!-- Algorithm Selection -->
     <div class="card mb-6">
-      <h3 class="font-semibold mb-4">Алгоритм раскроя</h3>
+      <h3 class="font-semibold mb-4">
+        Алгоритм раскроя
+      </h3>
       <div class="space-y-2">
         <select v-model="selectedAlgorithm" class="select w-full">
           <option v-for="alg in NESTING_ALGORITHMS" :key="alg.id" :value="alg.id">
@@ -84,19 +83,19 @@ function exportResult() {
           {{ selectedInfo.description }}
         </p>
         <p v-if="selectedInfo" class="text-xs text-gray-400">
-          Категория: {{ selectedInfo.category }} · Время: ~{{ selectedInfo.avgTimeMs }} ms ·
-          Ротация: {{ selectedInfo.supportsRotation ? 'да' : 'нет' }}
+          Категория: {{ selectedInfo.category }} · Время: ~{{ selectedInfo.avgTimeMs }} ms · Ротация:
+          {{ selectedInfo.supportsRotation ? 'да' : 'нет' }}
         </p>
       </div>
 
       <div class="flex items-center gap-4 mt-4">
         <label class="flex items-center gap-2">
-          <input type="checkbox" v-model="allowRotation" class="checkbox" />
+          <input v-model="allowRotation" type="checkbox" class="checkbox">
           <span class="text-sm">Разрешить поворот на 90°</span>
         </label>
         <label class="flex items-center gap-2">
           <span class="text-sm">Ширина пропила (мм):</span>
-          <input type="number" v-model="kerf" min="0" max="10" class="input input-sm w-20" />
+          <input v-model="kerf" type="number" min="0" max="10" class="input input-sm w-20">
         </label>
       </div>
     </div>
@@ -104,32 +103,42 @@ function exportResult() {
     <!-- Stats -->
     <div class="grid grid-cols-3 gap-4 mb-6">
       <div class="card text-center">
-        <div class="text-3xl font-bold">{{ totalParts }}</div>
-        <div class="text-sm text-gray-500">деталей</div>
+        <div class="text-3xl font-bold">
+          {{ totalParts }}
+        </div>
+        <div class="text-sm text-gray-500">
+          деталей
+        </div>
       </div>
       <div class="card text-center">
-        <div class="text-3xl font-bold">{{ totalArea.toFixed(2) }}</div>
-        <div class="text-sm text-gray-500">м² материала</div>
+        <div class="text-3xl font-bold">
+          {{ totalArea.toFixed(2) }}
+        </div>
+        <div class="text-sm text-gray-500">
+          м² материала
+        </div>
       </div>
       <div class="card text-center">
-        <div class="text-3xl font-bold">{{ result?.totalSheets ?? '—' }}</div>
-        <div class="text-sm text-gray-500">листов</div>
+        <div class="text-3xl font-bold">
+          {{ result?.totalSheets ?? '—' }}
+        </div>
+        <div class="text-sm text-gray-500">
+          листов
+        </div>
       </div>
     </div>
 
     <!-- Calculate Button -->
-    <button
-      class="btn btn-primary w-full mb-6"
-      @click="calculateNesting"
-      :disabled="isCalculating"
-    >
+    <button class="btn btn-primary w-full mb-6" :disabled="isCalculating" @click="calculateNesting">
       {{ isCalculating ? 'Расчёт...' : 'Рассчитать раскрой' }}
     </button>
 
     <!-- Results -->
     <div v-if="result" class="space-y-4">
       <div class="card">
-        <h3 class="font-semibold mb-2">Результат</h3>
+        <h3 class="font-semibold mb-2">
+          Результат
+        </h3>
         <div class="grid grid-cols-2 gap-4 text-sm">
           <div>
             <span class="text-gray-500">Алгоритм:</span>

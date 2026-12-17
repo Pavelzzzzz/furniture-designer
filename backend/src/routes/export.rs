@@ -1,6 +1,6 @@
-use axum::extract::{State, Path};
+use crate::{error::AppResult, AppState};
+use axum::extract::{Path, State};
 use std::sync::Arc;
-use crate::{AppState, error::AppResult};
 
 pub async fn export(
     State(_state): State<Arc<AppState>>,
@@ -10,6 +10,9 @@ pub async fn export(
         "csv" => Ok("id;name;width;height;quantity\n".into()),
         "dxf" => Ok("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n".into()),
         "json" => Ok("{\"parts\":[]}".into()),
-        _ => Err(crate::error::AppError::BadRequest(format!("Unknown format: {}", format))),
+        _ => Err(crate::error::AppError::BadRequest(format!(
+            "Unknown format: {}",
+            format
+        ))),
     }
 }

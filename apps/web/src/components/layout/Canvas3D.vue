@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useProjectStore } from '@/stores/project'
 
 const container = ref<HTMLDivElement | null>(null)
@@ -14,11 +14,12 @@ let controls: OrbitControls
 let animationId: number
 
 function initScene() {
-  if (!container.value) return
+  if (!container.value)
+    return
 
   // Scene
   scene = new THREE.Scene()
-  scene.background = new THREE.Color(0xf8fafc)
+  scene.background = new THREE.Color(0xF8FAFC)
 
   // Camera
   camera = new THREE.PerspectiveCamera(45, container.value.clientWidth / container.value.clientHeight, 0.1, 10000)
@@ -41,10 +42,10 @@ function initScene() {
   controls.update()
 
   // Lights
-  const ambient = new THREE.AmbientLight(0xffffff, 0.6)
+  const ambient = new THREE.AmbientLight(0xFFFFFF, 0.6)
   scene.add(ambient)
 
-  const dirLight = new THREE.DirectionalLight(0xffffff, 0.8)
+  const dirLight = new THREE.DirectionalLight(0xFFFFFF, 0.8)
   dirLight.position.set(5, 10, 7)
   dirLight.castShadow = true
   dirLight.shadow.mapSize.width = 2048
@@ -57,12 +58,12 @@ function initScene() {
   dirLight.shadow.camera.bottom = -10
   scene.add(dirLight)
 
-  const fillLight = new THREE.DirectionalLight(0xffffff, 0.3)
+  const fillLight = new THREE.DirectionalLight(0xFFFFFF, 0.3)
   fillLight.position.set(-3, 5, -2)
   scene.add(fillLight)
 
   // Grid
-  const grid = new THREE.GridHelper(20, 40, 0xe2e8f0, 0xf1f5f9)
+  const grid = new THREE.GridHelper(20, 40, 0xE2E8F0, 0xF1F5F9)
   grid.position.y = 0
   scene.add(grid)
 
@@ -72,7 +73,7 @@ function initScene() {
 
   // Ground plane
   const groundGeo = new THREE.PlaneGeometry(20, 20)
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8, metalness: 0.1 })
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.8, metalness: 0.1 })
   const ground = new THREE.Mesh(groundGeo, groundMat)
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.01
@@ -89,21 +90,22 @@ function animate() {
 }
 
 function updateModules() {
-  if (!scene) return
+  if (!scene)
+    return
 
   // Remove existing module meshes
   const toRemove = scene.children.filter(c => c.userData.isModule)
   toRemove.forEach(c => scene.remove(c))
 
   // Add module representations
-  projectStore.modules.forEach(mod => {
+  projectStore.modules.forEach((mod) => {
     const geo = new THREE.BoxGeometry(mod.dimensions.width / 1000, mod.dimensions.height / 1000, mod.dimensions.depth / 1000)
     const mat = new THREE.MeshStandardMaterial({
-      color: mod.id === projectStore.currentModuleId ? 0x2563eb : 0xd4a574,
+      color: mod.id === projectStore.currentModuleId ? 0x2563EB : 0xD4A574,
       roughness: 0.7,
       metalness: 0.1,
       transparent: true,
-      opacity: mod.id === projectStore.currentModuleId ? 0.9 : 0.6
+      opacity: mod.id === projectStore.currentModuleId ? 0.9 : 0.6,
     })
     const mesh = new THREE.Mesh(geo, mat)
     mesh.position.set(mod.position.x / 1000, mod.dimensions.height / 2000 + mod.position.y / 1000, mod.position.z / 1000)
@@ -115,7 +117,7 @@ function updateModules() {
 
     // Edges
     const edges = new THREE.EdgesGeometry(geo)
-    const lineMat = new THREE.LineBasicMaterial({ color: mod.id === projectStore.currentModuleId ? 0x1d4ed8 : 0x92400e })
+    const lineMat = new THREE.LineBasicMaterial({ color: mod.id === projectStore.currentModuleId ? 0x1D4ED8 : 0x92400E })
     const line = new THREE.LineSegments(edges, lineMat)
     line.position.copy(mesh.position)
     line.userData.isModule = true
@@ -124,7 +126,8 @@ function updateModules() {
 }
 
 function onResize() {
-  if (!container.value || !camera || !renderer) return
+  if (!container.value || !camera || !renderer)
+    return
   camera.aspect = container.value.clientWidth / container.value.clientHeight
   camera.updateProjectionMatrix()
   renderer.setSize(container.value.clientWidth, container.value.clientHeight)

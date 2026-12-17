@@ -1,6 +1,6 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use chrono::{DateTime, Utc};
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Project {
@@ -35,7 +35,6 @@ pub struct NestRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct Part {
-    pub id: String,
     pub name: String,
     pub width: u32,
     pub height: u32,

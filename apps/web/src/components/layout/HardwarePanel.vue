@@ -10,7 +10,7 @@ const categories = [
   { key: 'sliding_door', label: 'Раздвижные системы' },
   { key: 'leg', label: 'Ножки' },
   { key: 'connector', label: 'Соединители' },
-  { key: 'handle', label: 'Ручки' }
+  { key: 'handle', label: 'Ручки' },
 ] as const
 
 function getByCategory(cat: string) {
@@ -21,10 +21,14 @@ function getByCategory(cat: string) {
 <template>
   <div class="flex flex-col h-full">
     <div class="toolbar-section">
-      <div class="toolbar-title">Фурнитура</div>
+      <div class="toolbar-title">
+        Фурнитура
+      </div>
 
       <div v-for="cat in categories" :key="cat.key" class="mb-4">
-        <div class="text-xs font-semibold text-muted mb-2 uppercase">{{ cat.label }}</div>
+        <div class="text-xs font-semibold text-muted mb-2 uppercase">
+          {{ cat.label }}
+        </div>
         <div class="flex flex-col gap-2">
           <div
             v-for="hw in getByCategory(cat.key)"
@@ -32,8 +36,12 @@ function getByCategory(cat: string) {
             class="panel p-2 flex items-center justify-between"
           >
             <div>
-              <div class="text-sm font-medium">{{ hw.name }}</div>
-              <div class="text-xs text-muted">{{ hw.brand }} · {{ hw.article }} · {{ hw.price ? `${hw.price}₽` : '—' }}</div>
+              <div class="text-sm font-medium">
+                {{ hw.name }}
+              </div>
+              <div class="text-xs text-muted">
+                {{ hw.brand }} · {{ hw.article }} · {{ hw.price ? `${hw.price}₽` : '—' }}
+              </div>
             </div>
           </div>
         </div>

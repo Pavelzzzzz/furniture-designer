@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useProjectStore } from '@/stores/project'
 import { selectAllHardware } from '@/engine/hardware/selector'
+import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
 
@@ -9,22 +9,25 @@ const grouped = computed(() => selectAllHardware(projectStore.modules, projectSt
 
 const byBrand = computed(() => {
   const map = new Map<string, typeof grouped.value>()
-  grouped.value.forEach(h => {
+  grouped.value.forEach((h) => {
     const key = h.item.brand
-    if (!map.has(key)) map.set(key, [])
+    if (!map.has(key))
+      map.set(key, [])
     map.get(key)!.push(h)
   })
   return Array.from(map.entries())
 })
 
 const total = computed(() =>
-  grouped.value.reduce((s, h) => s + (h.item.price || 0) * h.quantity, 0)
+  grouped.value.reduce((s, h) => s + (h.item.price || 0) * h.quantity, 0),
 )
 </script>
 
 <template>
   <div class="hw-view">
-    <h2 class="view-title">Фурнитура</h2>
+    <h2 class="view-title">
+      Фурнитура
+    </h2>
 
     <div v-if="grouped.length === 0" class="panel">
       <p class="text-muted">
@@ -36,26 +39,44 @@ const total = computed(() =>
       <div class="panel summary mb-4">
         <div class="prop-grid">
           <div>
-            <div class="prop-label">Позиций</div>
-            <div class="prop-value">{{ grouped.length }}</div>
+            <div class="prop-label">
+              Позиций
+            </div>
+            <div class="prop-value">
+              {{ grouped.length }}
+            </div>
           </div>
           <div>
-            <div class="prop-label">Общая стоимость</div>
-            <div class="prop-value">{{ total.toFixed(0) }} ₽</div>
+            <div class="prop-label">
+              Общая стоимость
+            </div>
+            <div class="prop-value">
+              {{ total.toFixed(0) }} ₽
+            </div>
           </div>
         </div>
       </div>
 
       <div v-for="[brand, items] in byBrand" :key="brand" class="brand-block">
-        <h3 class="brand-title">{{ brand }}</h3>
+        <h3 class="brand-title">
+          {{ brand }}
+        </h3>
         <div class="panel">
           <div v-for="row in items" :key="row.item.id" class="hw-row">
             <div class="hw-main">
-              <div class="hw-name">{{ row.item.name }}</div>
-              <div class="text-xs text-muted">Арт. {{ row.item.article }} · {{ row.moduleName }}</div>
+              <div class="hw-name">
+                {{ row.item.name }}
+              </div>
+              <div class="text-xs text-muted">
+                Арт. {{ row.item.article }} · {{ row.moduleName }}
+              </div>
             </div>
-            <div class="hw-qty">×{{ row.quantity }}</div>
-            <div class="hw-price">{{ ((row.item.price || 0) * row.quantity).toFixed(0) }} ₽</div>
+            <div class="hw-qty">
+              ×{{ row.quantity }}
+            </div>
+            <div class="hw-price">
+              {{ ((row.item.price || 0) * row.quantity).toFixed(0) }} ₽
+            </div>
           </div>
         </div>
       </div>

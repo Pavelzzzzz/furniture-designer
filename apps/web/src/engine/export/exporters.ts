@@ -12,7 +12,7 @@ export function exportPartsCSV(parts: Part[], materialName: (id: string) => stri
       part.edgeBanding.top ? 'В' : '',
       part.edgeBanding.right ? 'П' : '',
       part.edgeBanding.bottom ? 'Н' : '',
-      part.edgeBanding.left ? 'Л' : ''
+      part.edgeBanding.left ? 'Л' : '',
     ].filter(Boolean).join('')
 
     rows.push([
@@ -23,11 +23,11 @@ export function exportPartsCSV(parts: Part[], materialName: (id: string) => stri
       part.height,
       part.depth,
       part.quantity,
-      edge
+      edge,
     ].join(';'))
   })
 
-  return '\uFEFF' + rows.join('\r\n') // BOM for Excel
+  return `\uFEFF${rows.join('\r\n')}` // BOM for Excel
 }
 
 /**
@@ -73,7 +73,7 @@ export function exportDXF(parts: Part[]): string {
  * Export hardware list to CSV
  */
 export function exportHardwareCSV(
-  hardware: Array<{ name: string; brand: string; article: string; quantity: number; price?: number }>
+  hardware: Array<{ name: string, brand: string, article: string, quantity: number, price?: number }>,
 ): string {
   const headers = ['№', 'Наименование', 'Бренд', 'Артикул', 'Кол-во', 'Цена', 'Сумма']
   const rows: string[] = [headers.join(';')]
@@ -87,11 +87,11 @@ export function exportHardwareCSV(
       hw.article,
       hw.quantity,
       hw.price || '',
-      sum.toFixed(2)
+      sum.toFixed(2),
     ].join(';'))
   })
 
-  return '\uFEFF' + rows.join('\r\n')
+  return `\uFEFF${rows.join('\r\n')}`
 }
 
 /**

@@ -27,7 +27,9 @@ function icon(type: string) {
     >
       <span class="font-bold">{{ icon(toast.type) }}</span>
       <span class="flex-1">{{ toast.message }}</span>
-      <button class="text-muted hover:text-black" @click="dismiss(toast.id)">✕</button>
+      <button class="text-muted hover:text-black" @click="dismiss(toast.id)">
+        ✕
+      </button>
     </div>
   </div>
 </template>

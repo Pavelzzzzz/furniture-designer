@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { useProjectStore } from '@/stores/project'
 import { computed } from 'vue'
+import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
 
-const currentModule = computed(() =>
-  projectStore.modules.find(m => m.id === projectStore.currentModuleId)
-)
+const currentModule = computed(() => projectStore.modules.find(m => m.id === projectStore.currentModuleId))
 
 function updateDim(field: 'width' | 'height' | 'depth', value: number) {
   if (currentModule.value) {
     projectStore.updateModule(currentModule.value.id, {
-      dimensions: { ...currentModule.value.dimensions, [field]: value }
+      dimensions: { ...currentModule.value.dimensions, [field]: value },
     })
   }
 }
@@ -19,26 +17,29 @@ function updateDim(field: 'width' | 'height' | 'depth', value: number) {
 function updateParam(key: string, value: number | string | boolean) {
   if (currentModule.value) {
     projectStore.updateModule(currentModule.value.id, {
-      parameters: { ...currentModule.value.parameters, [key]: value }
+      parameters: { ...currentModule.value.parameters, [key]: value },
     })
   }
+}
+
+function onNameInput(e: Event) {
+  const mod = currentModule.value
+  if (mod)
+    projectStore.updateModule(mod.id, { name: (e.target as HTMLInputElement).value })
 }
 </script>
 
 <template>
   <div class="flex flex-col h-full">
     <div class="toolbar-section">
-      <div class="toolbar-title">Свойства модуля</div>
+      <div class="toolbar-title">
+        Свойства модуля
+      </div>
 
       <template v-if="currentModule">
         <div class="form-group">
           <label class="form-label">Название</label>
-          <input
-            class="form-input"
-            type="text"
-            :value="currentModule.name"
-            @input="e => projectStore.updateModule(currentModule.id, { name: (e.target as HTMLInputElement).value })"
-          />
+          <input class="form-input" type="text" :value="currentModule.name" @input="onNameInput">
         </div>
 
         <div class="form-group">
@@ -48,7 +49,7 @@ function updateParam(key: string, value: number | string | boolean) {
             type="number"
             :value="currentModule.dimensions.width"
             @input="e => updateDim('width', +(e.target as HTMLInputElement).value)"
-          />
+          >
         </div>
 
         <div class="form-group">
@@ -58,7 +59,7 @@ function updateParam(key: string, value: number | string | boolean) {
             type="number"
             :value="currentModule.dimensions.height"
             @input="e => updateDim('height', +(e.target as HTMLInputElement).value)"
-          />
+          >
         </div>
 
         <div class="form-group">
@@ -68,7 +69,7 @@ function updateParam(key: string, value: number | string | boolean) {
             type="number"
             :value="currentModule.dimensions.depth"
             @input="e => updateDim('depth', +(e.target as HTMLInputElement).value)"
-          />
+          >
         </div>
 
         <div class="form-group">
@@ -78,7 +79,7 @@ function updateParam(key: string, value: number | string | boolean) {
             type="number"
             :value="currentModule.parameters.thickness"
             @input="e => updateParam('thickness', +(e.target as HTMLInputElement).value)"
-          />
+          >
         </div>
 
         <div class="form-group">
@@ -88,7 +89,7 @@ function updateParam(key: string, value: number | string | boolean) {
             type="number"
             :value="currentModule.parameters.shelfCount"
             @input="e => updateParam('shelfCount', +(e.target as HTMLInputElement).value)"
-          />
+          >
         </div>
 
         <div class="form-group">
@@ -98,7 +99,7 @@ function updateParam(key: string, value: number | string | boolean) {
             type="number"
             :value="currentModule.parameters.doorCount"
             @input="e => updateParam('doorCount', +(e.target as HTMLInputElement).value)"
-          />
+          >
         </div>
 
         <button class="btn btn-danger btn-sm mt-4" @click="projectStore.deleteModule(currentModule.id)">

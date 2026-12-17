@@ -1,31 +1,9 @@
-import type { Part } from '@/stores/project'
 import type { NestingAlgorithm } from './algorithms'
+import type { NestingResult } from './guillotine'
+import type { Part } from '@/stores/project'
 import { guillotineNest } from './guillotine'
 
-export interface NestingResult {
-  sheets: SheetLayout[]
-  totalParts: number
-  totalSheets: number
-  averageUtilization: number
-  algorithm: NestingAlgorithm
-}
-
-export interface SheetLayout {
-  sheetWidth: number
-  sheetHeight: number
-  parts: PlacedPart[]
-  utilization: number
-}
-
-export interface PlacedPart {
-  partId: string
-  name: string
-  x: number
-  y: number
-  width: number
-  height: number
-  rotated: boolean
-}
+export type { NestingResult, PlacedPart, SheetLayout } from './guillotine'
 
 /**
  * Main nesting dispatcher.
@@ -38,7 +16,7 @@ export function nestParts(
   sheetHeight: number,
   kerf: number,
   algorithm: NestingAlgorithm,
-  allowRotation: boolean = true
+  allowRotation: boolean = true,
 ): NestingResult {
   return guillotineNest(parts, sheetWidth, sheetHeight, kerf, algorithm, allowRotation)
 }

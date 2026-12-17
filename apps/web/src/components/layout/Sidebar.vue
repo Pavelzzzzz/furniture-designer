@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useUIStore } from '@/stores/ui'
-import ModulePalette from './ModulePalette.vue'
-import ModuleTree from './ModuleTree.vue'
-import ModuleProperties from './ModuleProperties.vue'
 import HardwarePanel from './HardwarePanel.vue'
 import MaterialPanel from './MaterialPanel.vue'
+import ModulePalette from './ModulePalette.vue'
+import ModuleProperties from './ModuleProperties.vue'
+import ModuleTree from './ModuleTree.vue'
 
 const uiStore = useUIStore()
 
@@ -13,7 +13,7 @@ const tabs = [
   { id: 'tree', label: 'Дерево' },
   { id: 'properties', label: 'Свойства' },
   { id: 'materials', label: 'Материал' },
-  { id: 'hardware', label: 'Фурнитура' }
+  { id: 'hardware', label: 'Фурнитура' },
 ] as const
 </script>
 
@@ -26,7 +26,9 @@ const tabs = [
         class="tab"
         :class="{ active: uiStore.sidebarTab === t.id }"
         @click="uiStore.setSidebarTab(t.id)"
-      >{{ t.label }}</button>
+      >
+        {{ t.label }}
+      </button>
     </div>
 
     <div class="sidebar-body">

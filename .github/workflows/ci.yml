@@ -8,11 +8,25 @@ on:
 
 jobs:
   frontend:
-    name: Frontend (build + typecheck)
+    name: Frontend (lint + typecheck + test + build)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  e2e:
+    name: E2E smoke (playwright)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -23,9 +37,15 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: Install Chromium
+        working-directory: apps/web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run e2e smoke
+        working-directory: apps/web
+        run: pnpm exec playwright test
 
   backend:
-    name: Backend (cargo check)
+    name: Backend (fmt + clippy + test)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -33,15 +53,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
-      - run: cargo check
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
 
   deploy:
     name: Docker image -> GHCR
     runs-on: ubuntu-latest
-    needs: frontend
+    needs: [frontend, e2e, backend]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:
       contents: read

@@ -6,23 +6,35 @@ const projectStore = useProjectStore()
 const uiStore = useUIStore()
 
 const iconFor: Record<string, string> = {
-  cabinet: '📦', base_cabinet: '🗄️', wall_cabinet: '📐', corner_cabinet: '📐',
-  drawer: '🗃️', shelf: '📏', door_swing: '🚪', door_sliding: '🚪'
+  cabinet: '📦',
+  base_cabinet: '🗄️',
+  wall_cabinet: '📐',
+  corner_cabinet: '📐',
+  drawer: '🗃️',
+  shelf: '📏',
+  door_swing: '🚪',
+  door_sliding: '🚪',
 }
 
 function removeModule(id: string) {
-  projectStore.removeModule(id)
+  projectStore.deleteModule(id)
   uiStore.addToast('info', 'Модуль удалён')
 }
 </script>
 
 <template>
   <div class="tree-wrap">
-    <div class="toolbar-title">Дерево модулей</div>
+    <div class="toolbar-title">
+      Дерево модулей
+    </div>
 
     <div v-if="projectStore.modules.length === 0" class="empty">
-      <p class="text-muted text-sm">Нет модулей.</p>
-      <p class="text-xs text-muted">Добавьте на вкладке «Модули».</p>
+      <p class="text-muted text-sm">
+        Нет модулей.
+      </p>
+      <p class="text-xs text-muted">
+        Добавьте на вкладке «Модули».
+      </p>
     </div>
 
     <div v-else class="tree">
@@ -36,7 +48,9 @@ function removeModule(id: string) {
         <span class="icon">{{ iconFor[mod.type] || '📦' }}</span>
         <span class="tree-name">{{ mod.name }}</span>
         <span class="tree-dims">{{ mod.dimensions.width }}×{{ mod.dimensions.height }}×{{ mod.dimensions.depth }}</span>
-        <button class="tree-del" title="Удалить" @click.stop="removeModule(mod.id)">✕</button>
+        <button class="tree-del" title="Удалить" @click.stop="removeModule(mod.id)">
+          ✕
+        </button>
       </div>
     </div>
 
@@ -49,20 +63,61 @@ function removeModule(id: string) {
 </template>
 
 <style scoped>
-.tree-wrap { display: flex; flex-direction: column; height: 100%; padding: 12px; }
-.empty { padding: 12px 0; }
-.tree { flex: 1; overflow-y: auto; margin: 8px 0; }
+.tree-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 12px;
+}
+.empty {
+  padding: 12px 0;
+}
+.tree {
+  flex: 1;
+  overflow-y: auto;
+  margin: 8px 0;
+}
 .tree-item {
-  display: flex; align-items: center; gap: 6px;
-  padding: 6px 8px; border-radius: var(--radius-sm);
-  cursor: pointer; font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 13px;
   border-left: 3px solid transparent;
 }
-.tree-item:hover { background: var(--color-bg); }
-.tree-item.selected { background: var(--color-primary-light); border-left-color: var(--color-primary); }
-.tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tree-dims { font-size: 10px; color: var(--color-text-muted); }
-.tree-del { opacity: 0; border: none; background: transparent; cursor: pointer; color: var(--color-danger); font-size: 12px; }
-.tree-item:hover .tree-del { opacity: 1; }
-.tree-actions { padding-top: 8px; border-top: 1px solid var(--color-border); }
+.tree-item:hover {
+  background: var(--color-bg);
+}
+.tree-item.selected {
+  background: var(--color-primary-light);
+  border-left-color: var(--color-primary);
+}
+.tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-dims {
+  font-size: 10px;
+  color: var(--color-text-muted);
+}
+.tree-del {
+  opacity: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--color-danger);
+  font-size: 12px;
+}
+.tree-item:hover .tree-del {
+  opacity: 1;
+}
+.tree-actions {
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
 </style>

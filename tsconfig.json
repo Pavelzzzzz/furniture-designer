@@ -1,17 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "jsx": "preserve",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "baseUrl": ".",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "jsx": "preserve",
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "noEmit": true,
-    "baseUrl": ".",
     "paths": {
       "@/*": ["apps/web/src/*"],
       "@engine/*": ["apps/web/src/engine/*"],
@@ -19,7 +13,14 @@
       "@components/*": ["apps/web/src/components/*"],
       "@composables/*": ["apps/web/src/composables/*"]
     },
-    "types": ["vite/client", "vite-plugin-pwa/client"]
+    "resolveJsonModule": true,
+    "types": ["vite/client", "vite-plugin-pwa/client"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "skipLibCheck": true
   },
   "include": ["apps/web/src/**/*", "apps/web/vite.config.ts", "apps/web/vite.worker.config.ts"],
   "exclude": ["node_modules", "dist"]

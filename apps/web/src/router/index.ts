@@ -5,12 +5,12 @@ const routes = [
   { path: '/nesting', name: 'nesting', component: () => import('@/views/NestingView.vue') },
   { path: '/hardware', name: 'hardware', component: () => import('@/views/HardwareView.vue') },
   { path: '/export', name: 'export', component: () => import('@/views/ExportView.vue') },
-  { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') }
+  { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
 ]
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes
+  routes,
 })
 
 export default router

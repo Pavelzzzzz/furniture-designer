@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { exportDXF, exportHardwareCSV, exportPartsCSV } from '@/engine/export/exporters'
+import { selectAllHardware } from '@/engine/hardware/selector'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
-import { exportPartsCSV, exportDXF, exportHardwareCSV } from '@/engine/export/exporters'
-import { selectAllHardware } from '@/engine/hardware/selector'
 
 const projectStore = useProjectStore()
 const uiStore = useUIStore()
 
-const materialName = (id: string) =>
-  projectStore.materials.find(m => m.id === id)?.name || id
+function materialName(id: string) {
+  return projectStore.materials.find(m => m.id === id)?.name || id
+}
 
 const parts = computed(() => projectStore.parts)
 const hardwareList = computed(() => selectAllHardware(projectStore.modules, projectStore.hardware))
@@ -67,7 +68,7 @@ function exportHW() {
     brand: h.item.brand,
     article: h.item.article,
     quantity: h.quantity,
-    price: h.item.price
+    price: h.item.price,
   }))
   download(exportHardwareCSV(flat), 'hardware.csv', 'text/csv;charset=utf-8')
   uiStore.addToast('success', 'Ведомость фурнитуры выгружена')
@@ -76,55 +77,85 @@ function exportHW() {
 
 <template>
   <div class="export-view">
-    <h2 class="view-title">Экспорт производства</h2>
+    <h2 class="view-title">
+      Экспорт производства
+    </h2>
 
     <div class="export-grid">
       <div class="panel export-card">
-        <div class="export-card-icon">▤</div>
+        <div class="export-card-icon">
+          ▤
+        </div>
         <h3>Раскрой (CSV)</h3>
         <p class="text-muted text-sm">
           Детали с размерами, материалом, кромкой и количеством.
           Разделитель «;», BOM — открывается в Excel и импортируется в Базис-Мебельщик.
         </p>
-        <button class="btn btn-primary btn-sm" @click="exportCSV">Скачать CSV</button>
+        <button class="btn btn-primary btn-sm" @click="exportCSV">
+          Скачать CSV
+        </button>
       </div>
 
       <div class="panel export-card">
-        <div class="export-card-icon">◫</div>
+        <div class="export-card-icon">
+          ◫
+        </div>
         <h3>Чертёж (DXF)</h3>
         <p class="text-muted text-sm">
           Контуры всех деталей в DXF R12 (POLYLINE) — для ЧПУ и раскройных станков.
         </p>
-        <button class="btn btn-secondary btn-sm" @click="exportDXFfile">Скачать DXF</button>
+        <button class="btn btn-secondary btn-sm" @click="exportDXFfile">
+          Скачать DXF
+        </button>
       </div>
 
       <div class="panel export-card">
-        <div class="export-card-icon">⚙</div>
+        <div class="export-card-icon">
+          ⚙
+        </div>
         <h3>Фурнитура (CSV)</h3>
         <p class="text-muted text-sm">
           Ведомость фурнитуры с брендом, артикулом, количеством и суммой.
         </p>
-        <button class="btn btn-secondary btn-sm" @click="exportHW">Скачать CSV</button>
+        <button class="btn btn-secondary btn-sm" @click="exportHW">
+          Скачать CSV
+        </button>
       </div>
     </div>
 
     <div class="panel summary">
       <div class="prop-grid">
         <div>
-          <div class="prop-label">Деталей в раскрое</div>
-          <div class="prop-value">{{ parts.length }}</div>
+          <div class="prop-label">
+            Деталей в раскрое
+          </div>
+          <div class="prop-value">
+            {{ parts.length }}
+          </div>
         </div>
         <div>
-          <div class="prop-label">Материалов</div>
-          <div class="prop-value">{{ totalSheets }}</div>
+          <div class="prop-label">
+            Материалов
+          </div>
+          <div class="prop-value">
+            {{ totalSheets }}
+          </div>
         </div>
         <div>
-          <div class="prop-label">Позиций фурнитуры</div>
-          <div class="prop-value">{{ hardwareList.length }}</div>
+          <div class="prop-label">
+            Позиций фурнитуры
+          </div>
+          <div class="prop-value">
+            {{ hardwareList.length }}
+          </div>
         </div>
         <div>
-          <div class="prop-label">Стоимость фурнитуры</div>
-          <div class="prop-value">{{ totalCost.toFixed(0) }} ₽</div>
+          <div class="prop-label">
+            Стоимость фурнитуры
+          </div>
+          <div class="prop-value">
+            {{ totalCost.toFixed(0) }} ₽
+          </div>
         </div>
       </div>
     </div>

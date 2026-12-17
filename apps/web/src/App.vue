@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import ToastContainer from '@/components/feedback/ToastContainer.vue'
+import AppHeader from '@/components/layout/AppHeader.vue'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
-import AppHeader from '@/components/layout/AppHeader.vue'
-import ToastContainer from '@/components/feedback/ToastContainer.vue'
 
 const projectStore = useProjectStore()
 const uiStore = useUIStore()

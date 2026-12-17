@@ -28,7 +28,7 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'shelf',
     supportsRotation: false,
     avgTimeMs: 0.5,
-    bestFor: 'Простые прямоугольные детали, MVP'
+    bestFor: 'Простые прямоугольные детали, MVP',
   },
   {
     id: 'maxrects-bssf',
@@ -37,7 +37,7 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'maxrects',
     supportsRotation: true,
     avgTimeMs: 0.7,
-    bestFor: 'Сложные раскладки, максимум утилизации'
+    bestFor: 'Сложные раскладки, максимум утилизации',
   },
   {
     id: 'maxrects-bl',
@@ -46,7 +46,7 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'maxrects',
     supportsRotation: true,
     avgTimeMs: 0.5,
-    bestFor: 'Вытянутые листы'
+    bestFor: 'Вытянутые листы',
   },
   {
     id: 'maxrects-baf',
@@ -55,7 +55,7 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'maxrects',
     supportsRotation: true,
     avgTimeMs: 0.5,
-    bestFor: 'Сбалансированная утилизация'
+    bestFor: 'Сбалансированная утилизация',
   },
   {
     id: 'maxrects-bl sf',
@@ -64,7 +64,7 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'maxrects',
     supportsRotation: true,
     avgTimeMs: 0.5,
-    bestFor: 'Компромисс между BL и BSSF'
+    bestFor: 'Компромисс между BL и BSSF',
   },
   {
     id: 'guillotine-bssf-sas',
@@ -73,7 +73,7 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'guillotine',
     supportsRotation: true,
     avgTimeMs: 0.5,
-    bestFor: 'Стандартные раскрои'
+    bestFor: 'Стандартные раскрои',
   },
   {
     id: 'guillotine-bssf-las',
@@ -82,7 +82,7 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'guillotine',
     supportsRotation: true,
     avgTimeMs: 0.4,
-    bestFor: 'Длинные узкие детали'
+    bestFor: 'Длинные узкие детали',
   },
   {
     id: 'guillotine-baf-sas',
@@ -91,7 +91,7 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'guillotine',
     supportsRotation: true,
     avgTimeMs: 0.4,
-    bestFor: 'Высокая утилизация'
+    bestFor: 'Высокая утилизация',
   },
   {
     id: 'skyline-bl',
@@ -100,7 +100,7 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'skyline',
     supportsRotation: true,
     avgTimeMs: 1.7,
-    bestFor: 'Небольшие проекты'
+    bestFor: 'Небольшие проекты',
   },
   {
     id: 'skyline-mwf',
@@ -109,8 +109,8 @@ export const NESTING_ALGORITHMS: AlgorithmInfo[] = [
     category: 'skyline',
     supportsRotation: true,
     avgTimeMs: 1.5,
-    bestFor: 'Широкие листы'
-  }
+    bestFor: 'Широкие листы',
+  },
 ]
 
 export function getAlgorithmInfo(id: NestingAlgorithm): AlgorithmInfo | undefined {

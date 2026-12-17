@@ -1,5 +1,5 @@
-import type { Part } from '@/stores/project'
 import type { NestingAlgorithm } from './algorithms'
+import type { Part } from '@/stores/project'
 
 export interface PlacedPart {
   partId: string
@@ -36,10 +36,10 @@ export function guillotineNest(
   sheetHeight: number,
   kerf: number = 3,
   algorithm: NestingAlgorithm = 'guillotine',
-  allowRotation: boolean = false
+  allowRotation: boolean = false,
 ): NestingResult {
   // Expand quantities
-  const expanded: Array<{ part: Part; rotated: boolean }> = []
+  const expanded: Array<{ part: Part, rotated: boolean }> = []
   for (const p of parts) {
     for (let i = 0; i < p.quantity; i++) {
       expanded.push({ part: p, rotated: false })
@@ -103,7 +103,7 @@ export function guillotineNest(
       y: currentY,
       width: w,
       height: h,
-      rotated
+      rotated,
     })
 
     currentX += w + kerf
@@ -128,6 +128,6 @@ export function guillotineNest(
     totalParts: expanded.length,
     totalSheets: sheets.length,
     averageUtilization: totalSheetArea > 0 ? (totalPartArea / totalSheetArea) * 100 : 0,
-    algorithm
+    algorithm,
   }
 }

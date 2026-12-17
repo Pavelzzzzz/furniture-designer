@@ -1,13 +1,17 @@
 /// <reference lib="webworker" />
 
-import { guillotineNest, freeNest, type Part2D, type Sheet, type NestingResult } from '../engine/nesting/guillotine'
+import type { NestingAlgorithm } from '../engine/nesting/algorithms'
+import type { Part } from '@/stores/project'
+import { guillotineNest, type NestingResult } from '../engine/nesting/guillotine'
 
 interface NestingRequest {
   id: string
-  algorithm: 'guillotine' | 'free'
-  parts: Part2D[]
-  sheet: Sheet
+  parts: Part[]
+  sheetWidth: number
+  sheetHeight: number
   kerf: number
+  algorithm?: NestingAlgorithm
+  allowRotation?: boolean
 }
 
 interface NestingResponse {
@@ -16,30 +20,22 @@ interface NestingResponse {
   error?: string
 }
 
-self.onmessage = (e: MessageEvent<NestingRequest>) => {
-  const { id, algorithm, parts, sheet, kerf } = e.data
+const ctx = globalThis as unknown as {
+  onmessage: ((e: MessageEvent<NestingRequest>) => void) | null
+  postMessage: (msg: NestingResponse) => void
+}
+
+ctx.onmessage = (e: MessageEvent<NestingRequest>) => {
+  const { id, parts, sheetWidth, sheetHeight, kerf, algorithm = 'guillotine', allowRotation = false } = e.data
 
   try {
-    let result: NestingResult
-    switch (algorithm) {
-      case 'guillotine':
-        result = guillotineNest(parts, sheet, kerf)
-        break
-      case 'free':
-        result = freeNest(parts, sheet, kerf)
-        break
-      default:
-        throw new Error(`Unknown algorithm: ${algorithm}`)
-    }
-
-    const response: NestingResponse = { id, result }
-    self.postMessage(response)
+    const result = guillotineNest(parts, sheetWidth, sheetHeight, kerf, algorithm, allowRotation)
+    ctx.postMessage({ id, result })
   } catch (err) {
-    const response: NestingResponse = {
+    ctx.postMessage({
       id,
-      error: err instanceof Error ? err.message : String(err)
-    }
-    self.postMessage(response)
+      error: err instanceof Error ? err.message : String(err),
+    })
   }
 }
 

@@ -1,14 +1,12 @@
+use crate::{error::AppResult, models::*, AppState};
 use axum::extract::State;
 use axum::Json;
-use uuid::Uuid;
 use std::sync::Arc;
-use crate::{AppState, error::AppResult, models::*};
+use uuid::Uuid;
 
-pub async fn list(
-    State(state): State<Arc<AppState>>,
-) -> AppResult<Json<Vec<Project>>> {
+pub async fn list(State(state): State<Arc<AppState>>) -> AppResult<Json<Vec<Project>>> {
     let projects: Vec<Project> = sqlx::query_as(
-        r#"SELECT id, name, data, created_at, updated_at FROM projects ORDER BY updated_at DESC"#
+        r#"SELECT id, name, data, created_at, updated_at FROM projects ORDER BY updated_at DESC"#,
     )
     .fetch_all(state.db.pool())
     .await?;

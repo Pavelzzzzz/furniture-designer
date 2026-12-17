@@ -13,7 +13,7 @@ const moduleTypes = [
   { type: 'drawer', label: 'Ящик', icon: '🗃️' },
   { type: 'shelf', label: 'Полка', icon: '📏' },
   { type: 'door_swing', label: 'Дверь распашная', icon: '🚪' },
-  { type: 'door_sliding', label: 'Дверь раздвижная', icon: '🚪' }
+  { type: 'door_sliding', label: 'Дверь раздвижная', icon: '🚪' },
 ] as const
 
 function addModule(type: typeof moduleTypes[number]['type']) {
@@ -24,7 +24,7 @@ function addModule(type: typeof moduleTypes[number]['type']) {
     rotation: { x: 0, y: 0, z: 0 },
     dimensions: { width: 800, height: 2400, depth: 600 },
     parameters: { thickness: 16, backThickness: 3, shelfCount: 0, doorCount: 0 },
-    children: []
+    children: [],
   })
   projectStore.setCurrentModule(id)
   uiStore.addToast('success', `Добавлен модуль: ${moduleTypes.find(m => m.type === type)?.label}`)
@@ -33,14 +33,16 @@ function addModule(type: typeof moduleTypes[number]['type']) {
 
 <template>
   <div class="palette">
-    <div class="toolbar-title">Добавить модуль</div>
+    <div class="toolbar-title">
+      Добавить модуль
+    </div>
     <div class="palette-grid">
       <button
         v-for="m in moduleTypes"
         :key="m.type"
         class="palette-btn"
-        @click="addModule(m.type)"
         :title="`Добавить: ${m.label}`"
+        @click="addModule(m.type)"
       >
         <span class="palette-icon">{{ m.icon }}</span>
         <span class="palette-label">{{ m.label }}</span>

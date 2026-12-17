@@ -1,7 +1,7 @@
-import { defineConfig } from 'vite'
+import path from 'node:path'
 import vue from '@vitejs/plugin-vue'
+import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import path from 'path'
 
 export default defineConfig({
   plugins: [
@@ -20,8 +20,8 @@ export default defineConfig({
         start_url: '/',
         icons: [
           { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' }
-        ]
+          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
+        ],
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
@@ -29,11 +29,11 @@ export default defineConfig({
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
-            options: { cacheName: 'google-fonts-cache', expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 } }
-          }
-        ]
-      }
-    })
+            options: { cacheName: 'google-fonts-cache', expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 } },
+          },
+        ],
+      },
+    }),
   ],
   resolve: {
     alias: {
@@ -41,8 +41,8 @@ export default defineConfig({
       '@engine': path.resolve(__dirname, 'src/engine'),
       '@stores': path.resolve(__dirname, 'src/stores'),
       '@components': path.resolve(__dirname, 'src/components'),
-      '@composables': path.resolve(__dirname, 'src/composables')
-    }
+      '@composables': path.resolve(__dirname, 'src/composables'),
+    },
   },
   build: {
     target: 'es2022',
@@ -54,17 +54,17 @@ export default defineConfig({
           'three-vendor': ['three'],
           'fabric-vendor': ['fabric'],
           'export-vendor': ['dxf-writer', 'xlsx', 'jszip'],
-          'vue-vendor': ['vue', 'vue-router', 'pinia', '@vueuse/core']
-        }
-      }
-    }
+          'vue-vendor': ['vue', 'vue-router', 'pinia', '@vueuse/core'],
+        },
+      },
+    },
   },
   worker: {
     format: 'es',
-    plugins: () => [vue()]
+    plugins: () => [vue()],
   },
   server: {
     port: 5173,
-    host: true
-  }
+    host: true,
+  },
 })

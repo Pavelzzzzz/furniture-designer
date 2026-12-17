@@ -1,7 +1,7 @@
+use crate::{error::AppResult, models::*, AppState};
 use axum::extract::State;
 use axum::Json;
 use std::sync::Arc;
-use crate::{AppState, error::AppResult, models::*};
 
 pub async fn nest(
     State(_state): State<Arc<AppState>>,
@@ -16,7 +16,7 @@ pub async fn nest(
     }
 
     // Sort by height desc
-    expanded.sort_by(|a, b| b.1.cmp(&a.1));
+    expanded.sort_by_key(|a| std::cmp::Reverse(a.1));
 
     let mut sheets = 0u32;
     let mut current_x = 0u32;

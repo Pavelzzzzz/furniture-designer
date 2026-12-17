@@ -1,0 +1,113 @@
+import type { Module } from '@/stores/project'
+import { describe, expect, it } from 'vitest'
+import { generateAllParts, generateCabinetParts } from './generator'
+
+function makeModule(overrides: Partial<Module> = {}): Module {
+  return {
+    id: 'mod-1',
+    type: 'cabinet',
+    name: 'Тестовый модуль',
+    position: { x: 0, y: 0, z: 0 },
+    rotation: { x: 0, y: 0, z: 0 },
+    dimensions: { width: 800, height: 720, depth: 400 },
+    parameters: {},
+    children: [],
+    ...overrides,
+  }
+}
+
+describe('generateCabinetParts', () => {
+  it('generates sides, top/bottom and back for a basic cabinet', () => {
+    const parts = generateCabinetParts(makeModule(), 'mat-1')
+    // Боковина x2, Верх/Низ x2, Задняя стенка x1
+    expect(parts).toHaveLength(3)
+    const totalQty = parts.reduce((sum, p) => sum + p.quantity, 0)
+    expect(totalQty).toBe(5)
+  })
+
+  it('sizes parts from module dimensions and thickness', () => {
+    const mod = makeModule({
+      dimensions: { width: 800, height: 720, depth: 400 },
+      parameters: { thickness: 16, backThickness: 3 },
+    })
+    const parts = generateCabinetParts(mod, 'mat-1')
+
+    const side = parts.find(p => p.name === 'Боковина')
+    expect(side).toBeDefined()
+    expect(side!.width).toBe(400) // depth
+    expect(side!.height).toBe(720)
+    expect(side!.depth).toBe(16)
+    expect(side!.quantity).toBe(2)
+
+    const topBottom = parts.find(p => p.name === 'Верх/Низ')
+    expect(topBottom).toBeDefined()
+    expect(topBottom!.width).toBe(768) // 800 - 2*16
+    expect(topBottom!.height).toBe(400)
+    expect(topBottom!.quantity).toBe(2)
+
+    const back = parts.find(p => p.name === 'Задняя стенка')
+    expect(back).toBeDefined()
+    expect(back!.width).toBe(800)
+    expect(back!.height).toBe(720)
+    expect(back!.depth).toBe(3)
+    expect(back!.quantity).toBe(1)
+
+    for (const p of parts) expect(p.materialId).toBe('mat-1')
+  })
+
+  it('adds shelves and doors from parameters', () => {
+    const mod = makeModule({
+      parameters: { thickness: 16, backThickness: 3, shelfCount: 2, doorCount: 2 },
+    })
+    const parts = generateCabinetParts(mod, 'mat-1')
+    // 3 базовые записи + 2 полки + 2 двери
+    expect(parts).toHaveLength(7)
+
+    const shelves = parts.filter(p => p.name.startsWith('Полка'))
+    expect(shelves).toHaveLength(2)
+    expect(shelves[0]!.width).toBe(768) // inner width
+    expect(shelves[0]!.height).toBe(397) // innerD = depth - backThickness
+
+    const doors = parts.filter(p => p.name.startsWith('Дверь'))
+    expect(doors).toHaveLength(2)
+    expect(doors[0]!.width).toBe(401) // (800 + 2) / 2
+    expect(doors[0]!.height).toBe(722) // h + 2 overlay
+    expect(doors[0]!.edgeBanding).toEqual({ top: true, right: true, bottom: true, left: true })
+  })
+
+  it('coerces string parameters from imported projects', () => {
+    const mod = makeModule({
+      parameters: { thickness: '16', backThickness: '3', shelfCount: '1', doorCount: '1' },
+    })
+    const parts = generateCabinetParts(mod, 'mat-1')
+    const side = parts.find(p => p.name === 'Боковина')
+    expect(side!.depth).toBe(16)
+    expect(parts.filter(p => p.name.startsWith('Полка'))).toHaveLength(1)
+    expect(parts.filter(p => p.name.startsWith('Дверь'))).toHaveLength(1)
+  })
+
+  it('assigns unique ids to every part', () => {
+    const parts = generateCabinetParts(makeModule({ parameters: { shelfCount: 2, doorCount: 1 } }), 'mat-1')
+    const ids = new Set(parts.map(p => p.id))
+    expect(ids.size).toBe(parts.length)
+  })
+})
+
+describe('generateAllParts', () => {
+  it('includes only cabinet-like module types', () => {
+    const modules = [
+      makeModule({ id: 'a', type: 'base_cabinet' }),
+      makeModule({ id: 'b', type: 'wall_cabinet' }),
+      makeModule({ id: 'c', type: 'shelf' }),
+      makeModule({ id: 'd', type: 'door_swing' }),
+      makeModule({ id: 'e', type: 'corner_cabinet' }),
+    ]
+    const parts = generateAllParts(modules, 'mat-1')
+    // 3 cabinet modules x 3 base records each (no shelves/doors configured)
+    expect(parts).toHaveLength(9)
+  })
+
+  it('returns empty list for empty input', () => {
+    expect(generateAllParts([], 'mat-1')).toEqual([])
+  })
+})

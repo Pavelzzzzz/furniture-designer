@@ -6,14 +6,14 @@ export default defineConfig({
       entry: 'src/workers/nesting.worker.ts',
       name: 'NestingWorker',
       fileName: 'nesting.worker',
-      formats: ['es']
+      formats: ['es'],
     },
     target: 'es2022',
     minify: 'esbuild',
     rollupOptions: {
       external: ['three'],
-      output: { globals: { three: 'THREE' } }
+      output: { globals: { three: 'THREE' } },
     },
-    outDir: 'dist/workers'
-  }
+    outDir: 'dist/workers',
+  },
 })
