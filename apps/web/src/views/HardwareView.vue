@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { selectAllHardware } from '@/engine/hardware/selector'
+import { formatPrice } from '@/engine/pricing/currency'
 import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
 
-const grouped = computed(() => selectAllHardware(projectStore.modules, projectStore.hardware))
+const grouped = computed(() =>
+  selectAllHardware(projectStore.modules, projectStore.hardware),
+)
 
 const byBrand = computed(() => {
   const map = new Map<string, typeof grouped.value>()
@@ -19,7 +22,13 @@ const byBrand = computed(() => {
 })
 
 const total = computed(() =>
-  grouped.value.reduce((s, h) => s + (h.item.price || 0) * h.quantity, 0),
+  grouped.value.reduce(
+    (s, h) =>
+      s
+      + projectStore.convertPrice(h.item.price, h.item.priceCurrency)
+      * h.quantity,
+    0,
+  ),
 )
 </script>
 
@@ -31,7 +40,8 @@ const total = computed(() =>
 
     <div v-if="grouped.length === 0" class="panel">
       <p class="text-muted">
-        Нет данных. Добавьте модули во вкладке «Конструктор» и нажмите «Рассчитать детали».
+        Нет данных. Добавьте модули во вкладке «Конструктор» и нажмите
+        «Рассчитать детали».
       </p>
     </div>
 
@@ -51,7 +61,7 @@ const total = computed(() =>
               Общая стоимость
             </div>
             <div class="prop-value">
-              {{ total.toFixed(0) }} ₽
+              {{ formatPrice(total, projectStore.project.currency) }}
             </div>
           </div>
         </div>
@@ -75,7 +85,15 @@ const total = computed(() =>
               ×{{ row.quantity }}
             </div>
             <div class="hw-price">
-              {{ ((row.item.price || 0) * row.quantity).toFixed(0) }} ₽
+              {{
+                formatPrice(
+                  projectStore.convertPrice(
+                    row.item.price,
+                    row.item.priceCurrency,
+                  ) * row.quantity,
+                  projectStore.project.currency,
+                )
+              }}
             </div>
           </div>
         </div>
@@ -85,15 +103,58 @@ const total = computed(() =>
 </template>
 
 <style scoped>
-.hw-view { padding: 24px; height: 100%; overflow-y: auto; }
-.view-title { font-size: 20px; font-weight: 700; margin-bottom: 20px; }
-.summary { max-width: 640px; }
-.brand-block { margin-bottom: 16px; max-width: 760px; }
-.brand-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--color-text-muted); margin-bottom: 8px; }
-.hw-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--color-border); }
-.hw-row:last-child { border-bottom: none; }
-.hw-main { flex: 1; min-width: 0; }
-.hw-name { font-size: 13px; font-weight: 500; }
-.hw-qty { font-size: 13px; font-weight: 600; color: var(--color-primary); }
-.hw-price { font-size: 13px; font-weight: 600; min-width: 70px; text-align: right; }
+.hw-view {
+  padding: 24px;
+  height: 100%;
+  overflow-y: auto;
+}
+.view-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 20px;
+}
+.summary {
+  max-width: 640px;
+}
+.brand-block {
+  margin-bottom: 16px;
+  max-width: 760px;
+}
+.brand-title {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--color-text-muted);
+  margin-bottom: 8px;
+}
+.hw-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.hw-row:last-child {
+  border-bottom: none;
+}
+.hw-main {
+  flex: 1;
+  min-width: 0;
+}
+.hw-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+.hw-qty {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+.hw-price {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 70px;
+  text-align: right;
+}
 </style>

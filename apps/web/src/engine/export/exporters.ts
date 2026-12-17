@@ -3,8 +3,20 @@ import type { Part } from '@/stores/project'
 /**
  * Export parts list to CSV format compatible with Basis-Mebelshchik
  */
-export function exportPartsCSV(parts: Part[], materialName: (id: string) => string): string {
-  const headers = ['№', 'Наименование', 'Материал', 'Длина (мм)', 'Ширина (мм)', 'Толщина (мм)', 'Кол-во', 'Кромка']
+export function exportPartsCSV(
+  parts: Part[],
+  materialName: (id: string) => string,
+): string {
+  const headers = [
+    '№',
+    'Наименование',
+    'Материал',
+    'Длина (мм)',
+    'Ширина (мм)',
+    'Толщина (мм)',
+    'Кол-во',
+    'Кромка',
+  ]
   const rows: string[] = [headers.join(';')]
 
   parts.forEach((part, i) => {
@@ -13,18 +25,22 @@ export function exportPartsCSV(parts: Part[], materialName: (id: string) => stri
       part.edgeBanding.right ? 'П' : '',
       part.edgeBanding.bottom ? 'Н' : '',
       part.edgeBanding.left ? 'Л' : '',
-    ].filter(Boolean).join('')
+    ]
+      .filter(Boolean)
+      .join('')
 
-    rows.push([
-      i + 1,
-      part.name,
-      materialName(part.materialId),
-      part.width,
-      part.height,
-      part.depth,
-      part.quantity,
-      edge,
-    ].join(';'))
+    rows.push(
+      [
+        i + 1,
+        part.name,
+        materialName(part.materialId),
+        part.width,
+        part.height,
+        part.depth,
+        part.quantity,
+        edge,
+      ].join(';'),
+    )
   })
 
   return `\uFEFF${rows.join('\r\n')}` // BOM for Excel
@@ -54,10 +70,46 @@ export function exportDXF(parts: Part[]): string {
     const y2 = part.height
 
     lines.push('0', 'POLYLINE', '8', 'PARTS', '66', '1')
-    lines.push('0', 'VERTEX', '8', 'PARTS', '10', x1.toString(), '20', y1.toString())
-    lines.push('0', 'VERTEX', '8', 'PARTS', '10', x2.toString(), '20', y1.toString())
-    lines.push('0', 'VERTEX', '8', 'PARTS', '10', x2.toString(), '20', y2.toString())
-    lines.push('0', 'VERTEX', '8', 'PARTS', '10', x1.toString(), '20', y2.toString())
+    lines.push(
+      '0',
+      'VERTEX',
+      '8',
+      'PARTS',
+      '10',
+      x1.toString(),
+      '20',
+      y1.toString(),
+    )
+    lines.push(
+      '0',
+      'VERTEX',
+      '8',
+      'PARTS',
+      '10',
+      x2.toString(),
+      '20',
+      y1.toString(),
+    )
+    lines.push(
+      '0',
+      'VERTEX',
+      '8',
+      'PARTS',
+      '10',
+      x2.toString(),
+      '20',
+      y2.toString(),
+    )
+    lines.push(
+      '0',
+      'VERTEX',
+      '8',
+      'PARTS',
+      '10',
+      x1.toString(),
+      '20',
+      y2.toString(),
+    )
     lines.push('0', 'SEQEND')
 
     offsetX += part.width + gap
@@ -70,25 +122,42 @@ export function exportDXF(parts: Part[]): string {
 }
 
 /**
- * Export hardware list to CSV
+ * Export hardware list to CSV. Prices are expected pre-converted to `currency`.
  */
 export function exportHardwareCSV(
-  hardware: Array<{ name: string, brand: string, article: string, quantity: number, price?: number }>,
+  hardware: Array<{
+    name: string
+    brand: string
+    article: string
+    quantity: number
+    price?: number
+  }>,
+  currency: string,
 ): string {
-  const headers = ['№', 'Наименование', 'Бренд', 'Артикул', 'Кол-во', 'Цена', 'Сумма']
+  const headers = [
+    '№',
+    'Наименование',
+    'Бренд',
+    'Артикул',
+    'Кол-во',
+    `Цена (${currency})`,
+    `Сумма (${currency})`,
+  ]
   const rows: string[] = [headers.join(';')]
 
   hardware.forEach((hw, i) => {
     const sum = (hw.price || 0) * hw.quantity
-    rows.push([
-      i + 1,
-      hw.name,
-      hw.brand,
-      hw.article,
-      hw.quantity,
-      hw.price || '',
-      sum.toFixed(2),
-    ].join(';'))
+    rows.push(
+      [
+        i + 1,
+        hw.name,
+        hw.brand,
+        hw.article,
+        hw.quantity,
+        hw.price || '',
+        sum.toFixed(2),
+      ].join(';'),
+    )
   })
 
   return `\uFEFF${rows.join('\r\n')}`

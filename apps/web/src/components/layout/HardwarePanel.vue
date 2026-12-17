@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatPrice } from '@/engine/pricing/currency'
 import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
@@ -40,7 +41,15 @@ function getByCategory(cat: string) {
                 {{ hw.name }}
               </div>
               <div class="text-xs text-muted">
-                {{ hw.brand }} · {{ hw.article }} · {{ hw.price ? `${hw.price}₽` : '—' }}
+                {{ hw.brand }} · {{ hw.article }} ·
+                {{
+                  hw.price
+                    ? formatPrice(
+                      projectStore.convertPrice(hw.price, hw.priceCurrency),
+                      projectStore.project.currency,
+                    )
+                    : "—"
+                }}
               </div>
             </div>
           </div>

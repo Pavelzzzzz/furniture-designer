@@ -1,6 +1,14 @@
+import type { CurrencyCode, ExchangeRates } from '@/engine/pricing/currency'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { generateAllParts } from '@/engine/cabinet/generator'
+import {
+  convertAmount,
+  DEFAULT_EXCHANGE_RATES,
+  sanitizeCurrency,
+  sanitizeExchangeRates,
+} from '@/engine/pricing/currency'
+import { supplierCurrency } from '@/engine/pricing/suppliers'
 
 export interface Material {
   id: string
@@ -9,9 +17,11 @@ export interface Material {
   thickness: number // mm
   textureUrl?: string
   color?: string
-  pricePerSheet?: number // RUB per standard sheet
+  pricePerSheet?: number // in the supplier's currency (see priceCurrency)
+  priceCurrency?: CurrencyCode // currency pricePerSheet is stored in; defaults to project currency
   sheetSize?: { width: number, height: number } // mm
   vendor?: string
+  supplierId?: string
   decorCode?: string
 }
 
@@ -29,7 +39,8 @@ export interface HardwareItem {
   brand: 'blum' | 'hettich' | 'gtv' | 'boyard' | 'generic'
   article: string
   specs: Record<string, string | number | boolean>
-  price?: number
+  price?: number // in the supplier's currency (see priceCurrency)
+  priceCurrency?: CurrencyCode // defaults to the brand's supplier currency
   compatibleWith: string[] // module types
 }
 
@@ -71,6 +82,8 @@ export interface Project {
   name: string
   createdAt: number
   updatedAt: number
+  currency: CurrencyCode
+  exchangeRates: ExchangeRates
   modules: Module[]
   materials: Material[]
   hardware: HardwareItem[]
@@ -89,6 +102,8 @@ export const useProjectStore = defineStore('project', () => {
     name: 'Новый проект',
     createdAt: Date.now(),
     updatedAt: Date.now(),
+    currency: 'BYN',
+    exchangeRates: { ...DEFAULT_EXCHANGE_RATES },
     modules: [],
     materials: getDefaultMaterials(),
     hardware: getDefaultHardware(),
@@ -192,8 +207,10 @@ export const useProjectStore = defineStore('project', () => {
         thickness: 16,
         color: '#ffffff',
         pricePerSheet: 1200,
+        priceCurrency: supplierCurrency('egger'),
         sheetSize: { width: 2800, height: 2070 },
         vendor: 'EGGER',
+        supplierId: 'egger',
         decorCode: 'W980',
       },
       {
@@ -203,8 +220,10 @@ export const useProjectStore = defineStore('project', () => {
         thickness: 18,
         color: '#d4a574',
         pricePerSheet: 1450,
+        priceCurrency: supplierCurrency('kronospan'),
         sheetSize: { width: 2800, height: 2070 },
         vendor: 'Kronospan',
+        supplierId: 'kronospan',
         decorCode: 'D01',
       },
       {
@@ -214,6 +233,7 @@ export const useProjectStore = defineStore('project', () => {
         thickness: 16,
         color: '#f5f0e8',
         pricePerSheet: 1800,
+        priceCurrency: 'BYN',
         sheetSize: { width: 2800, height: 2070 },
       },
       {
@@ -223,6 +243,7 @@ export const useProjectStore = defineStore('project', () => {
         thickness: 0.8,
         color: '#ffffff',
         pricePerSheet: 50,
+        priceCurrency: 'BYN',
       },
       {
         id: 'edge-oak-08',
@@ -231,6 +252,7 @@ export const useProjectStore = defineStore('project', () => {
         thickness: 0.8,
         color: '#d4a574',
         pricePerSheet: 55,
+        priceCurrency: 'BYN',
       },
     ]
   }
@@ -245,6 +267,7 @@ export const useProjectStore = defineStore('project', () => {
         article: '71T3550',
         specs: { angle: 110, softClose: true, mounting: 'screw-on' },
         price: 120,
+        priceCurrency: 'EUR',
         compatibleWith: ['door_swing'],
       },
       {
@@ -255,6 +278,7 @@ export const useProjectStore = defineStore('project', () => {
         article: '71T3650',
         specs: { angle: 170, softClose: true, mounting: 'screw-on' },
         price: 180,
+        priceCurrency: 'EUR',
         compatibleWith: ['door_swing'],
       },
       {
@@ -265,6 +289,7 @@ export const useProjectStore = defineStore('project', () => {
         article: '550H5000',
         specs: { length: 500, load: 30, softClose: true, type: 'undermount' },
         price: 450,
+        priceCurrency: 'EUR',
         compatibleWith: ['drawer'],
       },
       {
@@ -275,6 +300,7 @@ export const useProjectStore = defineStore('project', () => {
         article: '550H4500',
         specs: { length: 450, load: 30, softClose: true, type: 'undermount' },
         price: 420,
+        priceCurrency: 'EUR',
         compatibleWith: ['drawer'],
       },
       {
@@ -285,6 +311,7 @@ export const useProjectStore = defineStore('project', () => {
         article: '9158770',
         specs: { length: 500, load: 30, softClose: true, type: 'undermount' },
         price: 380,
+        priceCurrency: 'EUR',
         compatibleWith: ['drawer'],
       },
       {
@@ -295,6 +322,7 @@ export const useProjectStore = defineStore('project', () => {
         article: 'CONF-7x50',
         specs: { diameter: 7, length: 50 },
         price: 2,
+        priceCurrency: 'BYN',
         compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'],
       },
       {
@@ -305,6 +333,7 @@ export const useProjectStore = defineStore('project', () => {
         article: 'ECC-15',
         specs: { diameter: 15 },
         price: 3,
+        priceCurrency: 'BYN',
         compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'],
       },
       {
@@ -315,6 +344,7 @@ export const useProjectStore = defineStore('project', () => {
         article: 'LEG-100',
         specs: { height: 100, adjustment: 30 },
         price: 45,
+        priceCurrency: 'BYN',
         compatibleWith: ['base_cabinet'],
       },
     ]
@@ -411,6 +441,8 @@ export const useProjectStore = defineStore('project', () => {
       name: typeof r.name === 'string' ? r.name : 'Новый проект',
       createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(),
       updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : Date.now(),
+      currency: sanitizeCurrency(r.currency),
+      exchangeRates: sanitizeExchangeRates(r.exchangeRates),
       modules: r.modules as Module[],
       materials: r.materials as Material[],
       hardware: r.hardware as HardwareItem[],
@@ -481,6 +513,8 @@ export const useProjectStore = defineStore('project', () => {
       name: 'Новый проект',
       createdAt: Date.now(),
       updatedAt: Date.now(),
+      currency: 'BYN',
+      exchangeRates: { ...DEFAULT_EXCHANGE_RATES },
       modules: [],
       materials: getDefaultMaterials(),
       hardware: getDefaultHardware(),
@@ -496,6 +530,42 @@ export const useProjectStore = defineStore('project', () => {
     saveToStorage()
   }
 
+  /** Convert a price stored in `from` (supplier currency) into the project currency. */
+  function convertPrice(
+    amount: number | undefined,
+    from?: CurrencyCode,
+  ): number {
+    if (typeof amount !== 'number' || !Number.isFinite(amount))
+      return 0
+    return convertAmount(
+      amount,
+      from ?? project.value.currency,
+      project.value.currency,
+      project.value.exchangeRates,
+    )
+  }
+
+  /** Set the project display currency (BYN by default). */
+  function setProjectCurrency(code: CurrencyCode) {
+    project.value.currency = sanitizeCurrency(code)
+    project.value.updatedAt = Date.now()
+    saveToStorage()
+  }
+
+  /** Set an exchange rate (units of `code` per 1 BYN). BYN stays the base (1). */
+  function setExchangeRate(code: CurrencyCode, rate: number) {
+    if (code === 'BYN')
+      return
+    if (!Number.isFinite(rate) || rate <= 0)
+      return
+    project.value.exchangeRates = sanitizeExchangeRates({
+      ...project.value.exchangeRates,
+      [code]: rate,
+    })
+    project.value.updatedAt = Date.now()
+    saveToStorage()
+  }
+
   return {
     project,
     currentModuleId,
@@ -503,6 +573,9 @@ export const useProjectStore = defineStore('project', () => {
     materials,
     hardware,
     parts,
+    convertPrice,
+    setProjectCurrency,
+    setExchangeRate,
     addModule,
     updateModule,
     deleteModule,

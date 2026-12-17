@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatPrice } from '@/engine/pricing/currency'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
@@ -11,7 +12,9 @@ function addCustomMaterial() {
   if (!name)
     return
   const thickness = Number.parseFloat(prompt('Толщина (мм):') || '16')
-  const price = Number.parseFloat(prompt('Цена за лист (руб):') || '0')
+  const price = Number.parseFloat(
+    prompt('Цена за лист (в валюте проекта):') || '0',
+  )
   /* eslint-enable no-alert */
   projectStore.project.materials.push({
     id: crypto.randomUUID(),
@@ -42,22 +45,41 @@ function addCustomMaterial() {
           v-for="mat in projectStore.materials"
           :key="mat.id"
           class="panel p-3 flex items-center justify-between cursor-pointer hover:shadow-md transition-shadow"
-          :class="{ 'border-l-4 border-l-blue-500': projectStore.project.settings.defaultMaterialId === mat.id }"
+          :class="{
+            'border-l-4 border-l-blue-500':
+              projectStore.project.settings.defaultMaterialId === mat.id,
+          }"
           @click="projectStore.project.settings.defaultMaterialId = mat.id"
         >
           <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded border border-gray-300" :style="{ backgroundColor: mat.color || '#ddd' }" />
+            <div
+              class="w-8 h-8 rounded border border-gray-300"
+              :style="{ backgroundColor: mat.color || '#ddd' }"
+            />
             <div>
               <div class="text-sm font-medium">
                 {{ mat.name }}
               </div>
               <div class="text-xs text-muted">
-                {{ mat.thickness }}мм · {{ mat.vendor || '—' }} ·
-                {{ mat.pricePerSheet ? `${mat.pricePerSheet}₽` : '—' }}
+                {{ mat.thickness }}мм · {{ mat.vendor || "—" }} ·
+                {{
+                  mat.pricePerSheet
+                    ? formatPrice(
+                      projectStore.convertPrice(
+                        mat.pricePerSheet,
+                        mat.priceCurrency,
+                      ),
+                      projectStore.project.currency,
+                    )
+                    : "—"
+                }}
               </div>
             </div>
           </div>
-          <div v-if="projectStore.project.settings.defaultMaterialId === mat.id" class="text-blue-500">
+          <div
+            v-if="projectStore.project.settings.defaultMaterialId === mat.id"
+            class="text-blue-500"
+          >
             ✓
           </div>
         </div>

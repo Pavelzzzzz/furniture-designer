@@ -255,3 +255,57 @@ describe('project store undo/redo history', () => {
     expect(store.canUndo).toBe(false)
   })
 })
+
+describe('project store currency/pricing', () => {
+  it('defaults to BYN with editable rates', () => {
+    const store = useProjectStore()
+    expect(store.project.currency).toBe('BYN')
+    expect(store.project.exchangeRates.BYN).toBe(1)
+    expect(store.project.exchangeRates.RUB).toBeGreaterThan(0)
+  })
+
+  it('convertPrice converts supplier prices into the project currency', () => {
+    const store = useProjectStore()
+    // default rates: 27 RUB per 1 BYN
+    expect(store.convertPrice(27, 'RUB')).toBe(1)
+    expect(store.convertPrice(100, 'BYN')).toBe(100)
+    expect(store.convertPrice(undefined)).toBe(0)
+  })
+
+  it('setProjectCurrency changes the display currency', () => {
+    const store = useProjectStore()
+    store.setProjectCurrency('RUB')
+    expect(store.project.currency).toBe('RUB')
+    expect(store.convertPrice(100, 'BYN')).toBe(2700)
+  })
+
+  it('setExchangeRate updates conversion; the BYN rate stays 1', () => {
+    const store = useProjectStore()
+    store.setExchangeRate('USD', 0.5)
+    expect(store.project.exchangeRates.USD).toBe(0.5)
+    expect(store.convertPrice(50, 'USD')).toBe(100)
+
+    store.setExchangeRate('BYN', 999)
+    expect(store.project.exchangeRates.BYN).toBe(1)
+
+    store.setExchangeRate('EUR', -1) // invalid — ignored
+    expect(store.project.exchangeRates.EUR).toBeGreaterThan(0)
+  })
+
+  it('migrates legacy projects without currency fields', () => {
+    globalThis.localStorage.setItem(
+      'furniture-project',
+      JSON.stringify({
+        id: 'legacy',
+        modules: [],
+        materials: [],
+        hardware: [],
+        parts: [],
+      }),
+    )
+    const store = useProjectStore()
+    store.loadFromStorage()
+    expect(store.project.currency).toBe('BYN')
+    expect(store.project.exchangeRates.RUB).toBeGreaterThan(0)
+  })
+})

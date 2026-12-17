@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { exportDXF, exportHardwareCSV, exportPartsCSV } from '@/engine/export/exporters'
+import {
+  exportDXF,
+  exportHardwareCSV,
+  exportPartsCSV,
+} from '@/engine/export/exporters'
 import { selectAllHardware } from '@/engine/hardware/selector'
+import { formatPrice } from '@/engine/pricing/currency'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
@@ -13,16 +18,26 @@ function materialName(id: string) {
 }
 
 const parts = computed(() => projectStore.parts)
-const hardwareList = computed(() => selectAllHardware(projectStore.modules, projectStore.hardware))
+const hardwareList = computed(() =>
+  selectAllHardware(projectStore.modules, projectStore.hardware),
+)
 
 const totalSheets = computed(() => {
   const byMaterial = new Map<string, number>()
-  parts.value.forEach(p => byMaterial.set(p.materialId, (byMaterial.get(p.materialId) || 0) + 1))
+  parts.value.forEach(p =>
+    byMaterial.set(p.materialId, (byMaterial.get(p.materialId) || 0) + 1),
+  )
   return byMaterial.size
 })
 
 const totalCost = computed(() => {
-  const hw = hardwareList.value.reduce((s, h) => s + (h.item.price || 0) * h.quantity, 0)
+  const hw = hardwareList.value.reduce(
+    (s, h) =>
+      s
+      + projectStore.convertPrice(h.item.price, h.item.priceCurrency)
+      * h.quantity,
+    0,
+  )
   const mat = parts.value.reduce((s, p) => {
     const m = projectStore.materials.find(x => x.id === p.materialId)
     return s + (m?.pricePerSheet || 0) * 0
@@ -42,11 +57,21 @@ function download(content: string, filename: string, mime: string) {
 
 function exportCSV() {
   if (parts.value.length === 0) {
-    uiStore.addToast('warning', 'Сначала рассчитайте детали (кнопка «Рассчитать детали»)')
+    uiStore.addToast(
+      'warning',
+      'Сначала рассчитайте детали (кнопка «Рассчитать детали»)',
+    )
     return
   }
-  download(exportPartsCSV(parts.value, materialName), 'parts.csv', 'text/csv;charset=utf-8')
-  uiStore.addToast('success', 'CSV раскроя выгружен (совместим с Базис-Мебельщик)')
+  download(
+    exportPartsCSV(parts.value, materialName),
+    'parts.csv',
+    'text/csv;charset=utf-8',
+  )
+  uiStore.addToast(
+    'success',
+    'CSV раскроя выгружен (совместим с Базис-Мебельщик)',
+  )
 }
 
 function exportDXFfile() {
@@ -68,9 +93,13 @@ function exportHW() {
     brand: h.item.brand,
     article: h.item.article,
     quantity: h.quantity,
-    price: h.item.price,
+    price: projectStore.convertPrice(h.item.price, h.item.priceCurrency),
   }))
-  download(exportHardwareCSV(flat), 'hardware.csv', 'text/csv;charset=utf-8')
+  download(
+    exportHardwareCSV(flat, projectStore.project.currency),
+    'hardware.csv',
+    'text/csv;charset=utf-8',
+  )
   uiStore.addToast('success', 'Ведомость фурнитуры выгружена')
 }
 </script>
@@ -88,8 +117,8 @@ function exportHW() {
         </div>
         <h3>Раскрой (CSV)</h3>
         <p class="text-muted text-sm">
-          Детали с размерами, материалом, кромкой и количеством.
-          Разделитель «;», BOM — открывается в Excel и импортируется в Базис-Мебельщик.
+          Детали с размерами, материалом, кромкой и количеством. Разделитель
+          «;», BOM — открывается в Excel и импортируется в Базис-Мебельщик.
         </p>
         <button class="btn btn-primary btn-sm" @click="exportCSV">
           Скачать CSV
@@ -102,7 +131,8 @@ function exportHW() {
         </div>
         <h3>Чертёж (DXF)</h3>
         <p class="text-muted text-sm">
-          Контуры всех деталей в DXF R12 (POLYLINE) — для ЧПУ и раскройных станков.
+          Контуры всех деталей в DXF R12 (POLYLINE) — для ЧПУ и раскройных
+          станков.
         </p>
         <button class="btn btn-secondary btn-sm" @click="exportDXFfile">
           Скачать DXF
@@ -154,7 +184,7 @@ function exportHW() {
             Стоимость фурнитуры
           </div>
           <div class="prop-value">
-            {{ totalCost.toFixed(0) }} ₽
+            {{ formatPrice(totalCost, projectStore.project.currency) }}
           </div>
         </div>
       </div>
@@ -163,12 +193,40 @@ function exportHW() {
 </template>
 
 <style scoped>
-.export-view { padding: 24px; height: 100%; overflow-y: auto; }
-.view-title { font-size: 20px; font-weight: 700; margin-bottom: 20px; }
-.export-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
-.export-card { display: flex; flex-direction: column; gap: 8px; }
-.export-card-icon { font-size: 28px; color: var(--color-primary); }
-.export-card h3 { font-size: 15px; font-weight: 600; }
-.export-card .btn { align-self: flex-start; margin-top: 4px; }
-.summary { max-width: 640px; }
+.export-view {
+  padding: 24px;
+  height: 100%;
+  overflow-y: auto;
+}
+.view-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 20px;
+}
+.export-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.export-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.export-card-icon {
+  font-size: 28px;
+  color: var(--color-primary);
+}
+.export-card h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.export-card .btn {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.summary {
+  max-width: 640px;
+}
 </style>
