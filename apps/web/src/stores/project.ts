@@ -94,6 +94,8 @@ export interface Project {
     sawKerf: number
     grainDirection: 'horizontal' | 'vertical'
   }
+  /** Server-side project id when linked with the cloud (manual sync). */
+  cloudId?: string
 }
 
 export const useProjectStore = defineStore('project', () => {
@@ -362,6 +364,28 @@ export const useProjectStore = defineStore('project', () => {
     return newModule.id
   }
 
+  /** Link (or unlink) the local project with its cloud copy; persisted with the project. */
+  function setCloudId(id: string | undefined) {
+    if (id)
+      project.value.cloudId = id
+    else
+      delete project.value.cloudId
+    saveToStorage()
+  }
+
+  /** Replace the local project with data loaded from the cloud (manual sync). */
+  function loadCloudProject(data: unknown, cloudId: string): boolean {
+    const loaded = sanitizeProject(data)
+    if (!loaded)
+      return false
+    loaded.cloudId = cloudId
+    loaded.updatedAt = Date.now()
+    project.value = loaded
+    resetHistory()
+    saveToStorage()
+    return true
+  }
+
   function updateModule(id: string, updates: Partial<Module>) {
     const idx = project.value.modules.findIndex(m => m.id === id)
     if (idx < 0)
@@ -458,7 +482,7 @@ export const useProjectStore = defineStore('project', () => {
     const settings = (
       typeof r.settings === 'object' && r.settings !== null ? r.settings : {}
     ) as Record<string, unknown>
-    return {
+    const project: Project = {
       id: typeof r.id === 'string' ? r.id : crypto.randomUUID(),
       name: typeof r.name === 'string' ? r.name : 'Новый проект',
       createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(),
@@ -486,6 +510,9 @@ export const useProjectStore = defineStore('project', () => {
             : 'vertical',
       },
     }
+    if (typeof r.cloudId === 'string' && r.cloudId)
+      project.cloudId = r.cloudId
+    return project
   }
 
   function loadFromStorage() {
@@ -603,6 +630,8 @@ export const useProjectStore = defineStore('project', () => {
     deleteModule,
     moveModule,
     rotateModuleY,
+    setCloudId,
+    loadCloudProject,
     canUndo,
     canRedo,
     undo,

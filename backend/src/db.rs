@@ -12,6 +12,7 @@ impl Db {
             .max_connections(10)
             .connect(url)
             .await?;
+        sqlx::migrate!().run(&pool).await?;
         Ok(Self { pool })
     }
 

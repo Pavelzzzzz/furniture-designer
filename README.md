@@ -13,6 +13,7 @@
 - **Цены и материалы**: мультивалютность (BYN по умолчанию, RUB/USD/EUR, редактируемый курс), каталог материалов (EGGER, Kronospan, Lamarty, Swisspan) и поставщиков.
 - **Экспорт**: DXF, CSV/XLSX, GLB.
 - **PWA**: офлайн-кэш, установка на устройство.
+- **Облако (опционально)**: регистрация/вход, ручное сохранение и загрузка проектов в аккаунт (local-first, синхронизация по кнопке в «Настройках»).
 
 ## Стек
 
@@ -25,12 +26,12 @@
 ## Структура репозитория
 
 ```
-apps/web/            SPA: src/ (components, stores, engine, views), e2e/ (Playwright), unit-тесты рядом с кодом
-backend/             Rust API: src/, migrations/, .env.example
-deploy/              k8s.yaml, https.yaml, enable-https.sh, скрипт и systemd-юниты автодеплоя
+apps/web/            SPA: src/ (components, stores, engine/cloud, views), e2e/ (Playwright), unit-тесты рядом с кодом
+backend/             Rust API: src/ (auth, routes, models), migrations/, .env.example, Dockerfile
+deploy/              k8s.yaml, backend.yaml, https.yaml, setup-*.sh, enable-https.sh, скрипт и systemd-юниты автодеплоя
 benchmarks/          Исследование алгоритмов раскроя (Python, rectpack)
-.github/workflows/   CI: frontend + e2e + backend + Docker image → GHCR
-Dockerfile           Сборка SPA и раздача через nginx
+.github/workflows/   CI: frontend + e2e + backend + Docker images (web, backend) → GHCR
+Dockerfile           Сборка SPA и раздача через nginx (+ прокси /api → backend)
 ```
 
 ## Быстрый старт
@@ -55,7 +56,9 @@ pnpm dev            # Vite dev-server приложения
 | `pnpm typecheck` | `vue-tsc --noEmit` |
 | `pnpm worker:build` | отдельная сборка Web Worker для раскроя |
 
-## Бэкенд (заготовка)
+## Бэкенд (multi-user, ручная синхронизация)
+
+Rust/axum + PostgreSQL (sqlx). Миграции (`backend/migrations/`) применяются автоматически при старте.
 
 ```bash
 cd backend
@@ -63,7 +66,24 @@ cp .env.example .env   # DATABASE_URL, BIND_ADDR, JWT_SECRET (≥32 символ
 cargo test && cargo run
 ```
 
-По умолчанию CORS выключен (same-origin); список разрешённых origin задаётся через `CORS_ORIGINS` (через запятую). Работает с PostgreSQL; SQL-миграция — `backend/migrations/001_create_projects.sql`. Сейчас фронтенд к API не обращается — интеграция запланирована в рамках multi-user режима.
+В dev-режиме `pnpm dev` проксирует `/api` на `http://localhost:3000`.
+
+Эндпоинты:
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `POST` | `/api/auth/register` | Регистрация (`{email, password}`, пароль 8–128 символов) → JWT + пользователь |
+| `POST` | `/api/auth/login` | Вход → JWT + пользователь |
+| `GET` | `/api/auth/me` | Текущий пользователь (требует `Authorization: Bearer <token>`) |
+| `GET` | `/api/projects` | Список проектов пользователя |
+| `POST` | `/api/projects` | Создать проект (`{name, data}`) |
+| `GET`/`PUT`/`DELETE` | `/api/projects/:id` | Чтение/обновление/удаление своего проекта |
+| `GET` | `/health`, `/api/health` | Проверка живости |
+| `POST` | `/api/nest`, `/api/export/:format` | Утилитарные эндпоинты (без аутентификации) |
+
+Проекты изолированы по владельцу: чужой проект возвращает `404`. Пароли хранятся как Argon2-хеши, токены — JWT (HS256, 30 дней). По умолчанию CORS выключен (same-origin); список разрешённых origin задаётся через `CORS_ORIGINS` (через запятую).
+
+На фронтенде: «Настройки» → «Облако (ручная синхронизация)» — вход/регистрация, «Сохранить проект в облако» (создаёт или обновляет копию, `cloudId` хранится в проекте), список облачных проектов с кнопками «Загрузить»/«Удалить». Адрес API по умолчанию `/api` (тот же сервер, nginx проксирует в кластере).
 
 ## Деплой
 
@@ -72,6 +92,16 @@ cargo test && cargo run
 3. Манифесты — `deploy/k8s.yaml`; приложение отдаётся nginx на `NodePort 30100` (см. `nginx.conf`).
 
 Первый запуск на ноде — `deploy/setup-node.sh`.
+
+### Бэкенд и PostgreSQL в кластере
+
+CI также собирает образ бэкенда `ghcr.io/<repo>-backend`. Для развёртывания БД и API на k3s (нужен доступ к `kubectl`):
+
+```bash
+./deploy/setup-backend.sh
+```
+
+Скрипт создаёт секреты `furniture-db` и `furniture-backend` (случайные пароль БД и `JWT_SECRET`; в git не попадают), применяет `deploy/backend.yaml` (StatefulSet PostgreSQL с PVC 1Gi на StorageClass по умолчанию, Deployment и Service бэкенда) и ждёт готовности. После этого `furniture-deploy.timer` автоматически раскатывает и новые образы бэкенда (успешный rollout одного пода). Web-nginx проксирует `/api/` на сервис `furniture-backend` (переменная в `proxy_pass`, поэтому web-под стартует и без бэкенда). Конфигурация берётся из секретов; ротация секретов — `FORCE_SECRETS=1 ./deploy/setup-backend.sh` (для существующего PVC пароль БД придётся менять и в PostgreSQL).
 
 ### HTTPS
 

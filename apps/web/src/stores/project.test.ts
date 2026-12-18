@@ -333,6 +333,48 @@ describe('project store reactive updates', () => {
     expect(store.project.modules).toHaveLength(1)
   })
 
+  it('persists and reloads the cloud link (cloudId)', () => {
+    const store = useProjectStore()
+    store.setCloudId('cloud-123')
+    expect(store.project.cloudId).toBe('cloud-123')
+
+    const reloaded = useProjectStore()
+    reloaded.loadFromStorage()
+    expect(reloaded.project.cloudId).toBe('cloud-123')
+
+    reloaded.setCloudId(undefined)
+    const saved = JSON.parse(globalThis.localStorage.getItem('furniture-project')!)
+    expect(saved.cloudId).toBeUndefined()
+  })
+
+  it('loadCloudProject sanitizes cloud data and links the cloud id', () => {
+    const store = useProjectStore()
+    const ok = store.loadCloudProject(
+      {
+        id: 'local-1',
+        name: 'Из облака',
+        createdAt: 1,
+        updatedAt: 2,
+        modules: [],
+        materials: [],
+        hardware: [],
+        parts: [],
+      },
+      'cloud-7',
+    )
+    expect(ok).toBe(true)
+    expect(store.project.name).toBe('Из облака')
+    expect(store.project.currency).toBe('BYN')
+    expect(store.project.cloudId).toBe('cloud-7')
+  })
+
+  it('loadCloudProject rejects malformed data', () => {
+    const store = useProjectStore()
+    const before = store.project.id
+    expect(store.loadCloudProject({ name: 'broken' }, 'cloud-7')).toBe(false)
+    expect(store.project.id).toBe(before)
+  })
+
   it('moveModule persists with a trailing debounce: one write per burst', () => {
     vi.useFakeTimers()
     const setItem = vi.spyOn(globalThis.localStorage, 'setItem')

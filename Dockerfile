@@ -14,9 +14,15 @@ COPY . .
 RUN pnpm build
 
 FROM nginx:alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY nginx-security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
-RUN nginx -t
+# Defaults for the template; deploy/backend.yaml overrides them for k3s DNS.
+ENV KUBE_DNS_IP=127.0.0.11 \
+    BACKEND_UPSTREAM=furniture-backend:3000
+RUN envsubst '${KUBE_DNS_IP} ${BACKEND_UPSTREAM}' \
+      < /etc/nginx/templates/default.conf.template \
+      > /etc/nginx/conf.d/default.conf \
+    && nginx -t
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1

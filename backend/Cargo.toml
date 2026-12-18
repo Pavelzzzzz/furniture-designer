@@ -30,3 +30,5 @@ uuid = { version = "1", features = [
 chrono = { version = "0.4", features = [ "serde" ] }
 anyhow = "1"
 thiserror = "1"
+argon2 = "0.5"
+jsonwebtoken = "9"
