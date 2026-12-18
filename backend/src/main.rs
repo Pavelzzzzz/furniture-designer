@@ -1,9 +1,10 @@
 use axum::{
+    http::{HeaderValue, Method},
     routing::{get, post},
     Router,
 };
 use std::sync::Arc;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -34,6 +35,7 @@ async fn main() -> anyhow::Result<()> {
     let bind_addr = config.bind_addr.clone();
     let db = Db::connect(&config.database_url).await?;
 
+    let cors = build_cors(&config.cors_origins)?;
     let state = Arc::new(AppState { db, config });
 
     let app = Router::new()
@@ -51,12 +53,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/nest", post(routes::nesting::nest))
         .route("/api/export/:format", post(routes::export::export))
         .layer(TraceLayer::new_for_http())
-        .layer(
-            CorsLayer::new()
-                .allow_origin(Any)
-                .allow_methods(Any)
-                .allow_headers(Any),
-        )
+        .layer(cors)
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
@@ -69,6 +66,22 @@ async fn main() -> anyhow::Result<()> {
 pub struct AppState {
     pub db: Db,
     pub config: Config,
+}
+
+/// Same-origin only unless CORS_ORIGINS explicitly lists allowed origins.
+fn build_cors(origins: &[String]) -> anyhow::Result<CorsLayer> {
+    if origins.is_empty() {
+        return Ok(CorsLayer::new());
+    }
+    let origins = origins
+        .iter()
+        .map(|o| HeaderValue::from_str(o))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| anyhow::anyhow!("invalid origin in CORS_ORIGINS: {e}"))?;
+    Ok(CorsLayer::new()
+        .allow_origin(AllowOrigin::list(origins))
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
+        .allow_headers(Any))
 }
 
 async fn health() -> &'static str {

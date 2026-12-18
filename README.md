@@ -27,7 +27,7 @@
 ```
 apps/web/            SPA: src/ (components, stores, engine, views), e2e/ (Playwright), unit-тесты рядом с кодом
 backend/             Rust API: src/, migrations/, .env.example
-deploy/              k8s.yaml, скрипт и systemd-юниты автодеплоя
+deploy/              k8s.yaml, https.yaml, enable-https.sh, скрипт и systemd-юниты автодеплоя
 benchmarks/          Исследование алгоритмов раскроя (Python, rectpack)
 .github/workflows/   CI: frontend + e2e + backend + Docker image → GHCR
 Dockerfile           Сборка SPA и раздача через nginx
@@ -59,11 +59,11 @@ pnpm dev            # Vite dev-server приложения
 
 ```bash
 cd backend
-cp .env.example .env   # DATABASE_URL, BIND_ADDR, JWT_SECRET
+cp .env.example .env   # DATABASE_URL, BIND_ADDR, JWT_SECRET (≥32 символов), CORS_ORIGINS
 cargo test && cargo run
 ```
 
-Работает с PostgreSQL; SQL-миграция — `backend/migrations/001_create_projects.sql`. Сейчас фронтенд к API не обращается — интеграция запланирована в рамках multi-user режима.
+По умолчанию CORS выключен (same-origin); список разрешённых origin задаётся через `CORS_ORIGINS` (через запятую). Работает с PostgreSQL; SQL-миграция — `backend/migrations/001_create_projects.sql`. Сейчас фронтенд к API не обращается — интеграция запланирована в рамках multi-user режима.
 
 ## Деплой
 
@@ -72,3 +72,20 @@ cargo test && cargo run
 3. Манифесты — `deploy/k8s.yaml`; приложение отдаётся nginx на `NodePort 30100` (см. `nginx.conf`).
 
 Первый запуск на ноде — `deploy/setup-node.sh`.
+
+### HTTPS
+
+По умолчанию SPA отдаётся по HTTP через NodePort `30100`. Для HTTPS на k3s (Traefik + cert-manager) выполните на машине с доступом к `kubectl`:
+
+```bash
+./deploy/enable-https.sh furniture.example.com admin@example.com
+```
+
+Требования: DNS-запись домена указывает на ноду, порты 80/443 доступны из интернета (Let's Encrypt HTTP-01). Скрипт ставит cert-manager (если ещё не установлен), применяет `deploy/https.yaml` (ClusterIssuer Let's Encrypt, Ingress с TLS, постоянный редирект HTTP→HTTPS) и ждёт выпуска сертификата. Для отладки можно использовать staging: `ACME_SERVER=https://acme-staging-v02.api.letsencrypt.org/directory ./deploy/enable-https.sh ...`.
+
+NodePort `30100` при этом остаётся доступен по HTTP для локальной сети; при необходимости переведите Service на `ClusterIP`.
+
+### Безопасность
+
+- `nginx.conf` + `nginx-security-headers.conf`: CSP (`script-src 'self'`, без eval), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS (эффективен на HTTPS-эндпоинте).
+- Бэкенд: `CORS_ORIGINS` вместо разрешения любых origin, проверка минимальной длины `JWT_SECRET`.
