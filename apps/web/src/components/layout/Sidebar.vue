@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useUIStore } from '@/stores/ui'
+import AnimationPanel from './AnimationPanel.vue'
+import ErgonomicsPanel from './ErgonomicsPanel.vue'
 import HardwarePanel from './HardwarePanel.vue'
 import MaterialPanel from './MaterialPanel.vue'
 import ModulePalette from './ModulePalette.vue'
@@ -16,6 +18,8 @@ const tabs = [
   { id: 'properties', label: 'Свойства' },
   { id: 'materials', label: 'Материал' },
   { id: 'hardware', label: 'Фурнитура' },
+  { id: 'animation', label: 'Анимация' },
+  { id: 'ergonomics', label: 'Эргономика' },
 ] as const
 </script>
 
@@ -41,6 +45,8 @@ const tabs = [
       <ModuleProperties v-else-if="uiStore.sidebarTab === 'properties'" />
       <MaterialPanel v-else-if="uiStore.sidebarTab === 'materials'" />
       <HardwarePanel v-else-if="uiStore.sidebarTab === 'hardware'" />
+      <AnimationPanel v-else-if="uiStore.sidebarTab === 'animation'" />
+      <ErgonomicsPanel v-else-if="uiStore.sidebarTab === 'ergonomics'" />
     </div>
   </aside>
 </template>

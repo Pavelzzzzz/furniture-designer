@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import type { VisualRole } from '@/engine/cabinet/visuals'
+import type { OpeningSpec } from '@/engine/animation/openings'
+import type { SpringState } from '@/engine/animation/spring'
+import type { VisualBox, VisualRole } from '@/engine/cabinet/visuals'
 import type { Module } from '@/stores/project'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { applyOpening, collectModuleOpenings } from '@/engine/animation/openings'
+import { createSpring, stepSpring } from '@/engine/animation/spring'
 import { buildModuleVisuals, visualKey } from '@/engine/cabinet/visuals'
 import { defaultInteriorTheme, materialForRole, pbrParamsForRole } from '@/engine/render/photoreal'
 import { makeLdspTexture, makeParquetTexture, makeTileTexture } from '@/engine/render/textures'
 import { magnetSnap, toSnapBox } from '@/engine/snap'
+import { useAnimationStore } from '@/stores/animation'
 import { useProjectStore } from '@/stores/project'
 
 type RenderMode = 'solid' | 'photoreal'
@@ -19,12 +24,18 @@ const props = withDefaults(defineProps<{ mode?: RenderMode }>(), {
 
 const container = ref<HTMLDivElement | null>(null)
 const projectStore = useProjectStore()
+const animationStore = useAnimationStore()
 
 let scene: THREE.Scene
 let camera: THREE.PerspectiveCamera
 let renderer: THREE.WebGLRenderer
 let controls: OrbitControls
 let animationId = 0
+
+// --- анимация открытия (пружины) ---
+const clock = new THREE.Clock()
+const openingSprings = new Map<string, SpringState>()
+let openingsSig = ''
 
 // --- фотореалистичный режим ---
 let pmrem: THREE.PMREMGenerator
@@ -154,8 +165,71 @@ function initScene() {
 
 function animate() {
   animationId = requestAnimationFrame(animate)
+  if (stepOpeningAnimation())
+    applyOpeningTransforms()
   controls.update()
   renderer.render(scene, camera)
+}
+
+/**
+ * Шаг пружин открытия: цели берём из стора, живые значения туда же и пишем.
+ * Возвращает true, если хоть один элемент сдвинулся (нужно обновить меши).
+ */
+function stepOpeningAnimation(): boolean {
+  const dt = clock.getDelta()
+  const specs = animationStore.specs
+  if (!specs.length)
+    return false
+
+  if (openingSprings.size) {
+    const keys = new Set(specs.map(s => s.key))
+    for (const key of openingSprings.keys()) {
+      if (!keys.has(key))
+        openingSprings.delete(key)
+    }
+  }
+
+  let changed = false
+  for (const spec of specs) {
+    let spring = openingSprings.get(spec.key)
+    if (!spring) {
+      spring = createSpring(animationStore.values[spec.key] ?? 0)
+      openingSprings.set(spec.key, spring)
+    }
+    const target = animationStore.targets[spec.key] ?? 0
+    if (!stepSpring(spring, target, dt))
+      continue
+    if (animationStore.values[spec.key] !== spring.value) {
+      animationStore.setValue(spec.key, spring.value)
+      changed = true
+    }
+  }
+  return changed
+}
+
+/** Перенести живые доли открытия на меши подвижных боксов каждого модуля. */
+function applyOpeningTransforms() {
+  for (const mod of projectStore.modules) {
+    const group = moduleObjects.get(mod.id)
+    if (!group)
+      continue
+    const boxes = group.userData.boxes as VisualBox[] | undefined
+    const specs = group.userData.openings as OpeningSpec[] | undefined
+    const parts = group.userData.parts as THREE.Mesh[] | undefined
+    if (!boxes || !specs?.length || !parts)
+      continue
+    for (const spec of specs) {
+      const posed = applyOpening(boxes, spec, animationStore.values[spec.key] ?? 0)
+      for (const i of spec.boxIndexes) {
+        const mesh = parts[i]
+        const b = posed[i]
+        if (!mesh || !b)
+          continue
+        mesh.position.set(b.x / 1000, b.y / 1000, b.z / 1000)
+        mesh.rotation.y = b.rotationY ?? 0
+      }
+    }
+  }
 }
 
 /** Кэш процедурных текстур по ключу, чтобы не генерировать их на каждый sync. */
@@ -372,7 +446,9 @@ function buildParts(group: THREE.Group, mod: Module) {
   const materialsByRole = new Map<VisualRole, THREE.MeshStandardMaterial>()
   const materials: THREE.MeshStandardMaterial[] = []
   const parts: THREE.Mesh[] = []
-  for (const b of buildModuleVisuals(mod)) {
+  const boxes = buildModuleVisuals(mod)
+  group.userData.boxes = boxes
+  for (const b of boxes) {
     let material = materialsByRole.get(b.role)
     if (!material) {
       material = createMaterial(b.role)
@@ -421,6 +497,7 @@ function syncModules() {
 
   const seen = new Set<string>()
   moduleMeshes.length = 0
+  const allSpecs: OpeningSpec[] = []
 
   projectStore.modules.forEach((mod) => {
     seen.add(mod.id)
@@ -448,6 +525,11 @@ function syncModules() {
     }
     for (const part of group.userData.parts as THREE.Mesh[])
       moduleMeshes.push(part)
+
+    // Подвижные элементы модуля (двери/створки/ящики) для анимации.
+    const specs = collectModuleOpenings(mod)
+    group.userData.openings = specs
+    allSpecs.push(...specs)
 
     // Bounding-box outline only depends on dimensions.
     const dims = mod.dimensions
@@ -489,6 +571,16 @@ function syncModules() {
     moduleObjects.delete(id)
   }
 
+  // Регистрируем подвижные элементы в сторе только при реальном изменении
+  // набора/подписей, чтобы не дёргать реактивность на каждый sync.
+  const sig = allSpecs
+    .map(s => `${s.key}|${s.moduleName}|${s.label}|${s.maxAngleDeg ?? ''}|${s.travelMm ?? ''}|${s.hingeSide ?? ''}|${s.boxIndexes.join(',')}`)
+    .join('\n')
+  if (sig !== openingsSig) {
+    openingsSig = sig
+    animationStore.register(allSpecs)
+  }
+  applyOpeningTransforms()
   rebuildInterior()
 }
 

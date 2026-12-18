@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { checkErgonomics, PASSAGE_MIN_MM, WORKTOP_MAX_MM, WORKTOP_MIN_MM } from '@/engine/ergonomics'
+import { useAnimationStore } from '@/stores/animation'
+import { useProjectStore } from '@/stores/project'
+
+const projectStore = useProjectStore()
+const anim = useAnimationStore()
+
+const issues = computed(() => checkErgonomics(projectStore.modules, anim.values))
+</script>
+
+<template>
+  <div class="flex flex-col h-full">
+    <div class="toolbar-section">
+      <div class="toolbar-title">
+        Эргономика
+      </div>
+
+      <div class="text-xs text-muted mb-3" data-testid="ergonomics-norms">
+        Рабочая поверхность {{ WORKTOP_MIN_MM }}–{{ WORKTOP_MAX_MM }} мм ·
+        проход от {{ PASSAGE_MIN_MM }} мм ·
+        коллизии дверей и ящиков при открытии
+      </div>
+
+      <div v-if="!issues.length" class="ergo-ok" data-testid="ergonomics-ok">
+        Нормы соблюдены, коллизий нет.
+      </div>
+      <div v-else class="flex flex-col gap-2">
+        <div
+          v-for="issue in issues"
+          :key="issue.id"
+          class="ergo-issue"
+          :class="issue.level"
+          data-testid="ergonomics-issue"
+        >
+          {{ issue.message }}
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.ergo-ok {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #dcfce7;
+  color: #166534;
+  font-size: 12px;
+}
+.ergo-issue {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ergo-issue.warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+.ergo-issue.error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+</style>

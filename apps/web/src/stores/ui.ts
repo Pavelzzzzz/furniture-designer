@@ -15,6 +15,8 @@ export const useUIStore = defineStore('ui', () => {
     | 'materials'
     | 'nesting'
     | 'hardware'
+    | 'animation'
+    | 'ergonomics'
   >('modules')
   const theme = ref<'light' | 'dark'>('light')
   const language = ref<'ru' | 'en'>('ru')
