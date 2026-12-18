@@ -33,7 +33,7 @@ export function normalizeApiBase(input: string): string {
   return trimmed || '/api'
 }
 
-async function request<T>(
+export async function request<T>(
   base: string,
   path: string,
   opts: { method?: string, token?: string, body?: unknown } = {},

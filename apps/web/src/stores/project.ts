@@ -44,6 +44,67 @@ export interface HardwareItem {
   compatibleWith: string[] // module types
 }
 
+/**
+ * Ставки услуг (BYN) для локального офлайн-расчёта сметы без бэкенда.
+ * Синхронизированы со seed бэкенда (proraspil): 0,9 BYN/м², 1,5 BYN/п.м, 0,5 BYN/отв.
+ */
+export interface ServiceRates {
+  cutting: number // распил, BYN/м²
+  edgeBanding: number // кромка ПВХ, BYN/п.м
+  boring: number // присадка, BYN/отверстие
+}
+
+export const DEFAULT_SERVICE_RATES: ServiceRates = {
+  cutting: 0.9,
+  edgeBanding: 1.5,
+  boring: 0.5,
+}
+
+/**
+ * Выбор поставщика закупки по строкам сметы: ключ строки -> supplier_id.
+ * Пустой Record = используется лучший (дешевый) вариант бэкенда.
+ */
+export interface PurchaseVariants {
+  materials: Record<string, string>
+  hardware: Record<string, string>
+  services: Record<string, string>
+}
+
+function emptyVariants(): PurchaseVariants {
+  return { materials: {}, hardware: {}, services: {} }
+}
+
+function sanitizeStringMap(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof v === 'string' && k && v)
+        out[k] = v
+    }
+  }
+  return out
+}
+
+function sanitizePurchaseVariants(raw: unknown): PurchaseVariants {
+  const r = (raw && typeof raw === 'object') ? raw as Record<string, unknown> : {}
+  return {
+    materials: sanitizeStringMap(r.materials),
+    hardware: sanitizeStringMap(r.hardware),
+    services: sanitizeStringMap(r.services),
+  }
+}
+
+function sanitizeServiceRates(raw: unknown): ServiceRates {
+  const r = (raw && typeof raw === 'object') ? raw as Record<string, unknown> : {}
+  const num = (v: unknown, fallback: number) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback
+  return {
+    cutting: num(r.cutting, DEFAULT_SERVICE_RATES.cutting),
+    edgeBanding: num(r.edgeBanding, DEFAULT_SERVICE_RATES.edgeBanding),
+    boring: num(r.boring, DEFAULT_SERVICE_RATES.boring),
+  }
+}
+
 export interface Part {
   id: string
   name: string
@@ -93,7 +154,11 @@ export interface Project {
     edgeBandingThickness: number
     sawKerf: number
     grainDirection: 'horizontal' | 'vertical'
+    /** Ставки услуг для локального офлайн-расчёта сметы (BYN). */
+    serviceRates: ServiceRates
   }
+  /** Выбор поставщиков по строкам сметы (пусто = лучший вариант). */
+  purchaseVariants: PurchaseVariants
   /** Server-side project id when linked with the cloud (manual sync). */
   cloudId?: string
 }
@@ -115,7 +180,9 @@ export const useProjectStore = defineStore('project', () => {
       edgeBandingThickness: 0.8,
       sawKerf: 3,
       grainDirection: 'vertical',
+      serviceRates: { ...DEFAULT_SERVICE_RATES },
     },
+    purchaseVariants: emptyVariants(),
   })
 
   const currentModuleId = ref<string | null>(null)
@@ -508,7 +575,9 @@ export const useProjectStore = defineStore('project', () => {
           || settings.grainDirection === 'vertical'
             ? settings.grainDirection
             : 'vertical',
+        serviceRates: sanitizeServiceRates(settings.serviceRates),
       },
+      purchaseVariants: sanitizePurchaseVariants(r.purchaseVariants),
     }
     if (typeof r.cloudId === 'string' && r.cloudId)
       project.cloudId = r.cloudId
@@ -573,7 +642,9 @@ export const useProjectStore = defineStore('project', () => {
         edgeBandingThickness: 0.8,
         sawKerf: 3,
         grainDirection: 'vertical',
+        serviceRates: { ...DEFAULT_SERVICE_RATES },
       },
+      purchaseVariants: emptyVariants(),
     }
     resetHistory()
     saveToStorage()
@@ -615,6 +686,35 @@ export const useProjectStore = defineStore('project', () => {
     saveToStorage()
   }
 
+  /** Set a local service rate (BYN) used by the offline quote fallback. */
+  function setServiceRate(service: keyof ServiceRates, rate: number) {
+    if (!Number.isFinite(rate) || rate < 0)
+      return
+    project.value.settings.serviceRates = {
+      ...project.value.settings.serviceRates,
+      [service]: rate,
+    }
+    project.value.updatedAt = Date.now()
+    saveToStorage()
+  }
+
+  /** Choose a purchase variant (supplier) for a quote row; empty id = best. */
+  function setVariantSelection(
+    group: keyof PurchaseVariants,
+    rowKey: string,
+    supplierId: string,
+  ) {
+    const variants = project.value.purchaseVariants
+    const map = { ...variants[group] }
+    if (supplierId)
+      map[rowKey] = supplierId
+    else
+      delete map[rowKey]
+    project.value.purchaseVariants = { ...variants, [group]: map }
+    project.value.updatedAt = Date.now()
+    saveToStorage()
+  }
+
   return {
     project,
     currentModuleId,
@@ -625,6 +725,8 @@ export const useProjectStore = defineStore('project', () => {
     convertPrice,
     setProjectCurrency,
     setExchangeRate,
+    setServiceRate,
+    setVariantSelection,
     addModule,
     updateModule,
     deleteModule,

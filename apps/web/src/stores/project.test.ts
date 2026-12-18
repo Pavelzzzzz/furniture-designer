@@ -310,6 +310,72 @@ describe('project store currency/pricing', () => {
   })
 })
 
+describe('project store purchase variants / service rates', () => {
+  it('defaults service rates', () => {
+    const store = useProjectStore()
+    expect(store.project.settings.serviceRates.cutting).toBe(0.9)
+    expect(store.project.settings.serviceRates.edgeBanding).toBe(1.5)
+    expect(store.project.settings.serviceRates.boring).toBe(0.5)
+    expect(store.project.purchaseVariants).toEqual({
+      materials: {},
+      hardware: {},
+      services: {},
+    })
+  })
+
+  it('setServiceRate updates and ignores invalid values', () => {
+    const store = useProjectStore()
+    store.setServiceRate('cutting', 1.25)
+    expect(store.project.settings.serviceRates.cutting).toBe(1.25)
+
+    store.setServiceRate('boring', -1)
+    expect(store.project.settings.serviceRates.boring).toBe(0.5)
+
+    store.setServiceRate('edgeBanding', Number.NaN)
+    expect(store.project.settings.serviceRates.edgeBanding).toBe(1.5)
+  })
+
+  it('setVariantSelection sets and clears supplier choice', () => {
+    const store = useProjectStore()
+    store.setVariantSelection('materials', 'W1000', 'supplier-1')
+    expect(store.project.purchaseVariants.materials.W1000).toBe('supplier-1')
+
+    store.setVariantSelection('services', 'cutting', 'proraspil')
+    expect(store.project.purchaseVariants.services.cutting).toBe('proraspil')
+
+    // Пустой id — сброс на «лучший вариант» (удаление ключа)
+    store.setVariantSelection('materials', 'W1000', '')
+    expect(store.project.purchaseVariants.materials.W1000).toBeUndefined()
+  })
+
+  it('sanitizes corrupt purchaseVariants/serviceRates from storage', () => {
+    globalThis.localStorage.setItem(
+      'furniture-project',
+      JSON.stringify({
+        id: 'dirty',
+        modules: [],
+        materials: [],
+        hardware: [],
+        parts: [],
+        purchaseVariants: {
+          materials: { W1000: 'supplier-1', bad: 42, empty: '' },
+          hardware: null,
+          services: { cutting: 'x' },
+        },
+        settings: { serviceRates: { cutting: 'nope', boring: -5 } },
+      }),
+    )
+    const store = useProjectStore()
+    store.loadFromStorage()
+    expect(store.project.purchaseVariants.materials.W1000).toBe('supplier-1')
+    expect(store.project.purchaseVariants.materials.bad).toBeUndefined()
+    expect(store.project.purchaseVariants.materials.empty).toBeUndefined()
+    expect(store.project.purchaseVariants.hardware).toEqual({})
+    expect(store.project.settings.serviceRates.cutting).toBe(0.9)
+    expect(store.project.settings.serviceRates.boring).toBe(0.5)
+  })
+})
+
 describe('project store reactive updates', () => {
   afterEach(() => {
     vi.useRealTimers()
