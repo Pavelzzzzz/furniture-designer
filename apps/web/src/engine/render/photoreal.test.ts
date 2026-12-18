@@ -1,0 +1,87 @@
+import type { Material } from '@/stores/project'
+import { describe, expect, it } from 'vitest'
+import {
+  defaultInteriorTheme,
+  facadeRoughness,
+  materialForRole,
+  pbrParamsForRole,
+} from './photoreal'
+
+function mat(partial: Partial<Material> & Pick<Material, 'id' | 'type'>): Material {
+  return { name: partial.id, thickness: 16, ...partial }
+}
+
+describe('pbrParamsForRole', () => {
+  it('ручки — металл без текстуры', () => {
+    const p = pbrParamsForRole('handle')
+    expect(p.metalness).toBe(1)
+    expect(p.roughness).toBe(0.35)
+    expect(p.textured).toBe(false)
+  })
+
+  it('фасад из акрила — глянец, цвет материала', () => {
+    const p = pbrParamsForRole(
+      'front',
+      mat({ id: 'a', type: 'acrylic', color: '#112233' }),
+    )
+    expect(p.roughness).toBeLessThanOrEqual(0.1)
+    expect(p.color).toBe(0x112233)
+    expect(p.textured).toBe(true)
+  })
+
+  it('мДФ-фасад матовее акрила, ЛДСП-фасад матовее МДФ', () => {
+    const acrylic = facadeRoughness(mat({ id: 'a', type: 'acrylic' }))
+    const mdf = facadeRoughness(mat({ id: 'm', type: 'mdf' }))
+    const ldsp = facadeRoughness(mat({ id: 'l', type: 'ldsp' }))
+    expect(acrylic).toBeLessThan(mdf)
+    expect(mdf).toBeLessThan(ldsp)
+  })
+
+  it('корпус textured, задняя стенка без текстуры', () => {
+    expect(pbrParamsForRole('body').textured).toBe(true)
+    expect(pbrParamsForRole('back').textured).toBe(false)
+  })
+
+  it('битый цвет материала не ломает рендер', () => {
+    const p = pbrParamsForRole(
+      'body',
+      mat({ id: 'x', type: 'ldsp', color: 'not-a-color' }),
+    )
+    expect(Number.isFinite(p.color)).toBe(true)
+  })
+})
+
+describe('materialForRole', () => {
+  const materials: Material[] = [
+    mat({ id: 'ldsp-white', type: 'ldsp', color: '#ffffff' }),
+    mat({ id: 'facade-gloss', type: 'acrylic', color: '#334455' }),
+    mat({ id: 'facade-mdf', type: 'mdf' }),
+  ]
+
+  it('фасад берёт акриковый/МДФ-материал', () => {
+    expect(materialForRole(materials, 'front', '')?.id).toBe('facade-gloss')
+  })
+
+  it('корпус берёт defaultMaterialId если он ЛДСП', () => {
+    expect(
+      materialForRole(materials, 'body', 'ldsp-white')?.id,
+    ).toBe('ldsp-white')
+  })
+
+  it('ручки не требуют материала проекта', () => {
+    expect(materialForRole(materials, 'handle', '')).toBeUndefined()
+  })
+
+  it('пустой каталог не бросает исключение', () => {
+    expect(() => materialForRole([], 'front', 'missing')).not.toThrow()
+  })
+})
+
+describe('defaultInteriorTheme', () => {
+  it('задаёт валидную палитру', () => {
+    const t = defaultInteriorTheme()
+    expect(t.sunIntensity).toBeGreaterThan(0)
+    expect(Number.isFinite(t.wall)).toBe(true)
+    expect(Number.isFinite(t.floor)).toBe(true)
+  })
+})

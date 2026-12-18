@@ -3,10 +3,19 @@ import type { VisualRole } from '@/engine/cabinet/visuals'
 import type { Module } from '@/stores/project'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { buildModuleVisuals, visualKey } from '@/engine/cabinet/visuals'
+import { defaultInteriorTheme, materialForRole, pbrParamsForRole } from '@/engine/render/photoreal'
+import { makeLdspTexture, makeParquetTexture, makeTileTexture } from '@/engine/render/textures'
 import { magnetSnap, toSnapBox } from '@/engine/snap'
 import { useProjectStore } from '@/stores/project'
+
+type RenderMode = 'solid' | 'photoreal'
+
+const props = withDefaults(defineProps<{ mode?: RenderMode }>(), {
+  mode: 'photoreal',
+})
 
 const container = ref<HTMLDivElement | null>(null)
 const projectStore = useProjectStore()
@@ -16,6 +25,14 @@ let camera: THREE.PerspectiveCamera
 let renderer: THREE.WebGLRenderer
 let controls: OrbitControls
 let animationId = 0
+
+// --- фотореалистичный режим ---
+let pmrem: THREE.PMREMGenerator
+let envTexture: THREE.Texture | null = null
+let interiorGroup: THREE.Group | null = null
+let gridHelper: THREE.GridHelper | null = null
+let axesHelper: THREE.AxesHelper | null = null
+let interiorKey = ''
 
 // --- picking / dragging ---
 const raycaster = new THREE.Raycaster()
@@ -67,7 +84,13 @@ function initScene() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.0
   container.value.appendChild(renderer.domElement)
+
+  // IBL-окружение (RoomEnvironment через PMREM) — reflections на металле/глянце
+  pmrem = new THREE.PMREMGenerator(renderer)
+  envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
 
   // Controls
   controls = new OrbitControls(camera, renderer.domElement)
@@ -101,10 +124,12 @@ function initScene() {
   const grid = new THREE.GridHelper(20, 40, 0xE2E8F0, 0xF1F5F9)
   grid.position.y = 0
   scene.add(grid)
+  gridHelper = grid
 
   // Axes helper
   const axes = new THREE.AxesHelper(1)
   scene.add(axes)
+  axesHelper = axes
 
   // Ground plane
   const groundGeo = new THREE.PlaneGeometry(20, 20)
@@ -119,6 +144,11 @@ function initScene() {
   ground.receiveShadow = true
   scene.add(ground)
 
+  // Интерьер (пол/стены/окно) — перестраивается под габарит модулей
+  interiorGroup = new THREE.Group()
+  scene.add(interiorGroup)
+
+  applyMode()
   animate()
 }
 
@@ -126,6 +156,155 @@ function animate() {
   animationId = requestAnimationFrame(animate)
   controls.update()
   renderer.render(scene, camera)
+}
+
+/** Кэш процедурных текстур по ключу, чтобы не генерировать их на каждый sync. */
+const textureCache = new Map<string, THREE.Texture | null>()
+
+function cachedTexture(key: string, make: () => HTMLCanvasElement | null): THREE.Texture | null {
+  if (textureCache.has(key))
+    return textureCache.get(key)!
+  const canvas = make()
+  if (!canvas) {
+    textureCache.set(key, null)
+    return null
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  textureCache.set(key, tex)
+  return tex
+}
+
+/** Переключение «схема ↔ фотореализм»: фон, IBL, сетка, материалы. */
+function applyMode() {
+  if (!scene || !renderer)
+    return
+  const photoreal = props.mode === 'photoreal'
+  scene.background = new THREE.Color(photoreal ? 0xEDE9E1 : 0xF8FAFC)
+  scene.environment = photoreal ? envTexture : null
+  scene.environmentIntensity = photoreal ? 0.55 : 0
+  if (gridHelper)
+    gridHelper.visible = !photoreal
+  if (axesHelper)
+    axesHelper.visible = !photoreal
+  if (interiorGroup)
+    interiorGroup.visible = photoreal
+  // Перестроить материалы модулей под режим
+  for (const group of moduleObjects.values())
+    group.userData.visualKey = ''
+  syncModules()
+}
+
+/**
+ * Перестроить интерьер (паркетный пол, две стены, окно) под текущий
+ * габарит модулей с отступом 0.8 м. Вызывается из syncModules.
+ */
+function rebuildInterior() {
+  if (!interiorGroup || props.mode !== 'photoreal')
+    return
+  const modules = projectStore.modules
+  let minX = Infinity
+  let minZ = Infinity
+  let maxX = -Infinity
+  let maxZ = -Infinity
+  let maxY = 0
+  for (const mod of modules) {
+    const { width, height, depth } = mod.dimensions
+    const rot90 = Math.abs((mod.rotation?.y ?? 0) % 180) === 90
+    const w = (rot90 ? depth : width) / 1000
+    const d = (rot90 ? width : depth) / 1000
+    const cx = mod.position.x / 1000
+    const cz = mod.position.z / 1000
+    minX = Math.min(minX, cx - w / 2)
+    maxX = Math.max(maxX, cx + w / 2)
+    minZ = Math.min(minZ, cz - d / 2)
+    maxZ = Math.max(maxZ, cz + d / 2)
+    maxY = Math.max(maxY, (mod.position.y + height) / 1000)
+  }
+  if (!modules.length) {
+    minX = -2
+    minZ = -2
+    maxX = 2
+    maxZ = 2
+    maxY = 2.4
+  }
+  const key = [minX, minZ, maxX, maxZ].map(v => v.toFixed(2)).join('|')
+  if (key === interiorKey)
+    return
+  interiorKey = key
+
+  // Очистка предыдущего интерьера
+  for (const child of [...interiorGroup.children]) {
+    interiorGroup.remove(child)
+    const mesh = child as THREE.Mesh
+    mesh.geometry?.dispose?.()
+  }
+
+  const theme = defaultInteriorTheme()
+  const margin = 0.8
+  const wallH = Math.max(maxY + 0.6, 2.7)
+  const backZ = minZ - margin
+  const leftX = minX - margin
+  const floorW = maxX - minX + margin * 2 + 2
+  const floorD = maxZ - minZ + margin * 2 + 2
+  const floorCx = (minX + maxX) / 2
+  const floorCz = (minZ + maxZ) / 2
+
+  // Пол: паркет
+  const parquet = cachedTexture('parquet', () => makeParquetTexture(theme.floor))
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: 0xFFFFFF,
+    map: parquet ?? undefined,
+    roughness: 0.55,
+    metalness: 0,
+  })
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorW, floorD), floorMat)
+  floor.rotation.x = -Math.PI / 2
+  floor.position.set(floorCx, 0, floorCz)
+  floor.receiveShadow = true
+  interiorGroup.add(floor)
+
+  // Стены: задняя (вдоль X) и левая (вдоль Z)
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: theme.wall,
+    roughness: 0.9,
+    metalness: 0,
+  })
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(floorW, wallH), wallMat)
+  backWall.position.set(floorCx, wallH / 2, backZ)
+  backWall.receiveShadow = true
+  interiorGroup.add(backWall)
+
+  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(floorD, wallH), wallMat)
+  leftWall.rotation.y = Math.PI / 2
+  leftWall.position.set(leftX, wallH / 2, floorCz)
+  leftWall.receiveShadow = true
+  interiorGroup.add(leftWall)
+
+  // Окно на задней стене: яркий эмиссивный плоский свет + рама
+  const winW = Math.min(1.4, floorW * 0.3)
+  const winH = Math.min(1.5, wallH * 0.5)
+  const winY = Math.min(1.5, wallH - winH)
+  const win = new THREE.Mesh(
+    new THREE.PlaneGeometry(winW, winH),
+    new THREE.MeshBasicMaterial({ color: theme.windowLight }),
+  )
+  win.position.set(floorCx + (maxX - minX) * 0.2, winY + winH / 2, backZ + 0.01)
+  interiorGroup.add(win)
+
+  // Фартук: кафель между столешницей и навесными (полоса на задней стене)
+  const tiles = cachedTexture('tiles', () => makeTileTexture())
+  if (tiles) {
+    tiles.repeat.set(6, 1)
+    const backsplash = new THREE.Mesh(
+      new THREE.PlaneGeometry(maxX - minX, 0.6),
+      new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.15, metalness: 0 }),
+    )
+    backsplash.position.set(floorCx, 1.15, backZ + 0.005)
+    interiorGroup.add(backsplash)
+  }
 }
 
 const ROLE_COLORS: Record<VisualRole, number> = {
@@ -137,11 +316,37 @@ const ROLE_COLORS: Record<VisualRole, number> = {
 const HIGHLIGHT_COLOR = 0x2563EB
 
 function createMaterial(role: VisualRole): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color: ROLE_COLORS[role],
-    roughness: 0.75,
-    metalness: 0.05,
+  if (props.mode !== 'photoreal') {
+    return new THREE.MeshStandardMaterial({
+      color: ROLE_COLORS[role],
+      roughness: 0.75,
+      metalness: 0.05,
+    })
+  }
+  const material = materialForRole(
+    projectStore.project.materials,
+    role,
+    projectStore.project.settings.defaultMaterialId,
+  )
+  const params = pbrParamsForRole(role, material)
+  const mat = new THREE.MeshStandardMaterial({
+    color: params.metalness > 0.5 ? 0xFFFFFF : params.color,
+    roughness: params.roughness,
+    metalness: params.metalness,
   })
+  if (params.textured) {
+    const grain = projectStore.project.settings.grainDirection
+    const tex = cachedTexture(
+      `ldsp-${params.color}-${grain}`,
+      () => makeLdspTexture(params.color, grain),
+    )
+    if (tex) {
+      tex.repeat.set(2, 2)
+      mat.map = tex
+      mat.color.setHex(0xFFFFFF)
+    }
+  }
+  return mat
 }
 
 /** Remove and dispose all panel meshes of a module group (keeps the outline edges). */
@@ -283,6 +488,8 @@ function syncModules() {
     (edges.material as THREE.Material | undefined)?.dispose()
     moduleObjects.delete(id)
   }
+
+  rebuildInterior()
 }
 
 function updatePointerNdc(e: PointerEvent) {
@@ -419,6 +626,17 @@ function onResize() {
 
 watch(() => projectStore.modules, syncModules, { deep: true })
 watch(() => projectStore.currentModuleId, syncModules)
+watch(() => props.mode, applyMode)
+
+/** Снимок текущего вида в PNG (data URL) — для кнопки «Снимок» в тулбаре. */
+function screenshot(): string | null {
+  if (!renderer)
+    return null
+  renderer.render(scene, camera)
+  return renderer.domElement.toDataURL('image/png')
+}
+
+defineExpose({ screenshot })
 
 onMounted(() => {
   initScene()
@@ -440,6 +658,11 @@ onUnmounted(() => {
     renderer.domElement.removeEventListener('pointerup', onPointerUp)
     renderer.domElement.removeEventListener('pointercancel', onPointerCancel)
   }
+  for (const tex of textureCache.values())
+    tex?.dispose()
+  textureCache.clear()
+  envTexture?.dispose()
+  pmrem?.dispose()
   controls?.dispose()
   renderer?.dispose()
 })
