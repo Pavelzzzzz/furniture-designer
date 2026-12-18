@@ -13,6 +13,7 @@ mod config;
 mod db;
 mod error;
 mod models;
+mod pricing;
 mod routes;
 
 use config::Config;
@@ -57,6 +58,8 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/api/nest", post(routes::nesting::nest))
         .route("/api/export/:format", post(routes::export::export))
+        .route("/api/prices", get(routes::pricing::get_prices))
+        .route("/api/quote", post(routes::pricing::quote))
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .with_state(state);

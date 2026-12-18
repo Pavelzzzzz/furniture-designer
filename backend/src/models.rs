@@ -47,3 +47,170 @@ pub struct NestResponse {
     pub utilization: f64,
     pub algorithm: String,
 }
+
+// === Фаза 1: каталог цен (поставщики материалов/фурнитуры, ставки услуг) ===
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Supplier {
+    pub id: String,
+    pub name: String,
+    /// material | hardware | service
+    pub kind: String,
+    pub currency: String,
+    pub contact: Option<String>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct MaterialPrice {
+    pub id: i64,
+    pub supplier_id: String,
+    /// Декор/артикул, напр. EGGER W980
+    pub article: Option<String>,
+    pub name: String,
+    pub thickness_mm: f64,
+    pub price: f64,
+    pub currency: String,
+    /// sheet | m2
+    pub unit: String,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct HardwarePrice {
+    pub id: i64,
+    pub supplier_id: String,
+    pub article: Option<String>,
+    pub name: String,
+    /// hinge | drawer_slide | lift_system | ...
+    pub category: String,
+    pub price: f64,
+    pub currency: String,
+    /// piece | pair | set
+    pub unit: String,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct ServiceRate {
+    pub id: i64,
+    pub supplier_id: String,
+    /// cutting | edge_banding | boring
+    pub service: String,
+    /// m2 | m | hole
+    pub unit: String,
+    pub price: f64,
+    pub currency: String,
+    pub note: Option<String>,
+}
+
+/// Полный прайс-бук: GET /api/prices
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct PriceBook {
+    pub suppliers: Vec<Supplier>,
+    pub material_prices: Vec<MaterialPrice>,
+    pub hardware_prices: Vec<HardwarePrice>,
+    pub service_rates: Vec<ServiceRate>,
+}
+
+// === Запрос/ответ сметы (POST /api/quote) ===
+
+#[derive(Debug, Deserialize)]
+pub struct QuoteRequest {
+    #[serde(default)]
+    pub materials: Vec<QuoteMaterialLine>,
+    #[serde(default)]
+    pub hardware: Vec<QuoteHardwareLine>,
+    #[serde(default)]
+    pub services: QuoteServiceLines,
+    /// Курсы пересчёта в BYN: { "USD": 3.05, "EUR": 3.35, "BYN": 1.0 }.
+    /// Отсутствующие валюты считаются по курсу 1.0.
+    #[serde(default)]
+    pub rates: std::collections::HashMap<String, f64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct QuoteMaterialLine {
+    /// Декор/артикул для точного сопоставления с прайсом
+    pub article: Option<String>,
+    pub name: String,
+    #[serde(default)]
+    pub thickness_mm: Option<f64>,
+    /// Количество листов
+    pub sheets: f64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct QuoteHardwareLine {
+    /// Категория фурнитуры: hinge, drawer_slide, ...
+    pub category: String,
+    pub quantity: f64,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct QuoteServiceLines {
+    /// Площадь распил, м²
+    #[serde(default)]
+    pub cutting_m2: f64,
+    /// Длина кромки, п.м
+    #[serde(default)]
+    pub edge_banding_m: f64,
+    /// Количество присадочных отверстий
+    #[serde(default)]
+    pub boring_holes: f64,
+}
+
+/// Один вариант цены от поставщика (пересчитан в BYN)
+#[derive(Debug, Clone, Serialize)]
+pub struct PriceVariant {
+    pub supplier_id: String,
+    pub supplier_name: String,
+    /// Цена в исходной валюте поставщика
+    pub price: f64,
+    pub currency: String,
+    /// Цена, пересчитанная в BYN
+    pub price_byn: f64,
+    /// Итого за количество (price_byn * qty)
+    pub total: f64,
+    pub is_best: bool,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct MaterialQuoteLine {
+    pub name: String,
+    pub article: Option<String>,
+    pub sheets: f64,
+    pub variants: Vec<PriceVariant>,
+    /// Лучшая сумма по строке (0, если цен не найдено)
+    pub best_total: f64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct HardwareQuoteLine {
+    pub category: String,
+    pub quantity: f64,
+    pub variants: Vec<PriceVariant>,
+    pub best_total: f64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ServiceQuoteLine {
+    /// cutting | edge_banding | boring
+    pub service: String,
+    pub quantity: f64,
+    pub unit: String,
+    pub variants: Vec<PriceVariant>,
+    pub best_total: f64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct QuoteResponse {
+    /// Валюта всех сумм в ответе
+    pub currency: String,
+    pub materials: Vec<MaterialQuoteLine>,
+    pub hardware: Vec<HardwareQuoteLine>,
+    pub services: Vec<ServiceQuoteLine>,
+    /// Сумма лучших вариантов по всем позициям
+    pub best_total: f64,
+}
