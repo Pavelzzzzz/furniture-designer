@@ -6,6 +6,7 @@ import type {
 } from '@/engine/pricing/quote'
 import type { PurchaseVariants } from '@/stores/project'
 import { computed, onMounted } from 'vue'
+import { applianceLabelFromCategory } from '@/engine/appliances/catalog'
 import {
   exportDXF,
   exportHardwareCSV,
@@ -131,8 +132,12 @@ const HARDWARE_LABELS: Record<string, string> = {
 function rowLabel(row: QuoteRowView): string {
   if (row.group === 'services')
     return SERVICE_LABELS[row.key] ?? row.key
-  if (row.group === 'hardware')
+  if (row.group === 'hardware') {
+    const appliance = applianceLabelFromCategory(row.key)
+    if (appliance)
+      return `${appliance} (техника)`
     return HARDWARE_LABELS[row.key] ?? row.key
+  }
   return row.label
 }
 
@@ -189,8 +194,15 @@ function exportQuoteCSV() {
   }
   for (const row of q.materials)
     push('материал', row.name, row.sheets, row.variants)
-  for (const row of q.hardware)
-    push('фурнитура', row.category, row.quantity, row.variants)
+  for (const row of q.hardware) {
+    const appliance = applianceLabelFromCategory(row.category)
+    push(
+      appliance ? 'техника' : 'фурнитура',
+      appliance ?? row.category,
+      row.quantity,
+      row.variants,
+    )
+  }
   for (const row of q.services)
     push('услуга', row.service, row.quantity, row.variants)
   download(lines.join('\n'), 'quote.csv', 'text/csv;charset=utf-8')

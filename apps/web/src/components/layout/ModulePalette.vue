@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { ModuleType } from '@/engine/cabinet/presets'
+import { APPLIANCE_CATALOG } from '@/engine/appliances/catalog'
+import { applianceToModule } from '@/engine/appliances/module'
 import { MODULE_PRESETS, modulePreset } from '@/engine/cabinet/presets'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
@@ -8,6 +10,20 @@ const projectStore = useProjectStore()
 const uiStore = useUIStore()
 
 function addModule(type: ModuleType) {
+  // Кнопка «Техника» в палитре добавляет модель по умолчанию из каталога
+  // (духовой шкаф); полный каталог — на вкладке «Техника».
+  if (type === 'appliance') {
+    const model = APPLIANCE_CATALOG.find(m => m.category === 'oven')
+      ?? APPLIANCE_CATALOG[0]
+    if (model) {
+      const id = projectStore.addModule(
+        applianceToModule(model, projectStore.modules),
+      )
+      projectStore.setCurrentModule(id)
+      uiStore.addToast('success', `Добавлена техника: ${model.name}`)
+      return
+    }
+  }
   const preset = modulePreset(type)
   const width = preset.dimensions.width
   // Place new modules in a row: their left edge touches the right edge

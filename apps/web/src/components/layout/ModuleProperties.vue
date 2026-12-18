@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { applianceCategoryMeta } from '@/engine/appliances/catalog'
+import { formatPrice } from '@/engine/pricing/currency'
 import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
@@ -7,6 +9,25 @@ const projectStore = useProjectStore()
 const currentModule = computed(() =>
   projectStore.modules.find(m => m.id === projectStore.currentModuleId),
 )
+
+const isAppliance = computed(() => currentModule.value?.type === 'appliance')
+
+const applianceInfo = computed(() => {
+  const mod = currentModule.value
+  if (!mod || mod.type !== 'appliance')
+    return null
+  const p = mod.parameters
+  const category = typeof p.category === 'string' ? p.category : ''
+  const brand = typeof p.brand === 'string' ? p.brand : ''
+  const modelCode = typeof p.modelCode === 'string' ? p.modelCode : ''
+  const price = typeof p.price === 'number' ? p.price : 0
+  return {
+    category: applianceCategoryMeta(category).singular,
+    brand,
+    modelCode,
+    price,
+  }
+})
 
 function updateDim(field: 'width' | 'height' | 'depth', value: number) {
   if (currentModule.value) {
@@ -63,6 +84,23 @@ function updateRotationY(value: number) {
             data-testid="prop-name"
             @input="onNameInput"
           >
+        </div>
+
+        <div
+          v-if="applianceInfo"
+          class="form-group"
+          data-testid="prop-appliance-info"
+        >
+          <label class="form-label">Техника из каталога</label>
+          <div class="text-sm">
+            {{ applianceInfo.category }}
+            <template v-if="applianceInfo.brand">
+              · {{ applianceInfo.brand }} {{ applianceInfo.modelCode }}
+            </template>
+          </div>
+          <div v-if="applianceInfo.price" class="text-xs text-muted">
+            от {{ formatPrice(applianceInfo.price, 'BYN') }}
+          </div>
         </div>
 
         <div class="form-group">
@@ -156,47 +194,49 @@ function updateRotationY(value: number) {
           >
         </div>
 
-        <div class="form-group">
-          <label class="form-label">Толщина стенки (мм)</label>
-          <input
-            class="form-input"
-            type="number"
-            :value="currentModule.parameters.thickness"
-            data-testid="prop-thickness"
-            @input="
-              (e) =>
-                updateParam('thickness', +(e.target as HTMLInputElement).value)
-            "
-          >
-        </div>
+        <template v-if="!isAppliance">
+          <div class="form-group">
+            <label class="form-label">Толщина стенки (мм)</label>
+            <input
+              class="form-input"
+              type="number"
+              :value="currentModule.parameters.thickness"
+              data-testid="prop-thickness"
+              @input="
+                (e) =>
+                  updateParam('thickness', +(e.target as HTMLInputElement).value)
+              "
+            >
+          </div>
 
-        <div class="form-group">
-          <label class="form-label">Количество полок</label>
-          <input
-            class="form-input"
-            type="number"
-            :value="currentModule.parameters.shelfCount"
-            data-testid="prop-shelves"
-            @input="
-              (e) =>
-                updateParam('shelfCount', +(e.target as HTMLInputElement).value)
-            "
-          >
-        </div>
+          <div class="form-group">
+            <label class="form-label">Количество полок</label>
+            <input
+              class="form-input"
+              type="number"
+              :value="currentModule.parameters.shelfCount"
+              data-testid="prop-shelves"
+              @input="
+                (e) =>
+                  updateParam('shelfCount', +(e.target as HTMLInputElement).value)
+              "
+            >
+          </div>
 
-        <div class="form-group">
-          <label class="form-label">Количество дверей</label>
-          <input
-            class="form-input"
-            type="number"
-            :value="currentModule.parameters.doorCount"
-            data-testid="prop-doors"
-            @input="
-              (e) =>
-                updateParam('doorCount', +(e.target as HTMLInputElement).value)
-            "
-          >
-        </div>
+          <div class="form-group">
+            <label class="form-label">Количество дверей</label>
+            <input
+              class="form-input"
+              type="number"
+              :value="currentModule.parameters.doorCount"
+              data-testid="prop-doors"
+              @input="
+                (e) =>
+                  updateParam('doorCount', +(e.target as HTMLInputElement).value)
+              "
+            >
+          </div>
+        </template>
 
         <button
           class="btn btn-danger btn-sm mt-4"

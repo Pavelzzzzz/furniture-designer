@@ -15,6 +15,7 @@ export const useUIStore = defineStore('ui', () => {
     | 'materials'
     | 'nesting'
     | 'hardware'
+    | 'appliances'
     | 'animation'
     | 'ergonomics'
   >('modules')
