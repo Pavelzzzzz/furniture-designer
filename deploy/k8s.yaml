@@ -34,6 +34,13 @@ spec:
           imagePullPolicy: Always
           ports:
             - containerPort: 80
+          env:
+            # Used by the nginx config template (see nginx.conf) to resolve the
+            # backend Service at request time; k3s CoreDNS ClusterIP is 10.43.0.10.
+            - name: KUBE_DNS_IP
+              value: 10.43.0.10
+            - name: BACKEND_UPSTREAM
+              value: 'furniture-backend.furniture-designer.svc.cluster.local:3000'
           resources:
             requests:
               cpu: 10m
