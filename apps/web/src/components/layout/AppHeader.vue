@@ -96,7 +96,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     </nav>
 
     <div class="header-right">
-      <button class="btn btn-ghost btn-sm" title="Новый проект" @click="newProject">
+      <button
+        class="btn btn-ghost btn-sm"
+        data-testid="new-project"
+        title="Новый проект"
+        @click="newProject"
+      >
         ＋
       </button>
       <button class="btn btn-ghost btn-sm" title="Импорт" @click="importProject">

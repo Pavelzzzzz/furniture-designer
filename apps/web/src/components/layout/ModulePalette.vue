@@ -39,6 +39,7 @@ function addModule(type: ModuleType) {
         v-for="p in MODULE_PRESETS"
         :key="p.type"
         class="palette-btn"
+        :data-testid="`palette-add-${p.type}`"
         :title="`Добавить: ${p.label}`"
         @click="addModule(p.type)"
       >

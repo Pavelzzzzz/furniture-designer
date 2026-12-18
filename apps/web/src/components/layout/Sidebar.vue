@@ -27,6 +27,7 @@ const tabs = [
         :key="t.id"
         class="tab"
         :class="{ active: uiStore.sidebarTab === t.id }"
+        :data-testid="`sidebar-tab-${t.id}`"
         @click="uiStore.setSidebarTab(t.id)"
       >
         {{ t.label }}

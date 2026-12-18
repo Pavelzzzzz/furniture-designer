@@ -33,6 +33,7 @@ function removeModule(id: string) {
         :key="mod.id"
         class="tree-item"
         :class="{ selected: projectStore.currentModuleId === mod.id }"
+        :data-testid="`tree-module-${mod.id}`"
         @click="projectStore.setCurrentModule(mod.id)"
       >
         <span class="icon">{{ modulePreset(mod.type).icon }}</span>
@@ -53,6 +54,7 @@ function removeModule(id: string) {
     <div class="tree-actions">
       <button
         class="btn btn-primary btn-sm w-full"
+        data-testid="generate-parts"
         @click="projectStore.generateParts()"
       >
         Рассчитать детали

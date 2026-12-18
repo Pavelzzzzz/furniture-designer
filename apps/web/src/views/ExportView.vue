@@ -47,6 +47,8 @@ const totals = computed(() => pricingStore.totals)
 const usingFallback = computed(() => pricingStore.usingLocalFallback)
 
 onMounted(() => {
+  // Прайс-бук нужен для бейджа источника цен; смета — из живого бэкенда.
+  void pricingStore.loadPriceBook()
   void pricingStore.requestQuote()
 })
 

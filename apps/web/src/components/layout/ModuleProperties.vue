@@ -60,6 +60,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="text"
             :value="currentModule.name"
+            data-testid="prop-name"
             @input="onNameInput"
           >
         </div>
@@ -70,6 +71,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.dimensions.width"
+            data-testid="prop-width"
             @input="
               (e) => updateDim('width', +(e.target as HTMLInputElement).value)
             "
@@ -82,6 +84,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.dimensions.height"
+            data-testid="prop-height"
             @input="
               (e) => updateDim('height', +(e.target as HTMLInputElement).value)
             "
@@ -94,6 +97,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.dimensions.depth"
+            data-testid="prop-depth"
             @input="
               (e) => updateDim('depth', +(e.target as HTMLInputElement).value)
             "
@@ -106,6 +110,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.position.x"
+            data-testid="prop-x"
             @input="
               (e) => updatePosition('x', +(e.target as HTMLInputElement).value)
             "
@@ -118,6 +123,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.position.y"
+            data-testid="prop-y"
             @input="
               (e) => updatePosition('y', +(e.target as HTMLInputElement).value)
             "
@@ -130,6 +136,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.position.z"
+            data-testid="prop-z"
             @input="
               (e) => updatePosition('z', +(e.target as HTMLInputElement).value)
             "
@@ -142,6 +149,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.rotation.y"
+            data-testid="prop-roty"
             @input="
               (e) => updateRotationY(+(e.target as HTMLInputElement).value)
             "
@@ -154,6 +162,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.parameters.thickness"
+            data-testid="prop-thickness"
             @input="
               (e) =>
                 updateParam('thickness', +(e.target as HTMLInputElement).value)
@@ -167,6 +176,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.parameters.shelfCount"
+            data-testid="prop-shelves"
             @input="
               (e) =>
                 updateParam('shelfCount', +(e.target as HTMLInputElement).value)
@@ -180,6 +190,7 @@ function updateRotationY(value: number) {
             class="form-input"
             type="number"
             :value="currentModule.parameters.doorCount"
+            data-testid="prop-doors"
             @input="
               (e) =>
                 updateParam('doorCount', +(e.target as HTMLInputElement).value)
@@ -189,6 +200,7 @@ function updateRotationY(value: number) {
 
         <button
           class="btn btn-danger btn-sm mt-4"
+          data-testid="delete-module"
           @click="projectStore.deleteModule(currentModule.id)"
         >
           Удалить модуль
