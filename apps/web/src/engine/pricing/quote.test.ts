@@ -1,6 +1,7 @@
 import type { ExchangeRates } from './currency'
 import type { Module, Part, Project, ServiceRates } from '@/stores/project'
 import { describe, expect, it } from 'vitest'
+import { countBoringHoles } from '@/engine/boring'
 import {
   buildQuoteRequest,
   cuttingAreaM2,
@@ -66,7 +67,7 @@ describe('buildQuoteRequest', () => {
     // Услуги: cutting в м², edge_banding в п.м, boring в отверстиях
     expect(req.services.cutting_m2).toBeCloseTo(cuttingAreaM2([p1, p2, p3]), 2)
     expect(req.services.edge_banding_m).toBe(0) // кромка не назначена
-    expect(req.services.boring_holes).toBe(0)
+    expect(req.services.boring_holes).toBe(countBoringHoles([p1, p2, p3]))
   })
 
   it('counts edge banding meters from part edges', () => {
@@ -101,8 +102,10 @@ describe('localQuote', () => {
     expect(cutting?.best_total).toBeCloseTo(4, 2)
     // edge: 6 п.м * 1.5 BYN/п.м = 9
     expect(edge?.best_total).toBeCloseTo(9, 2)
-    // boring: 0 отверстий -> строка отфильтрована
-    expect(quote.services.find(s => s.service === 'boring')).toBeUndefined()
+    // boring: отверстия 32-й системы по боковине (первое 37 мм, шаг 32)
+    const boring = quote.services.find(s => s.service === 'boring')
+    expect(boring?.quantity).toBe(countBoringHoles([p]))
+    expect(boring?.best_total).toBeCloseTo(countBoringHoles([p]) * 0.5, 2)
   })
 
   it('returns empty quote for empty project', () => {

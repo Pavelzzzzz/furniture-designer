@@ -19,6 +19,7 @@ import type {
   PurchaseVariants,
   ServiceRates,
 } from '@/stores/project'
+import { countBoringHoles } from '@/engine/boring'
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { guillotineNest } from '@/engine/nesting/guillotine'
 
@@ -315,7 +316,7 @@ export function buildQuoteRequest(project: ProjectLike): QuoteRequestDto {
     services: {
       cutting_m2: round2(cuttingAreaM2(project.parts)),
       edge_banding_m: round2(edgeBandingMeters(project.parts)),
-      boring_holes: 0, // Фаза 2: присадки (32-система, Ø35 чашки)
+      boring_holes: countBoringHoles(project.parts),
     },
     rates: ratesToBynMultipliers(project.exchangeRates),
   }
@@ -461,7 +462,12 @@ export function localQuote(
       quantity: round2(edgeBandingMeters(project.parts)),
       rate: serviceRates.edgeBanding,
     },
-    { service: 'boring', unit: 'hole', quantity: 0, rate: serviceRates.boring },
+    {
+      service: 'boring',
+      unit: 'hole',
+      quantity: countBoringHoles(project.parts),
+      rate: serviceRates.boring,
+    },
   ]
   const services: ServiceQuoteLineDto[] = serviceDefs
     .filter(d => d.quantity > 0)
