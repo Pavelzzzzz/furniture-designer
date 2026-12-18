@@ -1,0 +1,336 @@
+# Single Kubernetes manifest for furniture-designer:
+# web (nginx SPA + /api proxy), backend (Rust/axum), PostgreSQL (PVC).
+# Placeholders like __NAME__ are written with shell-style dollar-brace syntax
+# and rendered from deploy/.env by deploy/deploy.sh and
+# deploy/furniture-deploy.sh. Do not kubectl apply this file raw.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${NAMESPACE}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: furniture-db
+  namespace: ${NAMESPACE}
+type: Opaque
+stringData:
+  POSTGRES_USER: '${POSTGRES_USER}'
+  POSTGRES_PASSWORD: '${POSTGRES_PASSWORD}'
+  POSTGRES_DB: '${POSTGRES_DB}'
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: furniture-backend
+  namespace: ${NAMESPACE}
+type: Opaque
+stringData:
+  DATABASE_URL: 'postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@furniture-db:5432/${POSTGRES_DB}?sslmode=disable'
+  JWT_SECRET: '${JWT_SECRET}'
+---
+# PostgreSQL data lives on a PVC (k3s default local-path StorageClass).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: furniture-db
+  namespace: ${NAMESPACE}
+  labels:
+    app: furniture-db
+spec:
+  serviceName: furniture-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: furniture-db
+  template:
+    metadata:
+      labels:
+        app: furniture-db
+    spec:
+      containers:
+        - name: postgres
+          image: ${POSTGRES_IMAGE}
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: furniture-db
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+              subPath: pgdata
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, '${POSTGRES_USER}', -d, '${POSTGRES_DB}']
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: [pg_isready, -U, '${POSTGRES_USER}', -d, '${POSTGRES_DB}']
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: ${DB_STORAGE}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: furniture-db
+  namespace: ${NAMESPACE}
+  labels:
+    app: furniture-db
+spec:
+  selector:
+    app: furniture-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: furniture-backend
+  namespace: ${NAMESPACE}
+  labels:
+    app: furniture-backend
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: furniture-backend
+  template:
+    metadata:
+      labels:
+        app: furniture-backend
+      annotations:
+        # Changes when DB credentials or JWT_SECRET change in .env, so the
+        # pod rolls out automatically on the next apply.
+        furniture-designer/config-hash: '${CONFIG_HASH}'
+    spec:
+      initContainers:
+        - name: wait-for-db
+          image: ${POSTGRES_IMAGE}
+          command:
+            - sh
+            - -c
+            - until pg_isready -h furniture-db -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 2; done
+          env:
+            - name: POSTGRES_USER
+              value: '${POSTGRES_USER}'
+            - name: POSTGRES_DB
+              value: '${POSTGRES_DB}'
+      containers:
+        - name: backend
+          image: ghcr.io/${REPO}-backend:${TAG}
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+          env:
+            - name: BIND_ADDR
+              value: '${BIND_ADDR}'
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: furniture-backend
+                  key: DATABASE_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: furniture-backend
+                  key: JWT_SECRET
+            - name: CORS_ORIGINS
+              value: '${CORS_ORIGINS}'
+            - name: RUST_LOG
+              value: '${RUST_LOG}'
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: furniture-backend
+  namespace: ${NAMESPACE}
+  labels:
+    app: furniture-backend
+spec:
+  selector:
+    app: furniture-backend
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: furniture-designer
+  namespace: ${NAMESPACE}
+  labels:
+    app: furniture-designer
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: furniture-designer
+  template:
+    metadata:
+      labels:
+        app: furniture-designer
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/${REPO}:${TAG}
+          # Always: mutable tag `latest` — kubelet must re-check the registry on every
+          # pod start, otherwise IfNotPresent silently serves a stale image.
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80
+          env:
+            # Used by the nginx config template (see nginx.conf) to resolve the
+            # backend Service at request time; k3s CoreDNS ClusterIP is 10.43.0.10.
+            - name: KUBE_DNS_IP
+              value: '${KUBE_DNS_IP}'
+            - name: BACKEND_UPSTREAM
+              value: 'furniture-backend.${NAMESPACE}.svc.cluster.local:3000'
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 2
+            periodSeconds: 5
+---
+# Plain HTTP on NodePort (local network); enabled HTTPS adds Traefik Ingresses below.
+apiVersion: v1
+kind: Service
+metadata:
+  name: furniture-designer
+  namespace: ${NAMESPACE}
+spec:
+  type: NodePort
+  selector:
+    app: furniture-designer
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: ${WEB_NODE_PORT}
+# @if-https
+---
+# HTTPS via Traefik v3 + cert-manager (rendered only when HTTPS_ENABLED=true).
+# Prerequisites: DNS A/AAAA for DOMAIN points at the node, ports 80/443 are
+# reachable from the internet (Let's Encrypt HTTP-01).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: '${ACME_SERVER}'
+    email: '${ACME_EMAIL}'
+    privateKeySecretRef:
+      name: letsencrypt-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: ${NAMESPACE}
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: furniture-designer
+  namespace: ${NAMESPACE}
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - '${DOMAIN}'
+      secretName: furniture-designer-tls
+  rules:
+    - host: '${DOMAIN}'
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: furniture-designer
+                port:
+                  number: 80
+---
+# cert-manager's HTTP-01 challenge router has a longer path and higher Traefik
+# priority, so it is not redirected by this middleware.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: furniture-designer-http-redirect
+  namespace: ${NAMESPACE}
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.middlewares: ${NAMESPACE}-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: '${DOMAIN}'
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: furniture-designer
+                port:
+                  number: 80
+# @endif

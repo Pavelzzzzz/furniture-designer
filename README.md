@@ -28,7 +28,7 @@
 ```
 apps/web/            SPA: src/ (components, stores, engine/cloud, views), e2e/ (Playwright), unit-тесты рядом с кодом
 backend/             Rust API: src/ (auth, routes, models), migrations/, .env.example, Dockerfile
-deploy/              k8s.yaml, backend.yaml, https.yaml, setup-*.sh, enable-https.sh, скрипт и systemd-юниты автодеплоя
+deploy/              deployment.yaml (единый манифест), .env.example, deploy.sh, setup-node.sh, furniture-deploy.sh, systemd-юниты
 benchmarks/          Исследование алгоритмов раскроя (Python, rectpack)
 .github/workflows/   CI: frontend + e2e + backend + Docker images (web, backend) → GHCR
 Dockerfile           Сборка SPA и раздача через nginx (+ прокси /api → backend)
@@ -87,33 +87,44 @@ cargo test && cargo run
 
 ## Деплой
 
-1. Push в `main` → CI собирает и пушит образ `ghcr.io/<repo>:latest` (и `:sha-<sha>`).
-2. На k3s-ноде systemd-таймер (`deploy/furniture-deploy.timer`, каждые 2 мин) запускает `deploy/furniture-deploy.sh`: сравнивает digest образа в GHCR с сохранённым, делает `rollout restart`, ждёт `rollout status` и прогоняет smoke-проверку (под на нужном digest, entry-bundle на месте).
-3. Манифесты — `deploy/k8s.yaml`; приложение отдаётся nginx на `NodePort 30100` (см. `nginx.conf`).
+Конфигурация деплоя — один манифест и один env-файл:
 
-Первый запуск на ноде — `deploy/setup-node.sh`.
+- `deploy/deployment.yaml` — единый манифест Kubernetes/k3s: Namespace, Secret'ы (`furniture-db`, `furniture-backend`), PostgreSQL (StatefulSet + PVC), backend (Deployment + Service), web (Deployment + Service, NodePort), плюс опциональный HTTPS-блок (ClusterIssuer cert-manager, Traefik Middleware/Ingress). Плейсхолдеры `${NAME}` подставляются из env-файла.
+- `deploy/.env` — параметры окружения: `REPO`/`TAG` образов, `NAMESPACE`, `WEB_NODE_PORT`, `KUBE_DNS_IP`, PostgreSQL (`POSTGRES_*`, `DB_STORAGE`), backend (`JWT_SECRET`, `CORS_ORIGINS`, `RUST_LOG`), HTTPS (`HTTPS_ENABLED`, `DOMAIN`, `ACME_EMAIL`, `ACME_SERVER`, `CERT_MANAGER_VERSION`). Шаблон — `deploy/.env.example`; сам `.env` в git не коммитится.
 
-### Бэкенд и PostgreSQL в кластере
-
-CI также собирает образ бэкенда `ghcr.io/<repo>-backend`. Для развёртывания БД и API на k3s (нужен доступ к `kubectl`):
+Локально из репозитория (нужен доступ к `kubectl`):
 
 ```bash
-./deploy/setup-backend.sh
+cp deploy/.env.example deploy/.env   # заполнить секреты (или сгенерировать: openssl rand -hex)
+./deploy/deploy.sh                   # отрендерить манифест из .env, применить, дождаться rollout
 ```
 
-Скрипт создаёт секреты `furniture-db` и `furniture-backend` (случайные пароль БД и `JWT_SECRET`; в git не попадают), применяет `deploy/backend.yaml` (StatefulSet PostgreSQL с PVC 1Gi на StorageClass по умолчанию, Deployment и Service бэкенда) и ждёт готовности. После этого `furniture-deploy.timer` автоматически раскатывает и новые образы бэкенда (успешный rollout одного пода). Web-nginx проксирует `/api/` на сервис `furniture-backend` (переменная в `proxy_pass`, поэтому web-под стартует и без бэкенда). Конфигурация берётся из секретов; ротация секретов — `FORCE_SECRETS=1 ./deploy/setup-backend.sh` (для существующего PVC пароль БД придётся менять и в PostgreSQL).
+На k3s-ноде первичная настройка/обновление:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Pavelzzzzz/furniture-designer/main/deploy/setup-node.sh | sudo bash
+```
+
+Скрипт устанавливает `/usr/local/bin/furniture-deploy.sh` + systemd-таймер (каждые 2 мин), кладёт в `/opt/furniture-designer/` `deployment.yaml`, `deploy.sh`, `.env.example`; при первом запуске создаёт `/opt/furniture-designer/.env` (chmod 600) со случайными `POSTGRES_PASSWORD` и `JWT_SECRET` (существующий `.env` не перезаписывается), применяет стек и запускает CD.
+
+Дальше:
+
+1. Push в `main` → CI собирает и пушит `ghcr.io/<repo>:latest` и `ghcr.io/<repo>-backend:latest` (плюс `:sha-<sha>`).
+2. Таймер запускает `furniture-deploy.sh`: рендерит `deployment.yaml` из `.env` и применяет манифест при каждом запуске (изменения env/манифеста подхватываются без смены образа), сравнивает digest обоих образов в GHCR, делает `rollout restart`, ждёт `rollout status` и проверяет smoke-тест (для web — под на нужном digest и entry-bundle на месте; для backend — digest пода).
+3. Изменение параметров: редактируйте `/opt/furniture-designer/.env` и запускайте `sudo /opt/furniture-designer/deploy.sh` (манифест применится, rollout'ы дождутся готовности; смена пароля БД/JWT перезапустит backend через annotation `config-hash`).
+4. Web отдаётся nginx на `NodePort` из `WEB_NODE_PORT` (по умолчанию 30100) и проксирует `/api/` на сервис `furniture-backend`.
 
 ### HTTPS
 
-По умолчанию SPA отдаётся по HTTP через NodePort `30100`. Для HTTPS на k3s (Traefik + cert-manager) выполните на машине с доступом к `kubectl`:
+В `/opt/furniture-designer/.env` (или `deploy/.env`) задайте:
 
 ```bash
-./deploy/enable-https.sh furniture.example.com admin@example.com
+HTTPS_ENABLED=true
+DOMAIN=furniture.example.com
+ACME_EMAIL=admin@example.com
 ```
 
-Требования: DNS-запись домена указывает на ноду, порты 80/443 доступны из интернета (Let's Encrypt HTTP-01). Скрипт ставит cert-manager (если ещё не установлен), применяет `deploy/https.yaml` (ClusterIssuer Let's Encrypt, Ingress с TLS, постоянный редирект HTTP→HTTPS) и ждёт выпуска сертификата. Для отладки можно использовать staging: `ACME_SERVER=https://acme-staging-v02.api.letsencrypt.org/directory ./deploy/enable-https.sh ...`.
-
-NodePort `30100` при этом остаётся доступен по HTTP для локальной сети; при необходимости переведите Service на `ClusterIP`.
+и выполните `sudo /opt/furniture-designer/deploy.sh` (или `./deploy/deploy.sh`). Скрипт поставит cert-manager, если его нет, применит `ClusterIssuer` Let's Encrypt, `Middleware` редиректа HTTP→HTTPS и `Ingress` с TLS из `deployment.yaml`, и дождётся выпуска сертификата. Требования: DNS-запись домена указывает на ноду, порты 80/443 доступны из интернета (Let's Encrypt HTTP-01). Для отладки можно задать `ACME_SERVER=https://acme-staging-v02.api.letsencrypt.org/directory`. NodePort при этом остаётся доступен по HTTP для локальной сети.
 
 ### Безопасность
 

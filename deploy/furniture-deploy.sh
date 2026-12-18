@@ -1,26 +1,67 @@
 #!/usr/bin/env bash
-# furniture-deploy: check GHCR for new furniture-designer images and roll them out on k3s.
-# Runs from systemd timer (every 2 min). Idempotent, quiet when nothing changed.
+# furniture-deploy: render deploy/deployment.yaml from .env, apply it on k3s and
+# roll out new GHCR images. Runs from systemd timer (every 2 min). Idempotent,
+# quiet when nothing changed.
 #
-# Failure policy: any error while a NEW image is being deployed is logged and exits 1
-# (systemd shows the failure; we do NOT write the state file, so the timer retries).
+# Failure policy: any error while a NEW image is being deployed is logged and
+# exits 1 (systemd shows the failure; state file is not updated, so the timer
+# retries).
 set -euo pipefail
 
-REPO="${REPO:-pavelzzzzz/furniture-designer}"
-TAG="${TAG:-latest}"
-NS="furniture-designer"
-DEPLOY="furniture-designer"
-BACKEND_DEPLOY="furniture-backend"
+ENV_FILE="${ENV_FILE:-/opt/furniture-designer/.env}"
+MANIFEST="${MANIFEST:-/opt/furniture-designer/deployment.yaml}"
 STATE_DIR="${STATE_DIR:-/var/lib/furniture-deploy}"
 STATE_FILE="${STATE_FILE:-$STATE_DIR/current-digest}"
 BACKEND_STATE_FILE="${BACKEND_STATE_FILE:-$STATE_DIR/current-backend-digest}"
 PAT_FILE="${PAT_FILE:-/etc/furniture-deploy/pat}"   # optional: GHCR token if package is private
-MANIFESTS="${MANIFESTS:-/opt/furniture-designer/k8s.yaml}"
 
+WEB_DEPLOY="furniture-designer"
+BACKEND_DEPLOY="furniture-backend"
 ACCEPT="application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json"
 
 log() { echo "$(date -Is) $*"; }
 die() { log "ERROR: $*"; exit 1; }
+
+[[ -f "$ENV_FILE" ]] || die "env file not found: $ENV_FILE"
+[[ -f "$MANIFEST" ]] || die "manifest not found: $MANIFEST"
+
+set -a
+# shellcheck disable=SC1090
+source "$ENV_FILE"
+set +a
+
+for var in NAMESPACE REPO TAG KUBE_DNS_IP WEB_NODE_PORT POSTGRES_IMAGE \
+    POSTGRES_USER POSTGRES_DB POSTGRES_PASSWORD DB_STORAGE \
+    JWT_SECRET BIND_ADDR RUST_LOG; do
+    [[ -n "${!var:-}" ]] || die "$var is not set in $ENV_FILE"
+done
+[[ "${#JWT_SECRET}" -ge 32 ]] || die "JWT_SECRET must be at least 32 characters"
+NS="$NAMESPACE"
+HTTPS_ENABLED="${HTTPS_ENABLED:-false}"
+
+CONFIG_HASH="$(printf '%s\n%s\n%s\n%s\n' \
+    "$POSTGRES_USER" "$POSTGRES_PASSWORD" "$POSTGRES_DB" "$JWT_SECRET" \
+    | sha256sum | awk '{print $1}')"
+export CONFIG_HASH
+
+render_manifest() {
+    local src="$1" out="$2" skip_https=1
+    [[ "${HTTPS_ENABLED:-false}" == "true" ]] && skip_https=0
+    awk -v skip_https="$skip_https" '
+        /^# @if-https$/ { if (skip_https) in_https = 1; next }
+        /^# @endif$/ { in_https = 0; next }
+        {
+            if (in_https) next
+            line = $0
+            while (match(line, /\$\{[A-Z0-9_]+\}/)) {
+                name = substr(line, RSTART + 2, RLENGTH - 3)
+                val = ENVIRON[name]
+                line = substr(line, 1, RSTART - 1) val substr(line, RSTART + RLENGTH)
+            }
+            print line
+        }
+    ' "$src" > "$out"
+}
 
 # Auth header value for one GHCR repository: PAT file if present, else anonymous pull token.
 auth_header() {
@@ -67,48 +108,38 @@ deploy_web() {
     mkdir -p "$(dirname "$STATE_FILE")"
     local current
     current=$(cat "$STATE_FILE" 2>/dev/null || true)
-
-    # Manifests are idempotent: apply on every run so manifest-only edits (env,
-    # probes, ...) reach the cluster even when the image digest is unchanged.
-    [[ -f "$MANIFESTS" ]] && kubectl apply -f "$MANIFESTS" >/dev/null
-
     if [[ "$DIGEST" == "$current" ]]; then
-        # no new image, but a manifest change may have triggered a rollout
-        kubectl -n "$NS" rollout status deployment/"$DEPLOY" --timeout=180s \
-            || die "rollout did not complete in 180s"
+        # manifest/env changes may have triggered a rollout
+        kubectl -n "$NS" rollout status deployment/"$WEB_DEPLOY" --timeout=180s \
+            || die "web rollout did not complete in 180s"
         return 0
     fi
 
-    log "new image $TAG ($DIGEST) — deploying"
-
-    # NOTE: no `k3s ctr images pull` here — it only pulls on the node where the script
-    # runs, while the pod may be scheduled elsewhere. With imagePullPolicy: Always in
-    # k8s.yaml the kubelet pulls the image itself, wherever it schedules the pod.
-    kubectl -n "$NS" rollout restart deployment/"$DEPLOY"
-    kubectl -n "$NS" rollout status deployment/"$DEPLOY" --timeout=180s || die "rollout did not complete in 180s"
+    log "new web image $TAG ($DIGEST) — deploying"
+    kubectl -n "$NS" rollout restart deployment/"$WEB_DEPLOY"
+    kubectl -n "$NS" rollout status deployment/"$WEB_DEPLOY" --timeout=180s \
+        || die "web rollout did not complete in 180s"
 
     # --- smoke tests: verify the pod actually serves the new image ---
     local pod pod_image_id entry_js
-    pod=$(kubectl -n "$NS" get pod -l app="$DEPLOY" -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}' | awk '{print $1}')
-    [[ -n "$pod" ]] || die "no running pod after rollout"
+    pod=$(kubectl -n "$NS" get pod -l app="$WEB_DEPLOY" -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}' | awk '{print $1}')
+    [[ -n "$pod" ]] || die "no running web pod after rollout"
 
     # 1) running pod must be on the digest we just saw in the registry
     pod_image_id=$(kubectl -n "$NS" get pod "$pod" -o jsonpath='{.status.containerStatuses[0].imageID}')
     case "$pod_image_id" in
         *"$DIGEST"*) ;;
-        *) die "pod $pod runs imageID=$pod_image_id, expected digest $DIGEST — rolling back" ;;
+        *) die "web pod $pod runs imageID=$pod_image_id, expected digest $DIGEST — rolling back" ;;
     esac
 
-    # 2) the served HTML must reference an entry bundle that actually exists in the container
-    #    (no intermediate shell inside the container — avoids quoting issues; grep -oE prints
-    #    one match per line, head takes the first)
+    # 2) the served HTML must reference an entry bundle that exists in the container
     entry_js=$(kubectl -n "$NS" exec "$pod" -- grep -oE '/assets/index-[A-Za-z0-9_-]+\.js' /usr/share/nginx/html/index.html 2>/dev/null | head -1 | tr -d '[:space:]' || true)
     if [[ -z "$entry_js" ]]; then
         die "entry bundle not found in served index.html — rolling back"
     fi
     kubectl -n "$NS" exec "$pod" -- test -f "/usr/share/nginx/html$entry_js" \
         || die "entry bundle $entry_js missing from container — rolling back"
-    log "smoke OK: pod $pod serves $entry_js on digest $DIGEST"
+    log "smoke OK: web pod $pod serves $entry_js on digest $DIGEST"
 
     # --- record state ONLY after a successful smoke test ---
     echo "$DIGEST" > "$STATE_FILE"
@@ -116,12 +147,6 @@ deploy_web() {
 }
 
 deploy_backend() {
-    # Backend infra is optional: nothing to do until deployment/furniture-backend exists
-    # (created by deploy/setup-backend.sh).
-    if ! kubectl -n "$NS" get deployment "$BACKEND_DEPLOY" >/dev/null 2>&1; then
-        return 0
-    fi
-
     fetch_digest "$REPO-backend"
     if [[ "$HTTP_CODE" == "404" ]]; then
         log "no manifest for $REPO-backend:$TAG yet (404) — skip backend"
@@ -138,12 +163,15 @@ deploy_backend() {
     local current
     current=$(cat "$BACKEND_STATE_FILE" 2>/dev/null || true)
     if [[ "$DIGEST" == "$current" ]]; then
+        kubectl -n "$NS" rollout status deployment/"$BACKEND_DEPLOY" --timeout=180s \
+            || die "backend rollout did not complete in 180s"
         return 0
     fi
 
     log "new backend image $TAG ($DIGEST) — deploying"
     kubectl -n "$NS" rollout restart deployment/"$BACKEND_DEPLOY"
-    kubectl -n "$NS" rollout status deployment/"$BACKEND_DEPLOY" --timeout=180s || die "backend rollout did not complete in 180s"
+    kubectl -n "$NS" rollout status deployment/"$BACKEND_DEPLOY" --timeout=180s \
+        || die "backend rollout did not complete in 180s"
 
     local pod pod_image_id
     pod=$(kubectl -n "$NS" get pod -l app="$BACKEND_DEPLOY" -o jsonpath='{.items[?(@.status.phase=="Running")].metadata.name}' | awk '{print $1}')
@@ -157,6 +185,14 @@ deploy_backend() {
     echo "$DIGEST" > "$BACKEND_STATE_FILE"
     log "deployed ghcr.io/$REPO-backend:$TAG ($DIGEST)"
 }
+
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+
+# Manifest is rendered from .env and applied on every run, so env/manifest edits
+# reach the cluster even when image digests are unchanged.
+render_manifest "$MANIFEST" "$tmp"
+kubectl apply -f "$tmp" >/dev/null
 
 deploy_web
 deploy_backend
