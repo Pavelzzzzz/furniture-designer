@@ -6,5 +6,13 @@ dist
 .github
 backend/target
 backend
+benchmarks
+apps/web/e2e
+test-results
+**/test-results
+playwright-report
+**/playwright-report
 *.md
 .pnpm-store
+.env*
+*.log

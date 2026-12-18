@@ -1,9 +1,26 @@
+# dependencies / build output
 node_modules/
-backend/target/
 dist/
 .pnpm/
+backend/target/
+
+# environment / secrets
+.env
+.env.*
+!.env.example
+
+# tooling caches
 .eslintcache
+coverage/
+*.log
+
+# test artifacts
 test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
+# editors / OS
+.DS_Store
+.idea/
+.vscode/
