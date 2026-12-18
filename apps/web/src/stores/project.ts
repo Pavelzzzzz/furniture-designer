@@ -129,6 +129,7 @@ export interface Module {
     | 'shelf'
     | 'door_swing'
     | 'door_sliding'
+    | 'appliance'
   name: string
   position: { x: number, y: number, z: number }
   rotation: { x: number, y: number, z: number }

@@ -2,7 +2,15 @@ import type { Module } from '@/stores/project'
 import { paramNum } from '@/utils/params'
 
 /** Semantic material role of a rendered box. */
-export type VisualRole = 'body' | 'back' | 'front' | 'handle'
+export type VisualRole =
+  | 'body'
+  | 'back'
+  | 'front'
+  | 'handle'
+  /** Техника: нержавеющая сталь / металлик, тёмное стекло, белая эмаль. */
+  | 'steel'
+  | 'glass'
+  | 'enamel'
 
 /**
  * Axis-aligned box in module-local coordinates (mm).
@@ -220,10 +228,150 @@ function doorSlidingBoxes(mod: VisualModule): VisualBox[] {
   ]
 }
 
+function paramStr(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim() ? value.trim() : fallback
+}
+
+function applianceShellRole(finish: string): VisualRole {
+  return finish === 'white' ? 'enamel' : 'steel'
+}
+
+/** Холодильник: корпус, две камеры с зазором и две вертикальные ручки. */
+function fridgeBoxes(w: number, h: number, d: number, shell: VisualRole): VisualBox[] {
+  const doorT = Math.min(Math.max(d * 0.08, 12), 45)
+  const bodyD = Math.max(d - doorT, 1)
+  const gap = Math.min(12, h * 0.01)
+  const topH = Math.max(Math.min(h * 0.32, h - gap * 2 - 1), h * 0.2)
+  const bottomH = Math.max(h - topH - gap, 1)
+  const handleW = Math.max(Math.min(w * 0.045, 26), 6)
+  const handleD = Math.max(Math.min(d * 0.05, 30), 4)
+  const handleH = Math.max(Math.min(bottomH * 0.45, topH * 0.6, 300), 20)
+  const hx = w / 2 - Math.max(Math.min(w * 0.1, 60), 30)
+  const hz = d / 2 + handleD / 2
+  const lowerCy = -h / 2 + bottomH / 2
+  const upperCy = h / 2 - topH / 2
+  const lowerInset = Math.min(40, bottomH * 0.1)
+  const upperInset = Math.min(40, topH * 0.1)
+  return [
+    box(shell, 0, 0, -doorT / 2, w, h, bodyD),
+    box(shell, 0, lowerCy, d / 2 - doorT / 2, w, bottomH, doorT),
+    box(shell, 0, upperCy, d / 2 - doorT / 2, w, topH, doorT),
+    box(
+      'handle',
+      hx,
+      lowerCy + bottomH / 2 - handleH / 2 - lowerInset,
+      hz,
+      handleW,
+      handleH,
+      handleD,
+    ),
+    box(
+      'handle',
+      hx,
+      upperCy - topH / 2 + handleH / 2 + upperInset,
+      hz,
+      handleW,
+      handleH,
+      handleD,
+    ),
+  ]
+}
+
+/** Духовой шкаф: стальной корпус, тёмное стекло двери и панели управления, ручка и ручки-крутилки. */
+function ovenBoxes(w: number, h: number, d: number): VisualBox[] {
+  const panelT = Math.min(Math.max(d * 0.04, 8), 24)
+  const bodyD = Math.max(d - panelT, 1)
+  const ctrlH = Math.max(Math.min(h * 0.16, 90), 20)
+  const gap = Math.min(8, h * 0.015)
+  const doorH = Math.max(h - ctrlH - gap, 1)
+  const doorCy = -h / 2 + doorH / 2
+  const ctrlCy = h / 2 - ctrlH / 2
+  const frontZ = d / 2 - panelT / 2
+  const handleW = Math.max(Math.min(w * 0.72, 420), 40)
+  const handleH = Math.max(Math.min(h * 0.035, 22), 8)
+  const handleD = Math.max(Math.min(d * 0.05, 28), 4)
+  const knob = Math.max(Math.min(ctrlH * 0.5, 34), 10)
+  const handleCy = doorCy + doorH / 2 - handleH - Math.min(40, doorH * 0.08)
+  return [
+    box('steel', 0, 0, -panelT / 2, w, h, bodyD),
+    box('glass', 0, doorCy, frontZ, w, doorH, panelT),
+    box('glass', 0, ctrlCy, frontZ, w, ctrlH, panelT),
+    box('handle', 0, handleCy, d / 2 + handleD / 2, handleW, handleH, handleD),
+    box('handle', -(w / 2 - knob * 0.9), ctrlCy, d / 2 + 3, knob, knob, 6),
+    box('handle', w / 2 - knob * 0.9, ctrlCy, d / 2 + 3, knob, knob, 6),
+  ]
+}
+
+/** Варочная панель: стеклокерамическая плита и четыре конфорки. */
+function hobBoxes(w: number, h: number, d: number): VisualBox[] {
+  const padH = Math.min(Math.max(h * 0.08, 2), 6)
+  const slabH = Math.max(h - padH, 1)
+  const pad = Math.max(Math.min(w * 0.17, d * 0.17, 110), 20)
+  const xs = [-(w / 2 - pad / 2 - w * 0.1), w / 2 - pad / 2 - w * 0.1]
+  const zs = [-(d / 2 - pad / 2 - d * 0.1), d / 2 - pad / 2 - d * 0.1]
+  const boxes = [box('glass', 0, -padH / 2, 0, w, slabH, d)]
+  for (const z of zs) {
+    for (const x of xs)
+      boxes.push(box('steel', x, h / 2 - padH / 2, z, pad, padH, pad))
+  }
+  return boxes
+}
+
+/** Микроволновка: корпус, стеклянная дверь, панель управления и ручка. */
+function microwaveBoxes(w: number, h: number, d: number, shell: VisualRole): VisualBox[] {
+  const doorT = Math.min(Math.max(d * 0.05, 8), 22)
+  const bodyD = Math.max(d - doorT, 1)
+  const frontZ = d / 2 - doorT / 2
+  const gap = Math.min(6, w * 0.015)
+  const ctrlW = Math.max(Math.min(w * 0.28, 140), 30)
+  const doorW = Math.max(w - ctrlW - gap * 2, 1)
+  const innerH = Math.max(h * 0.88, 1)
+  const doorX = -w / 2 + doorW / 2
+  const ctrlX = w / 2 - ctrlW / 2
+  const handleW = Math.max(Math.min(w * 0.045, 22), 6)
+  const handleH = Math.max(Math.min(h * 0.6, 160), 20)
+  const handleD = Math.max(Math.min(d * 0.06, 24), 4)
+  return [
+    box(shell, 0, 0, -doorT / 2, w, h, bodyD),
+    box('glass', doorX, 0, frontZ, doorW, innerH, doorT),
+    box(shell, ctrlX, 0, frontZ, ctrlW, innerH, doorT),
+    box(
+      'handle',
+      doorX + doorW / 2 + gap / 2,
+      0,
+      d / 2 + handleD / 2,
+      handleW,
+      handleH,
+      handleD,
+    ),
+  ]
+}
+
+/** Бытовая техника из каталога: геометрия зависит от категории и отделки. */
+function applianceBoxes(mod: VisualModule): VisualBox[] {
+  const w = safeDim(mod.dimensions.width, 594)
+  const h = safeDim(mod.dimensions.height, 595)
+  const d = safeDim(mod.dimensions.depth, 570)
+  const category = paramStr(mod.parameters.category, 'oven')
+  const shell = applianceShellRole(paramStr(mod.parameters.finish, 'black'))
+  switch (category) {
+    case 'fridge':
+      return fridgeBoxes(w, h, d, shell)
+    case 'hob':
+      return hobBoxes(w, h, d)
+    case 'microwave':
+      return microwaveBoxes(w, h, d, shell)
+    case 'oven':
+    default:
+      return ovenBoxes(w, h, d)
+  }
+}
+
 /**
  * Build the composed 3D representation of a module as local boxes:
  * cabinets get a carcass with shelves and doors, a drawer gets a front and
- * an open box, a shelf is a single board, and doors are thin panels.
+ * an open box, a shelf is a single board, doors are thin panels, and an
+ * appliance is modelled by category (fridge/oven/hob/microwave).
  */
 export function buildModuleVisuals(mod: VisualModule): VisualBox[] {
   switch (mod.type) {
@@ -240,6 +388,8 @@ export function buildModuleVisuals(mod: VisualModule): VisualBox[] {
       return doorSwingBoxes(mod)
     case 'door_sliding':
       return doorSlidingBoxes(mod)
+    case 'appliance':
+      return applianceBoxes(mod)
     default: {
       const w = safeDim(mod.dimensions.width, 800)
       const h = safeDim(mod.dimensions.height, 2400)
@@ -263,5 +413,7 @@ export function visualKey(mod: VisualModule): string {
     paramNum(p.backThickness, 3),
     paramNum(p.shelfCount, 0),
     paramNum(p.doorCount, 0),
+    paramStr(p.category, ''),
+    paramStr(p.finish, ''),
   ].join('|')
 }

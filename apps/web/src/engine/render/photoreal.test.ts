@@ -49,6 +49,18 @@ describe('pbrParamsForRole', () => {
     )
     expect(Number.isFinite(p.color)).toBe(true)
   })
+
+  it('техника использует собственные материалы: сталь, стекло, эмаль', () => {
+    const steel = pbrParamsForRole('steel', mat({ id: 'a', type: 'acrylic', color: '#112233' }))
+    expect(steel.metalness).toBe(1)
+    expect(steel.textured).toBe(false)
+    const glass = pbrParamsForRole('glass')
+    expect(glass.roughness).toBeLessThanOrEqual(0.1)
+    expect(glass.textured).toBe(false)
+    const enamel = pbrParamsForRole('enamel')
+    expect(enamel.metalness).toBeLessThan(0.2)
+    expect(enamel.textured).toBe(false)
+  })
 })
 
 describe('materialForRole', () => {
@@ -68,8 +80,11 @@ describe('materialForRole', () => {
     ).toBe('ldsp-white')
   })
 
-  it('ручки не требуют материала проекта', () => {
+  it('ручки и корпуса техники не требуют материала проекта', () => {
     expect(materialForRole(materials, 'handle', '')).toBeUndefined()
+    expect(materialForRole(materials, 'steel', '')).toBeUndefined()
+    expect(materialForRole(materials, 'glass', '')).toBeUndefined()
+    expect(materialForRole(materials, 'enamel', '')).toBeUndefined()
   })
 
   it('пустой каталог не бросает исключение', () => {

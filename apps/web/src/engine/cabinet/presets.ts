@@ -128,6 +128,22 @@ export const MODULE_PRESETS: readonly ModulePreset[] = [
       doorCount: 0,
     },
   },
+  {
+    type: 'appliance',
+    label: 'Техника',
+    icon: '🔌',
+    dimensions: { width: 594, height: 595, depth: 570 },
+    elevation: 750,
+    parameters: {
+      category: 'oven',
+      applianceId: 'bosch-hbf014br0m',
+      finish: 'black',
+      thickness: 0,
+      backThickness: 0,
+      shelfCount: 0,
+      doorCount: 0,
+    },
+  },
 ]
 
 const PRESETS_BY_TYPE = new Map<string, ModulePreset>(

@@ -30,6 +30,7 @@ describe('module presets', () => {
         'shelf',
         'door_swing',
         'door_sliding',
+        'appliance',
       ]),
     )
     for (const p of MODULE_PRESETS) {
@@ -174,6 +175,58 @@ describe('buildModuleVisuals', () => {
     expect(boxes.some(b => b.role === 'handle')).toBe(true)
   })
 
+  it('renders each appliance category with its own geometry', () => {
+    const byCategory = {
+      fridge: { width: 595, height: 1853, depth: 658 },
+      oven: { width: 594, height: 595, depth: 570 },
+      hob: { width: 592, height: 51, depth: 522 },
+      microwave: { width: 489, height: 275, depth: 377 },
+    }
+    const signatures = new Set<string>()
+    for (const [category, dimensions] of Object.entries(byCategory)) {
+      const boxes = buildModuleVisuals(
+        makeModule({
+          type: 'appliance',
+          dimensions,
+          parameters: { category, finish: 'black' },
+        }),
+      )
+      expect(boxes.length, category).toBeGreaterThanOrEqual(4)
+      if (category === 'fridge') {
+        expect(boxes.filter(b => b.role === 'handle')).toHaveLength(2)
+        expect(boxes.some(b => b.role === 'steel')).toBe(true)
+      } else if (category === 'hob') {
+        expect(boxes.filter(b => b.role === 'steel')).toHaveLength(4)
+        expect(boxes.filter(b => b.role === 'glass')).toHaveLength(1)
+      } else {
+        expect(boxes.some(b => b.role === 'glass'), category).toBe(true)
+        expect(boxes.some(b => b.role === 'handle'), category).toBe(true)
+      }
+      signatures.add(JSON.stringify(boxes))
+    }
+    expect(signatures.size).toBe(Object.keys(byCategory).length)
+  })
+
+  it('changes appliance finish role between white, steel and black', () => {
+    const white = buildModuleVisuals(
+      makeModule({
+        type: 'appliance',
+        dimensions: { width: 595, height: 1853, depth: 658 },
+        parameters: { category: 'fridge', finish: 'white' },
+      }),
+    )
+    const steel = buildModuleVisuals(
+      makeModule({
+        type: 'appliance',
+        dimensions: { width: 595, height: 1853, depth: 658 },
+        parameters: { category: 'fridge', finish: 'steel' },
+      }),
+    )
+    expect(white.some(b => b.role === 'enamel')).toBe(true)
+    expect(steel.some(b => b.role === 'steel')).toBe(true)
+    expect(JSON.stringify(white)).not.toBe(JSON.stringify(steel))
+  })
+
   it('produces different geometry for every module type', () => {
     const signatures = new Set(
       MODULE_PRESETS.map(p =>
@@ -256,6 +309,25 @@ describe('visualKey', () => {
     )
     expect(visualKey(base)).not.toBe(
       visualKey(makeModule({ parameters: { thickness: 16, shelfCount: 2 } })),
+    )
+  })
+
+  it('changes when an appliance category or finish changes', () => {
+    const oven = makeModule({
+      type: 'appliance',
+      parameters: { category: 'oven', finish: 'black' },
+    })
+    expect(visualKey(oven)).not.toBe(
+      visualKey(makeModule({
+        type: 'appliance',
+        parameters: { category: 'microwave', finish: 'black' },
+      })),
+    )
+    expect(visualKey(oven)).not.toBe(
+      visualKey(makeModule({
+        type: 'appliance',
+        parameters: { category: 'oven', finish: 'white' },
+      })),
     )
   })
 })

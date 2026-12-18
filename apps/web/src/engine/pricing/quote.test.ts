@@ -1,15 +1,30 @@
 import type { ExchangeRates } from './currency'
 import type { Module, Part, Project, ServiceRates } from '@/stores/project'
 import { describe, expect, it } from 'vitest'
+import { applianceById } from '@/engine/appliances/catalog'
 import { countBoringHoles } from '@/engine/boring'
 import {
   buildQuoteRequest,
+  collectProjectAppliances,
   cuttingAreaM2,
   localQuote,
   quoteTotals,
   ratesToBynMultipliers,
   sheetsNeeded,
 } from './quote'
+
+function applianceMod(id: string, applianceId: string): Module {
+  return {
+    id,
+    type: 'appliance',
+    name: 'Техника',
+    position: { x: 0, y: 750, z: 0 },
+    rotation: { x: 0, y: 0, z: 0 },
+    dimensions: { width: 594, height: 595, depth: 570 },
+    parameters: { applianceId, category: 'oven' },
+    children: [],
+  }
+}
 
 function part(overrides: Partial<Part> = {}): Part {
   return {
@@ -81,6 +96,33 @@ describe('buildQuoteRequest', () => {
     // (1000 + 1000 + 2000 + 2000) мм = 6 м
     expect(req.services.edge_banding_m).toBeCloseTo(6, 2)
   })
+
+  it('adds catalog appliances as appliance:<id> hardware lines', () => {
+    const modules = [
+      applianceMod('a1', 'bosch-hbf014br0m'),
+      applianceMod('a2', 'bosch-hbf014br0m'),
+      applianceMod('a3', 'hansa-boew68111'),
+    ]
+    const req = buildQuoteRequest(projectFixture([], modules))
+    expect(req.hardware).toEqual([
+      { category: 'appliance:bosch-hbf014br0m', quantity: 2 },
+      { category: 'appliance:hansa-boew68111', quantity: 1 },
+    ])
+    expect(req.materials).toHaveLength(0)
+  })
+
+  it('ignores appliance modules without a catalog id', () => {
+    const modules = [
+      applianceMod('a1', ''),
+      applianceMod('a2', 'bosch-hbf014br0m'),
+    ]
+    const counts = collectProjectAppliances(modules)
+    expect([...counts.entries()]).toEqual([['bosch-hbf014br0m', 1]])
+    const req = buildQuoteRequest(projectFixture([], modules))
+    expect(req.hardware).toEqual([
+      { category: 'appliance:bosch-hbf014br0m', quantity: 1 },
+    ])
+  })
 })
 
 describe('localQuote', () => {
@@ -115,6 +157,27 @@ describe('localQuote', () => {
     expect(quote.hardware).toHaveLength(0)
     expect(quote.services).toHaveLength(0)
     expect(quote.best_total).toBe(0)
+  })
+
+  it('prices catalog appliances with both store offers and marks the best', () => {
+    const model = applianceById('samsung-ms23k3513ak')!
+    const modules = [
+      applianceMod('a1', model.id),
+      applianceMod('a2', model.id),
+    ]
+    const project = projectFixture([], modules)
+    const quote = localQuote(project, { cutting: 1, edgeBanding: 2, boring: 0.5 })
+    const line = quote.hardware.find(
+      h => h.category === `appliance:${model.id}`,
+    )
+    expect(line).toBeDefined()
+    expect(line!.quantity).toBe(2)
+    expect(line!.variants).toHaveLength(2)
+    const cheapest = Math.min(...model.offers.map(o => o.price))
+    const best = line!.variants.find(v => v.is_best)!
+    expect(best.price).toBe(cheapest)
+    expect(line!.best_total).toBeCloseTo(cheapest * 2, 2)
+    expect(quote.best_total).toBeCloseTo(cheapest * 2, 2)
   })
 })
 

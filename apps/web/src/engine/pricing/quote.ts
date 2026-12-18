@@ -19,6 +19,10 @@ import type {
   PurchaseVariants,
   ServiceRates,
 } from '@/stores/project'
+import {
+  APPLIANCE_CATALOG,
+  applianceCategoryKey,
+} from '@/engine/appliances/catalog'
 import { countBoringHoles } from '@/engine/boring'
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { guillotineNest } from '@/engine/nesting/guillotine'
@@ -278,6 +282,24 @@ export function edgeBandingMeters(parts: Part[]): number {
   )
 }
 
+/** Приборы проекта, сгруппированные по id модели каталога (шт). */
+export function collectProjectAppliances(
+  modules: readonly Pick<Module, 'type' | 'parameters'>[],
+): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const mod of modules) {
+    if (mod.type !== 'appliance')
+      continue
+    const id = typeof mod.parameters.applianceId === 'string'
+      ? mod.parameters.applianceId.trim()
+      : ''
+    if (!id)
+      continue
+    counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  return counts
+}
+
 /** Собирает QuoteRequestDto из состояния проекта. */
 export function buildQuoteRequest(project: ProjectLike): QuoteRequestDto {
   // Материалы: группы деталей по materialId -> листы.
@@ -309,6 +331,10 @@ export function buildQuoteRequest(project: ProjectLike): QuoteRequestDto {
   const hardware: QuoteHardwareLineReq[] = []
   for (const [category, quantity] of hwByCategory)
     hardware.push({ category, quantity })
+
+  // Техника из каталога — отдельные строки hardware-категорий `appliance:<id>`.
+  for (const [modelId, quantity] of collectProjectAppliances(project.modules))
+    hardware.push({ category: applianceCategoryKey(modelId), quantity })
 
   return {
     materials,
@@ -442,6 +468,30 @@ export function localQuote(
     const unique = [...dedup.values()]
     const { best } = bestVariant(unique)
     hardware.push({ category, quantity, variants: unique, best_total: best })
+  }
+
+  // Техника из встроенного каталога: варианты — предложения магазинов РБ.
+  for (const [modelId, quantity] of collectProjectAppliances(project.modules)) {
+    const model = APPLIANCE_CATALOG.find(m => m.id === modelId)
+    if (!model)
+      continue
+    const variants: PriceVariantDto[] = model.offers.map(o => ({
+      supplier_id: o.storeId,
+      supplier_name: o.storeName,
+      price: o.price,
+      currency: o.currency,
+      price_byn: round2(o.price),
+      total: round2(o.price * quantity),
+      is_best: false,
+      note: 'Каталог техники (стартовая цена)',
+    }))
+    const { best } = bestVariant(variants)
+    hardware.push({
+      category: applianceCategoryKey(modelId),
+      quantity,
+      variants,
+      best_total: best,
+    })
   }
 
   const serviceDefs: Array<{

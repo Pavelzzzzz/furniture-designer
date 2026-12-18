@@ -19,6 +19,9 @@ const DEFAULT_COLORS: Record<VisualRole, number> = {
   back: 0xBC8F5E,
   front: 0xE3BE96,
   handle: 0x4B5563,
+  steel: 0xB8BEC4,
+  glass: 0x1A1D21,
+  enamel: 0xF2F1EC,
 }
 
 function hexToNumber(color: string | undefined, fallback: number): number {
@@ -56,8 +59,15 @@ export function pbrParamsForRole(
   const color = hexToNumber(material?.color, DEFAULT_COLORS[role])
   switch (role) {
     case 'handle':
-      // Металл: ручки/профили — металлическая шероховатость.
-      return { color, roughness: 0.35, metalness: 1.0, textured: false }
+    case 'steel':
+      // Металл: ручки/профили и корпуса техники — металлическая шероховатость.
+      return { color, roughness: role === 'steel' ? 0.28 : 0.35, metalness: 1.0, textured: false }
+    case 'glass':
+      // Тёмное стекло/стеклокерамика техники: гладкий диэлектрик.
+      return { color, roughness: 0.06, metalness: 0.15, textured: false }
+    case 'enamel':
+      // Белая эмаль корпусов техники.
+      return { color, roughness: 0.35, metalness: 0.05, textured: false }
     case 'front':
       return { color, roughness: facadeRoughness(material), metalness: 0, textured: true }
     case 'back':
@@ -88,7 +98,10 @@ export function materialForRole(
       return facades[0] ?? byId
     }
     case 'handle':
-      return undefined // ручки — металл, материал проекта не требуется
+    case 'steel':
+    case 'glass':
+    case 'enamel':
+      return undefined // ручки и корпуса техники — собственные материалы, материал проекта не нужен
     case 'body':
     case 'back':
     default:
