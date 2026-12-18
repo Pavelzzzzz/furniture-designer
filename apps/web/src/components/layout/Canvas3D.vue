@@ -31,6 +31,8 @@ let camera: THREE.PerspectiveCamera
 let renderer: THREE.WebGLRenderer
 let controls: OrbitControls
 let animationId = 0
+/** Рендерим по требованию: сцена/камера/пружины изменились с прошлого кадра. */
+let needsRender = true
 
 // --- анимация открытия (пружины) ---
 const clock = new THREE.Clock()
@@ -165,10 +167,18 @@ function initScene() {
 
 function animate() {
   animationId = requestAnimationFrame(animate)
-  if (stepOpeningAnimation())
+  let dirty = needsRender
+  if (stepOpeningAnimation()) {
     applyOpeningTransforms()
-  controls.update()
-  renderer.render(scene, camera)
+    dirty = true
+  }
+  // OrbitControls.update() возвращает true, пока камера меняется (damping).
+  if (controls.update())
+    dirty = true
+  if (dirty) {
+    renderer.render(scene, camera)
+    needsRender = false
+  }
 }
 
 /**
@@ -386,6 +396,9 @@ const ROLE_COLORS: Record<VisualRole, number> = {
   back: 0xBC8F5E,
   front: 0xE3BE96,
   handle: 0x4B5563,
+  steel: 0xB8BEC4,
+  glass: 0x1A1D21,
+  enamel: 0xF2F1EC,
 }
 const HIGHLIGHT_COLOR = 0x2563EB
 
@@ -582,6 +595,7 @@ function syncModules() {
   }
   applyOpeningTransforms()
   rebuildInterior()
+  needsRender = true
 }
 
 function updatePointerNdc(e: PointerEvent) {
@@ -714,6 +728,7 @@ function onResize() {
   camera.aspect = container.value.clientWidth / container.value.clientHeight
   camera.updateProjectionMatrix()
   renderer.setSize(container.value.clientWidth, container.value.clientHeight)
+  needsRender = true
 }
 
 watch(() => projectStore.modules, syncModules, { deep: true })
