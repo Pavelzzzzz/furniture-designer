@@ -70,4 +70,12 @@ export default defineConfig({
       '/api': 'http://localhost:3000',
     },
   },
+  // `vite preview` (e2e прогон production-билда) тоже проксирует /api,
+  // чтобы тесты смет ходили в живой бэкенд.
+  preview: {
+    port: 4173,
+    proxy: {
+      '/api': 'http://localhost:3000',
+    },
+  },
 })
