@@ -67,14 +67,19 @@ deploy_web() {
     mkdir -p "$(dirname "$STATE_FILE")"
     local current
     current=$(cat "$STATE_FILE" 2>/dev/null || true)
+
+    # Manifests are idempotent: apply on every run so manifest-only edits (env,
+    # probes, ...) reach the cluster even when the image digest is unchanged.
+    [[ -f "$MANIFESTS" ]] && kubectl apply -f "$MANIFESTS" >/dev/null
+
     if [[ "$DIGEST" == "$current" ]]; then
-        return 0   # nothing new
+        # no new image, but a manifest change may have triggered a rollout
+        kubectl -n "$NS" rollout status deployment/"$DEPLOY" --timeout=180s \
+            || die "rollout did not complete in 180s"
+        return 0
     fi
 
     log "new image $TAG ($DIGEST) — deploying"
-
-    # ensure namespace/deployment exist (first run)
-    [[ -f "$MANIFESTS" ]] && kubectl apply -f "$MANIFESTS" >/dev/null
 
     # NOTE: no `k3s ctr images pull` here — it only pulls on the node where the script
     # runs, while the pod may be scheduled elsewhere. With imagePullPolicy: Always in
