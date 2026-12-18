@@ -28,6 +28,14 @@ function onRateChange(code: CurrencyCode, e: Event) {
   projectStore.setExchangeRate(code, value)
 }
 
+function onServiceRateChange(
+  service: 'cutting' | 'edgeBanding' | 'boring',
+  e: Event,
+) {
+  const value = Number.parseFloat((e.target as HTMLInputElement).value)
+  projectStore.setServiceRate(service, value)
+}
+
 function applyApiBase() {
   cloudStore.setApiBase(apiBaseInput.value)
   apiBaseInput.value = cloudStore.apiBase
@@ -140,6 +148,51 @@ onMounted(() => {
             >
           </div>
         </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Ставки услуг (локальный расчёт, BYN)</label>
+        <div class="rates-grid">
+          <div class="rate-row">
+            <label class="text-sm">Распил ЛДСП, BYN/м²</label>
+            <input
+              class="form-input rate-input"
+              type="number"
+              min="0"
+              step="0.01"
+              data-testid="rate-cutting"
+              :value="projectStore.project.settings.serviceRates.cutting"
+              @change="(e) => onServiceRateChange('cutting', e)"
+            >
+          </div>
+          <div class="rate-row">
+            <label class="text-sm">Кромка ПВХ, BYN/п.м</label>
+            <input
+              class="form-input rate-input"
+              type="number"
+              min="0"
+              step="0.01"
+              data-testid="rate-edge"
+              :value="projectStore.project.settings.serviceRates.edgeBanding"
+              @change="(e) => onServiceRateChange('edgeBanding', e)"
+            >
+          </div>
+          <div class="rate-row">
+            <label class="text-sm">Присадка, BYN/отверстие</label>
+            <input
+              class="form-input rate-input"
+              type="number"
+              min="0"
+              step="0.01"
+              data-testid="rate-boring"
+              :value="projectStore.project.settings.serviceRates.boring"
+              @change="(e) => onServiceRateChange('boring', e)"
+            >
+          </div>
+        </div>
+        <p class="text-xs text-muted">
+          Используются офлайн-расчётом сметы, когда сервер цен недоступен.
+          Реальные цены поставщиков РБ подтягиваются с бэкенда (/api/prices).
+        </p>
       </div>
     </div>
 

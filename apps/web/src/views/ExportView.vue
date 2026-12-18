@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import type { CurrencyCode } from '@/engine/pricing/currency'
+import type {
+  HardwareQuoteLineDto,
+  ServiceQuoteLineDto,
+} from '@/engine/pricing/quote'
+import type { PurchaseVariants } from '@/stores/project'
+import { computed, onMounted } from 'vue'
 import {
   exportDXF,
   exportHardwareCSV,
@@ -8,11 +14,14 @@ import {
 import { exportGLB } from '@/engine/export/glb'
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { formatPrice } from '@/engine/pricing/currency'
+import { materialRowKey } from '@/engine/pricing/quote'
+import { usePricingStore } from '@/stores/pricing'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
 const uiStore = useUIStore()
+const pricingStore = usePricingStore()
 
 function materialName(id: string) {
   return projectStore.materials.find(m => m.id === id)?.name || id
@@ -31,20 +40,160 @@ const totalSheets = computed(() => {
   return byMaterial.size
 })
 
-const totalCost = computed(() => {
-  const hw = hardwareList.value.reduce(
-    (s, h) =>
-      s
-      + projectStore.convertPrice(h.item.price, h.item.priceCurrency)
-      * h.quantity,
-    0,
-  )
-  const mat = parts.value.reduce((s, p) => {
-    const m = projectStore.materials.find(x => x.id === p.materialId)
-    return s + (m?.pricePerSheet || 0) * 0
-  }, 0)
-  return hw + mat
+// === Смета производства (Фаза 1) ===
+
+const quote = computed(() => pricingStore.quote)
+const totals = computed(() => pricingStore.totals)
+const usingFallback = computed(() => pricingStore.usingLocalFallback)
+
+onMounted(() => {
+  void pricingStore.requestQuote()
 })
+
+const currency = computed<CurrencyCode>(() =>
+  (quote.value?.currency ?? 'BYN') as CurrencyCode,
+)
+
+interface QuoteRowView {
+  key: string
+  group: keyof PurchaseVariants
+  label: string
+  quantity: number
+  unit: string
+  bestTotal: number
+}
+
+function unitLabel(unit: string): string {
+  if (unit === 'm2')
+    return 'м²'
+  if (unit === 'm')
+    return 'п.м'
+  if (unit === 'hole')
+    return 'отв.'
+  if (unit === 'sheet')
+    return 'листов'
+  if (unit === 'pair')
+    return 'пар'
+  return 'шт'
+}
+
+const materialRows = computed<QuoteRowView[]>(() =>
+  (quote.value?.materials ?? []).map(row => ({
+    key: materialRowKey(row),
+    group: 'materials' as const,
+    label: row.name,
+    quantity: row.sheets,
+    unit: 'sheet',
+    bestTotal: row.best_total,
+  })),
+)
+
+const hardwareRows = computed<QuoteRowView[]>(() =>
+  (quote.value?.hardware ?? []).map((row: HardwareQuoteLineDto) => ({
+    key: row.category,
+    group: 'hardware' as const,
+    label: row.category,
+    quantity: row.quantity,
+    unit: 'piece',
+    bestTotal: row.best_total,
+  })),
+)
+
+const serviceRows = computed<QuoteRowView[]>(() =>
+  (quote.value?.services ?? []).map((row: ServiceQuoteLineDto) => ({
+    key: row.service,
+    group: 'services' as const,
+    label: row.service,
+    quantity: row.quantity,
+    unit: row.unit,
+    bestTotal: row.best_total,
+  })),
+)
+
+const SERVICE_LABELS: Record<string, string> = {
+  cutting: 'Распил ЛДСП',
+  edge_banding: 'Кромка ПВХ',
+  boring: 'Присадка',
+}
+
+const HARDWARE_LABELS: Record<string, string> = {
+  hinge: 'Петли',
+  drawer_slide: 'Направляющие',
+  lift_system: 'Подъёмники',
+  sliding_door: 'Раздвижные двери',
+  leg: 'Ножки',
+  connector: 'Коннекторы',
+  handle: 'Ручки',
+}
+
+function rowLabel(row: QuoteRowView): string {
+  if (row.group === 'services')
+    return SERVICE_LABELS[row.key] ?? row.key
+  if (row.group === 'hardware')
+    return HARDWARE_LABELS[row.key] ?? row.key
+  return row.label
+}
+
+function variantsOf(row: QuoteRowView) {
+  const q = quote.value
+  if (!q)
+    return []
+  if (row.group === 'materials') {
+    const m = q.materials.find(x => materialRowKey(x) === row.key)
+    return m?.variants ?? []
+  }
+  if (row.group === 'hardware')
+    return q.hardware.find(x => x.category === row.key)?.variants ?? []
+  return q.services.find(x => x.service === row.key)?.variants ?? []
+}
+
+function selectedSupplierId(row: QuoteRowView): string {
+  return projectStore.project.purchaseVariants[row.group][row.key] ?? ''
+}
+
+function chooseVariant(row: QuoteRowView, supplierId: string) {
+  // Повторный клик по выбранному — сброс на «лучший вариант».
+  const next = selectedSupplierId(row) === supplierId ? '' : supplierId
+  projectStore.setVariantSelection(row.group, row.key, next)
+}
+
+function deltaToBest(row: QuoteRowView, total: number): string {
+  const delta = Math.round((total - row.bestTotal) * 100) / 100
+  if (delta <= 0)
+    return ''
+  return `+${formatPrice(delta, currency.value)}`
+}
+
+function exportQuoteCSV() {
+  const q = quote.value
+  if (!q) {
+    uiStore.addToast('warning', 'Смета ещё не рассчитана')
+    return
+  }
+  const lines: string[] = [
+    'group;row;quantity;unit;supplier;price_byn;total_byn;best',
+  ]
+  const push = (
+    group: string,
+    rowKey: string,
+    qty: number,
+    variants: { supplier_name: string, price_byn: number, total: number, is_best: boolean }[],
+  ) => {
+    for (const v of variants) {
+      lines.push(
+        [group, rowKey, qty, '', v.supplier_name, v.price_byn, v.total, v.is_best ? 'да' : ''].join(';'),
+      )
+    }
+  }
+  for (const row of q.materials)
+    push('материал', row.name, row.sheets, row.variants)
+  for (const row of q.hardware)
+    push('фурнитура', row.category, row.quantity, row.variants)
+  for (const row of q.services)
+    push('услуга', row.service, row.quantity, row.variants)
+  download(lines.join('\n'), 'quote.csv', 'text/csv;charset=utf-8')
+  uiStore.addToast('success', 'Смета выгружена (CSV)')
+}
 
 function download(content: string, filename: string, mime: string) {
   const blob = new Blob([content], { type: mime })
@@ -223,13 +372,116 @@ function exportHW() {
         </div>
         <div>
           <div class="prop-label">
-            Стоимость фурнитуры
+            Смета (с выбором)
           </div>
           <div class="prop-value">
-            {{ formatPrice(totalCost, projectStore.project.currency) }}
+            {{ formatPrice(totals.selected, currency) }}
           </div>
         </div>
       </div>
+    </div>
+
+    <div class="panel quote-panel">
+      <div class="quote-head">
+        <h3>Смета производства</h3>
+        <div class="quote-head-actions">
+          <span v-if="usingFallback" class="fallback-badge" title="Бэкенд цен недоступен — считаются локальные цены проекта">
+            локальный расчёт
+          </span>
+          <span v-else-if="pricingStore.priceBook" class="source-badge">
+            цены поставщиков (БД)
+          </span>
+          <button
+            class="btn btn-secondary btn-sm"
+            :disabled="pricingStore.loading"
+            @click="pricingStore.requestQuote()"
+          >
+            Пересчитать
+          </button>
+          <button class="btn btn-secondary btn-sm" @click="exportQuoteCSV">
+            Смета CSV
+          </button>
+        </div>
+      </div>
+
+      <p v-if="pricingStore.error" class="text-muted text-sm">
+        {{ pricingStore.error }}
+      </p>
+
+      <table v-if="quote" class="quote-table" data-testid="quote-table">
+        <tbody>
+          <template
+            v-for="rows in [materialRows, hardwareRows, serviceRows]"
+            :key="rows === materialRows ? 'm' : rows === hardwareRows ? 'h' : 's'"
+          >
+            <tr v-if="rows.length">
+              <td colspan="4" class="quote-group">
+                {{ rows === materialRows ? 'Материалы' : rows === hardwareRows ? 'Фурнитура' : 'Услуги' }}
+              </td>
+            </tr>
+            <tr
+              v-for="row in rows"
+              :key="`${row.group}:${row.key}`"
+              class="quote-row"
+            >
+              <td class="quote-label">
+                {{ rowLabel(row) }}
+              </td>
+              <td class="quote-qty">
+                {{ row.quantity }} {{ unitLabel(row.unit) }}
+              </td>
+              <td class="quote-variants">
+                <label
+                  v-for="v in variantsOf(row)"
+                  :key="v.supplier_id"
+                  class="variant-option"
+                  :class="{ active: selectedSupplierId(row) === v.supplier_id }"
+                >
+                  <input
+                    type="radio"
+                    :name="`variant-${row.group}-${row.key}`"
+                    :checked="selectedSupplierId(row) === v.supplier_id"
+                    @change="chooseVariant(row, v.supplier_id)"
+                  >
+                  <span class="variant-name">{{ v.supplier_name }}</span>
+                  <span class="variant-price">{{ formatPrice(v.price_byn, currency) }}</span>
+                  <span v-if="v.is_best" class="best-badge">лучшая</span>
+                  <span v-else-if="deltaToBest(row, v.total)" class="delta">
+                    {{ deltaToBest(row, v.total) }}
+                  </span>
+                </label>
+                <span v-if="!variantsOf(row).length" class="text-muted text-sm">
+                  нет предложений
+                </span>
+              </td>
+              <td class="quote-total">
+                {{ formatPrice(row.bestTotal, currency) }}
+              </td>
+            </tr>
+          </template>
+        </tbody>
+        <tfoot>
+          <tr>
+            <td>Итого (лучшие варианты)</td>
+            <td />
+            <td />
+            <td class="quote-total">
+              {{ formatPrice(totals.best, currency) }}
+            </td>
+          </tr>
+          <tr>
+            <td>Итого (с выбором закупки)</td>
+            <td />
+            <td />
+            <td class="quote-total">
+              {{ formatPrice(totals.selected, currency) }}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+      <p v-else class="text-muted text-sm">
+        Смета пуста — добавьте модули и рассчитайте детали.
+      </p>
     </div>
   </div>
 </template>
@@ -270,5 +522,95 @@ function exportHW() {
 }
 .summary {
   max-width: 640px;
+  margin-bottom: 20px;
+}
+.quote-panel {
+  max-width: 900px;
+}
+.quote-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.quote-head h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.quote-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fallback-badge,
+.source-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--color-surface-2, #eee);
+  color: var(--color-text-muted, #666);
+}
+.quote-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.quote-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border, #ddd);
+  vertical-align: top;
+}
+.quote-group {
+  font-weight: 600;
+  background: var(--color-surface-2, #f5f5f5);
+}
+.quote-label {
+  white-space: nowrap;
+}
+.quote-qty {
+  white-space: nowrap;
+  color: var(--color-text-muted, #666);
+}
+.quote-total {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.quote-variants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.variant-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border, #ddd);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.variant-option.active {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+}
+.variant-name {
+  font-weight: 500;
+}
+.variant-price {
+  color: var(--color-text-muted, #666);
+  font-variant-numeric: tabular-nums;
+}
+.best-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #2e7d32;
+  color: #fff;
+}
+.delta {
+  font-size: 11px;
+  color: #c62828;
 }
 </style>
