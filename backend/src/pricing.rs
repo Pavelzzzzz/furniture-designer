@@ -458,6 +458,63 @@ mod tests {
     }
 
     #[test]
+    fn appliance_category_picks_best_store() {
+        let mut b = book();
+        b.suppliers.push(Supplier {
+            id: "5element".into(),
+            name: "5element.by".into(),
+            kind: "hardware".into(),
+            currency: "BYN".into(),
+            contact: None,
+            note: None,
+        });
+        b.suppliers.push(Supplier {
+            id: "21vek".into(),
+            name: "21vek.by".into(),
+            kind: "hardware".into(),
+            currency: "BYN".into(),
+            contact: None,
+            note: None,
+        });
+        b.hardware_prices.push(HardwarePrice {
+            id: 10,
+            supplier_id: "5element".into(),
+            article: Some("HBF014BR0M".into()),
+            name: "Духовой шкаф Bosch Serie 4 HBF014BR0M".into(),
+            category: "appliance:bosch-hbf014br0m".into(),
+            price: 1399.0,
+            currency: "BYN".into(),
+            unit: "piece".into(),
+            note: None,
+        });
+        b.hardware_prices.push(HardwarePrice {
+            id: 11,
+            supplier_id: "21vek".into(),
+            article: Some("HBF014BR0M".into()),
+            name: "Духовой шкаф Bosch Serie 4 HBF014BR0M".into(),
+            category: "appliance:bosch-hbf014br0m".into(),
+            price: 1299.0,
+            currency: "BYN".into(),
+            unit: "piece".into(),
+            note: None,
+        });
+        let req = QuoteRequest {
+            materials: vec![],
+            hardware: vec![QuoteHardwareLine {
+                category: "appliance:bosch-hbf014br0m".into(),
+                quantity: 1.0,
+            }],
+            services: QuoteServiceLines::default(),
+            rates: HashMap::new(),
+        };
+        let resp = calculate_quote(&req, &b);
+        let line = &resp.hardware[0];
+        assert_eq!(line.best_total, 1299.0);
+        let best = line.variants.iter().find(|v| v.is_best).unwrap();
+        assert_eq!(best.supplier_name, "21vek.by");
+    }
+
+    #[test]
     fn unmatched_lines_have_zero_total() {
         let req = QuoteRequest {
             materials: vec![QuoteMaterialLine {
