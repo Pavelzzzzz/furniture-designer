@@ -1,5 +1,6 @@
 import type { Module, Part } from '@/stores/project'
 import { paramNum } from '@/utils/params'
+import { generateCustomParts } from './custom'
 
 /**
  * Generate parts list from a cabinet module
@@ -205,6 +206,10 @@ export function generateAllParts(modules: Module[], defaultMaterialId: string): 
         allParts.push(...parts)
         break
       }
+      case 'custom':
+        // Свободный конструктор: детали — ровно панели модуля.
+        allParts.push(...generateCustomParts(mod, defaultMaterialId))
+        break
     }
   }
 

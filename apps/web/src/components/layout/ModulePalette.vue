@@ -2,6 +2,7 @@
 import type { ModuleType } from '@/engine/cabinet/presets'
 import { APPLIANCE_CATALOG } from '@/engine/appliances/catalog'
 import { applianceToModule } from '@/engine/appliances/module'
+import { defaultCustomPanels } from '@/engine/cabinet/custom'
 import { MODULE_PRESETS, modulePreset } from '@/engine/cabinet/presets'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
@@ -26,6 +27,17 @@ function addModule(type: ModuleType) {
   }
   const preset = modulePreset(type)
   const width = preset.dimensions.width
+  // Свой модуль стартует со стандартного корпуса из панелей; дальше —
+  // полностью свободная правка на вкладке «Конструктор».
+  const panels = type === 'custom'
+    ? defaultCustomPanels(
+        preset.dimensions.width,
+        preset.dimensions.height,
+        preset.dimensions.depth,
+        Number(preset.parameters.thickness) || 16,
+        Number(preset.parameters.backThickness) || 3,
+      )
+    : undefined
   // Place new modules in a row: their left edge touches the right edge
   // of the rightmost existing module (position.x is the center).
   let rightEdge = 0
@@ -38,6 +50,7 @@ function addModule(type: ModuleType) {
     rotation: { x: 0, y: 0, z: 0 },
     dimensions: { ...preset.dimensions },
     parameters: { ...preset.parameters },
+    ...(panels ? { panels } : {}),
     children: [],
   })
   projectStore.setCurrentModule(id)

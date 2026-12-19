@@ -1,5 +1,6 @@
 import type { Module } from '@/stores/project'
 import { describe, expect, it } from 'vitest'
+import { defaultCustomPanels } from './custom'
 import { generateAllParts, generateCabinetParts } from './generator'
 
 function makeModule(overrides: Partial<Module> = {}): Module {
@@ -129,5 +130,35 @@ describe('generateAllParts', () => {
     // (в списке также есть дверь карго с именем «Дверь 1» — берём последнюю).
     const doors = parts.filter(p => p.name === 'Дверь 1')
     expect(doors.at(-1)?.width).toBeCloseTo(500 * Math.SQRT2 - 6, 1)
+  })
+
+  it('generates one part per panel for a custom module', () => {
+    const panels = defaultCustomPanels(700, 900, 600, 16, 3)
+    const mod = makeModule({ id: 'custom', type: 'custom', dimensions: { width: 700, height: 900, depth: 600 }, panels })
+    const parts = generateAllParts([mod], 'mat-1')
+
+    expect(parts).toHaveLength(5) // ровно панели модуля
+    // Боковины (толщина по X): плоскость ZY.
+    const side = parts.find(p => p.name === 'Боковина левая')!
+    expect(side.width).toBe(597) // 600 - 3
+    expect(side.height).toBe(900)
+    expect(side.depth).toBe(16)
+    expect(side.grainDirection).toBe('vertical')
+    // Дно (толщина по Y): плоскость XZ, волокно вдоль ширины.
+    const bottom = parts.find(p => p.name === 'Дно')!
+    expect(bottom.width).toBe(668) // 700 - 2*16
+    expect(bottom.height).toBe(597)
+    expect(bottom.depth).toBe(16)
+    expect(bottom.grainDirection).toBe('horizontal')
+    // Задняя стенка (толщина по Z): плоскость XY.
+    const back = parts.find(p => p.name === 'Задняя стенка')!
+    expect(back.width).toBe(700)
+    expect(back.height).toBe(900)
+    expect(back.depth).toBe(3)
+  })
+
+  it('produces no parts for a custom module without panels', () => {
+    const mod = makeModule({ id: 'empty-custom', type: 'custom' })
+    expect(generateAllParts([mod], 'mat-1')).toEqual([])
   })
 })

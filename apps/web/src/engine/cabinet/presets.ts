@@ -170,6 +170,19 @@ export const MODULE_PRESETS: readonly ModulePreset[] = [
     },
   },
   {
+    type: 'custom',
+    label: 'Свой модуль',
+    icon: '🧩',
+    dimensions: { width: 700, height: 900, depth: 600 },
+    elevation: 0,
+    parameters: {
+      thickness: 16,
+      backThickness: 3,
+      shelfCount: 0,
+      doorCount: 0,
+    },
+  },
+  {
     type: 'appliance',
     label: 'Техника',
     icon: '🔌',

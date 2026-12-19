@@ -118,6 +118,25 @@ export interface Part {
   metadata?: Record<string, unknown>
 }
 
+/**
+ * Панель произвольного модуля (конструктор): плита в локальных координатах
+ * модуля. Начало — левый нижний задний угол габаритного короба; ось Z
+ * направлена к зрителю (перед модуля). Наименьший из размеров sx/sy/sz —
+ * толщина плиты, два других — размеры плоскости раскроя.
+ */
+export interface PanelDef {
+  id: string
+  name: string
+  /** Минимальный угол панели в мм от начала координат модуля. */
+  x: number
+  y: number
+  z: number
+  /** Габариты вдоль осей X/Y/Z в мм (один из них — толщина). */
+  sx: number
+  sy: number
+  sz: number
+}
+
 export interface Module {
   id: string
   type:
@@ -133,11 +152,14 @@ export interface Module {
     | 'door_swing'
     | 'door_sliding'
     | 'appliance'
+    | 'custom'
   name: string
   position: { x: number, y: number, z: number }
   rotation: { x: number, y: number, z: number }
   dimensions: { width: number, height: number, depth: number }
   parameters: Record<string, number | string | boolean>
+  /** Панели модуля типа 'custom' (конструктор); у остальных типов нет. */
+  panels?: PanelDef[]
   children: string[] // child module IDs
   parentId?: string
 }

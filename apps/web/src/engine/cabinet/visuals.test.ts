@@ -1,5 +1,6 @@
 import type { Module } from '@/stores/project'
 import { describe, expect, it } from 'vitest'
+import { defaultCustomPanels } from './custom'
 import { MODULE_PRESETS, modulePreset } from './presets'
 import { buildModuleVisuals, visualKey } from './visuals'
 
@@ -33,6 +34,7 @@ describe('module presets', () => {
         'shelf',
         'door_swing',
         'door_sliding',
+        'custom',
         'appliance',
       ]),
     )
@@ -300,6 +302,27 @@ describe('buildModuleVisuals', () => {
     expect(signatures.size).toBe(MODULE_PRESETS.length)
   })
 
+  it('renders custom modules as one box per panel in module-local coordinates', () => {
+    const panels = defaultCustomPanels(700, 900, 600, 16, 3)
+    const boxes = buildModuleVisuals(
+      makeModule({ type: 'custom', dimensions: { width: 700, height: 900, depth: 600 }, panels }),
+    )
+    expect(boxes).toHaveLength(5)
+    for (const b of boxes)
+      expect(b.role).toBe('body')
+
+    // Боковина левая: локальный угол (0, 0, 3), размеры 16×900×597.
+    const left = boxes.find(b => Math.abs(b.width - 16) < 1e-6 && b.height === 900)!
+    expect(left.x).toBeCloseTo(8 - 350, 6) // центр: x=8 → 8 - 700/2
+    expect(left.y).toBeCloseTo(450 - 450, 6)
+    expect(left.z).toBeCloseTo(3 + 597 / 2 - 300, 6)
+
+    // Пустой конструктор: габаритный короб.
+    const empty = buildModuleVisuals(makeModule({ type: 'custom', dimensions: { width: 700, height: 900, depth: 600 } }))
+    expect(empty).toHaveLength(1)
+    expect([empty[0]!.width, empty[0]!.height, empty[0]!.depth]).toEqual([700, 900, 600])
+  })
+
   it('keeps every panel finite, positive and inside the module bounds', () => {
     for (const p of MODULE_PRESETS) {
       const boxes = buildModuleVisuals(
@@ -372,6 +395,17 @@ describe('visualKey', () => {
     expect(visualKey(base)).not.toBe(
       visualKey(makeModule({ parameters: { thickness: 16, shelfCount: 2 } })),
     )
+  })
+
+  it('changes when custom module panels change', () => {
+    const withPanels = makeModule({ type: 'custom', panels: defaultCustomPanels(700, 900, 600) })
+    expect(visualKey(withPanels)).not.toBe(visualKey(makeModule({ type: 'custom' })))
+    // Изменение позиции одной панели должно менять ключ.
+    const moved = makeModule({
+      type: 'custom',
+      panels: defaultCustomPanels(700, 900, 600).map((p, i) => (i === 0 ? { ...p, x: p.x + 1 } : p)),
+    })
+    expect(visualKey(moved)).not.toBe(visualKey(withPanels))
   })
 
   it('changes when an appliance category or finish changes', () => {

@@ -31,7 +31,7 @@ export interface VisualBox {
   rotationY?: number
 }
 
-type VisualModule = Pick<Module, 'type' | 'dimensions' | 'parameters'>
+type VisualModule = Pick<Module, 'type' | 'dimensions' | 'parameters' | 'panels'>
 
 function safeDim(value: number, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback
@@ -678,6 +678,8 @@ function moduleCoreBoxes(mod: VisualModule): VisualBox[] {
       return doorSlidingBoxes(mod)
     case 'appliance':
       return applianceBoxes(mod)
+    case 'custom':
+      return customBoxes(mod)
     default: {
       const w = safeDim(mod.dimensions.width, 800)
       const h = safeDim(mod.dimensions.height, 2400)
@@ -685,6 +687,33 @@ function moduleCoreBoxes(mod: VisualModule): VisualBox[] {
       return [box('body', 0, 0, 0, w, h, d)]
     }
   }
+}
+
+/**
+ * Свободный конструктор: каждая панель — отдельный бокс. Панели заданы в
+ * локальных координатах от левого нижнего заднего угла; VisualBox живёт в
+ * системе с центром габаритов модуля, поэтому сдвигаем на полгабарита.
+ */
+function customBoxes(mod: VisualModule): VisualBox[] {
+  const w = safeDim(mod.dimensions.width, 800)
+  const h = safeDim(mod.dimensions.height, 2400)
+  const d = safeDim(mod.dimensions.depth, 600)
+  const panels = mod.panels ?? []
+  if (panels.length === 0) {
+    // Пустой конструктор: показываем габаритный короб.
+    return [box('body', 0, 0, 0, w, h, d)]
+  }
+  return panels.map(p =>
+    box(
+      'body',
+      p.x + p.sx / 2 - w / 2,
+      p.y + p.sy / 2 - h / 2,
+      p.z + p.sz / 2 - d / 2,
+      Math.max(p.sx, 0.1),
+      Math.max(p.sy, 0.1),
+      Math.max(p.sz, 0.1),
+    ),
+  )
 }
 
 /**
@@ -705,5 +734,7 @@ export function visualKey(mod: VisualModule): string {
     paramNum(p.chamfer, 0),
     paramStr(p.category, ''),
     paramStr(p.finish, ''),
+    // Панели конструктора: перестройка меша при любом их изменении.
+    (mod.panels ?? []).map(q => `${q.x},${q.y},${q.z},${q.sx},${q.sy},${q.sz}`).join(';'),
   ].join('|')
 }
