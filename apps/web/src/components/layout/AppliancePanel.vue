@@ -5,19 +5,44 @@ import {
   APPLIANCE_CATALOG,
   APPLIANCE_CATEGORIES,
   applianceBestOffer,
-  appliancesByCategory,
 } from '@/engine/appliances/catalog'
 import { applianceToModule } from '@/engine/appliances/module'
 import { formatPrice } from '@/engine/pricing/currency'
+import { useApplianceStore } from '@/stores/appliances'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
 const uiStore = useUIStore()
+const applianceStore = useApplianceStore()
 
 const activeCategory = ref<ApplianceCategory | 'all'>('all')
+const importUrl = ref('')
 
-const models = computed(() => appliancesByCategory(activeCategory.value))
+// Явное слияние каталога и импорта: appliancesByCategory читает реестр,
+// но его массив не реактивен — для шаблона берём список из стора.
+const models = computed(() => {
+  const all = [...APPLIANCE_CATALOG, ...applianceStore.imported]
+  if (activeCategory.value === 'all')
+    return all
+  return all.filter(m => m.category === activeCategory.value)
+})
+
+const totalCount = computed(
+  () => APPLIANCE_CATALOG.length + applianceStore.imported.length,
+)
+
+function isImported(m: ApplianceModel): boolean {
+  return m.id.startsWith('import:')
+}
+
+async function doImport() {
+  const model = await applianceStore.importFromUrl(importUrl.value)
+  if (model) {
+    uiStore.addToast('success', `Импортирована техника: ${model.name}`)
+    importUrl.value = ''
+  }
+}
 
 function addAppliance(model: ApplianceModel) {
   const id = projectStore.addModule(
@@ -25,6 +50,11 @@ function addAppliance(model: ApplianceModel) {
   )
   projectStore.setCurrentModule(id)
   uiStore.addToast('success', `Добавлена техника: ${model.name}`)
+}
+
+function removeImported(m: ApplianceModel) {
+  applianceStore.removeImported(m.id)
+  uiStore.addToast('info', `Импортированная модель удалена: ${m.name}`)
 }
 </script>
 
@@ -37,6 +67,37 @@ function addAppliance(model: ApplianceModel) {
       Встроенные модели: цены в BYN стартовые, сравнение 5element.by и
       21vek.by. Прибор добавляется в проект как модуль техники.
     </p>
+
+    <div class="import-box">
+      <label class="text-xs text-muted" for="import-url">Импорт по ссылке</label>
+      <div class="import-row">
+        <input
+          id="import-url"
+          v-model="importUrl"
+          class="import-input"
+          type="url"
+          placeholder="https://5element.by/products/... или https://www.21vek.by/..."
+          data-testid="import-url-input"
+          :disabled="applianceStore.importing"
+          @keyup.enter="doImport"
+        >
+        <button
+          class="btn btn-secondary btn-sm"
+          data-testid="import-url-btn"
+          :disabled="applianceStore.importing || !importUrl.trim()"
+          @click="doImport"
+        >
+          {{ applianceStore.importing ? 'Импорт…' : 'Импортировать' }}
+        </button>
+      </div>
+      <p v-if="applianceStore.error" class="text-xs import-error" data-testid="import-error">
+        {{ applianceStore.error }}
+      </p>
+      <p class="text-xs text-muted import-hint">
+        Поддерживаются 5element.by и 21vek.by: модель разбирается из
+        schema.org и добавляется в каталог (хранится в браузере).
+      </p>
+    </div>
 
     <div class="category-filters">
       <button
@@ -60,7 +121,7 @@ function addAppliance(model: ApplianceModel) {
     </div>
 
     <div class="catalog-count text-xs text-muted" data-testid="appliance-count">
-      {{ models.length }} из {{ APPLIANCE_CATALOG.length }} моделей
+      {{ models.length }} из {{ totalCount }} моделей
     </div>
 
     <div v-if="models.length" class="catalog-list">
@@ -75,6 +136,11 @@ function addAppliance(model: ApplianceModel) {
           <div class="card-title-wrap">
             <div class="card-name">
               {{ m.name }}
+              <span
+                v-if="isImported(m)"
+                class="imported-badge"
+                :data-testid="`appliance-imported-badge-${m.id}`"
+              >импорт</span>
             </div>
             <div class="text-xs text-muted">
               {{ m.brand }} · {{ m.model }}
@@ -97,24 +163,38 @@ function addAppliance(model: ApplianceModel) {
             v-for="o in m.offers"
             :key="o.storeId"
             class="offer-row"
-            :class="{ best: o.storeId === applianceBestOffer(m).storeId }"
+            :class="{ best: o.storeId === applianceBestOffer(m)?.storeId }"
           >
             <span class="offer-store">{{ o.storeName }}</span>
             <span class="offer-price">{{ formatPrice(o.price, 'BYN') }}</span>
             <span
-              v-if="o.storeId === applianceBestOffer(m).storeId"
+              v-if="o.storeId === applianceBestOffer(m)?.storeId"
               class="best-badge"
             >лучшая</span>
           </div>
+          <p v-if="!m.offers.length" class="text-xs text-muted">
+            Цена магазина недоступна — модель используется с нулевой ценой.
+          </p>
         </div>
 
-        <button
-          class="btn btn-primary btn-sm add-btn"
-          :data-testid="`appliance-add-${m.id}`"
-          @click="addAppliance(m)"
-        >
-          Добавить в проект
-        </button>
+        <div class="card-actions">
+          <button
+            class="btn btn-primary btn-sm add-btn"
+            :data-testid="`appliance-add-${m.id}`"
+            @click="addAppliance(m)"
+          >
+            Добавить в проект
+          </button>
+          <button
+            v-if="isImported(m)"
+            class="btn btn-danger btn-sm remove-btn"
+            :data-testid="`appliance-remove-${m.id}`"
+            title="Удалить импортированную модель"
+            @click="removeImported(m)"
+          >
+            Удалить импорт
+          </button>
+        </div>
       </article>
     </div>
     <p v-else class="text-sm text-muted">
@@ -234,5 +314,62 @@ function addAppliance(model: ApplianceModel) {
 .add-btn {
   width: 100%;
   margin-top: 8px;
+}
+.card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.card-actions .add-btn {
+  margin-top: 0;
+  flex: 1;
+}
+.remove-btn {
+  flex-shrink: 0;
+}
+.imported-badge {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: #6d28d9;
+  color: #fff;
+  font-weight: 500;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.import-box {
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 8px;
+  margin-bottom: 10px;
+}
+.import-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.import-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 4px 8px;
+}
+.import-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+.import-error {
+  color: var(--color-danger);
+  margin-top: 4px;
+  line-height: 1.3;
+}
+.import-hint {
+  margin-top: 4px;
+  line-height: 1.3;
 }
 </style>

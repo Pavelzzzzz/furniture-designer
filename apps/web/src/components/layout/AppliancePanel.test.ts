@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   APPLIANCE_CATALOG,
   APPLIANCE_CATEGORIES,
   applianceById,
 } from '@/engine/appliances/catalog'
+import { clearImportedModels } from '@/engine/appliances/imported'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 import AppliancePanel from './AppliancePanel.vue'
@@ -38,6 +39,8 @@ function mountPanel() {
 beforeEach(() => {
   setActivePinia(createPinia())
   globalThis.localStorage = createStorageMock()
+  clearImportedModels()
+  vi.unstubAllGlobals()
 })
 
 describe('панель техники', () => {
@@ -107,5 +110,118 @@ describe('панель техники', () => {
     const [a, b] = project.modules as [typeof project.modules[0], typeof project.modules[0]]
     expect(b.position.x - b.dimensions.width / 2)
       .toBeCloseTo(a.position.x + a.dimensions.width / 2, 5)
+  })
+})
+
+function productHtml(opts: { name: string, price: unknown, sku: string, brand?: string }): string {
+  return `<script type="application/ld+json">${JSON.stringify({
+    '@type': 'Product',
+    'name': opts.name,
+    'brand': opts.brand ?? 'Atlant',
+    'sku': opts.sku,
+    'additionalProperty': [
+      { name: 'Ширина', value: '59.5 см' },
+      { name: 'Высота', value: '185 см' },
+      { name: 'Глубина', value: '60 см' },
+    ],
+    'offers': { '@type': 'Offer', 'price': opts.price, 'priceCurrency': 'BYN' },
+  })}</script>`
+}
+
+describe('панель техники — импорт по ссылке', () => {
+  const FIVEELEMENT_URL = 'https://5element.by/products/483961-holodilnik-atlant-hm-4624-101'
+
+  it('disables the import button while the url is empty', () => {
+    const wrapper = mountPanel()
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="import-url-btn"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('imports a model and shows it with an «импорт» badge and delete button', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      return new Response(JSON.stringify({
+        url: body.url,
+        html: productHtml({ name: 'Холодильник Atlant ХМ 4624-101', price: '1299.00', sku: '483961' }),
+      }), { status: 200 })
+    }))
+    const wrapper = mountPanel()
+    const before = wrapper.get('[data-testid="appliance-count"]').text()
+    expect(before).toContain(`${APPLIANCE_CATALOG.length} из ${APPLIANCE_CATALOG.length}`)
+
+    await wrapper.get('[data-testid="import-url-input"]').setValue(FIVEELEMENT_URL)
+    await wrapper.get('[data-testid="import-url-btn"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-testid="appliance-card-import:5element:483961"]').exists()).toBe(true)
+    })
+
+    expect(wrapper.find('[data-testid="appliance-card-import:5element:483961"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="appliance-imported-badge-import:5element:483961"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="appliance-remove-import:5element:483961"]').exists()).toBe(true)
+    // Счётчик отчитывает импортированную модель.
+    expect(wrapper.get('[data-testid="appliance-count"]').text())
+      .toContain(`${APPLIANCE_CATALOG.length + 1} из ${APPLIANCE_CATALOG.length + 1}`)
+  })
+
+  it('surfaces a parser error when the page has no Product', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      return new Response(JSON.stringify({ url: body.url, html: '<html><head><title>404</title></head></html>' }), { status: 200 })
+    }))
+    const wrapper = mountPanel()
+
+    await wrapper.get('[data-testid="import-url-input"]').setValue(FIVEELEMENT_URL)
+    await wrapper.get('[data-testid="import-url-btn"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-testid="import-error"]').exists()).toBe(true)
+    })
+    expect(wrapper.get('[data-testid="import-error"]').text()).toContain('Product')
+    expect(wrapper.find('[data-testid="appliance-card-import:5element:483961"]').exists()).toBe(false)
+  })
+
+  it('removes an imported model from the catalog', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      return new Response(JSON.stringify({
+        url: body.url,
+        html: productHtml({ name: 'Духовой шкаф Test T1', price: 500, sku: 't-1' }),
+      }), { status: 200 })
+    }))
+    const wrapper = mountPanel()
+
+    await wrapper.get('[data-testid="import-url-input"]').setValue(FIVEELEMENT_URL)
+    await wrapper.get('[data-testid="import-url-btn"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-testid="appliance-card-import:5element:t-1"]').exists()).toBe(true)
+    })
+
+    await wrapper.get('[data-testid="appliance-remove-import:5element:t-1"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-testid="appliance-card-import:5element:t-1"]').exists()).toBe(false)
+    })
+    expect(wrapper.get('[data-testid="appliance-count"]').text())
+      .toContain(`${APPLIANCE_CATALOG.length} из ${APPLIANCE_CATALOG.length}`)
+  })
+
+  it('adds an imported model to the project', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      return new Response(JSON.stringify({
+        url: body.url,
+        html: productHtml({ name: 'Холодильник Atlant ХМ 4624-101', price: '1299.00', sku: '483961' }),
+      }), { status: 200 })
+    }))
+    const wrapper = mountPanel()
+    const project = useProjectStore()
+
+    await wrapper.get('[data-testid="import-url-input"]').setValue(FIVEELEMENT_URL)
+    await wrapper.get('[data-testid="import-url-btn"]').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('[data-testid="appliance-card-import:5element:483961"]').exists()).toBe(true)
+    })
+
+    await wrapper.get('[data-testid="appliance-add-import:5element:483961"]').trigger('click')
+    expect(project.modules).toHaveLength(1)
+    expect(project.modules[0]!.type).toBe('appliance')
+    expect(project.modules[0]!.parameters.applianceId).toBe('import:5element:483961')
   })
 })
