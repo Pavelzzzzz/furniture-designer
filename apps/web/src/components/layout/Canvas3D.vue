@@ -251,10 +251,15 @@ function disposePostprocessing() {
  * Возвращает true, если хоть один элемент сдвинулся (нужно обновить меши).
  */
 function stepOpeningAnimation(): boolean {
-  const dt = clock.getDelta()
+  const rawDt = clock.getDelta()
   const specs = animationStore.specs
   if (!specs.length)
     return false
+  // Субшаги: на медленных кадрах (CI/headless, тяжёлый постпроцессинг)
+  // симуляция должна идти в реальном времени, а не замедляться из-за clamp dt.
+  const dt = Math.min(Math.max(rawDt, 0), 0.1)
+  const steps = Math.max(1, Math.ceil(dt / (1 / 60)))
+  const stepDt = dt / steps
 
   if (openingSprings.size) {
     const keys = new Set(specs.map(s => s.key))
@@ -272,7 +277,10 @@ function stepOpeningAnimation(): boolean {
       openingSprings.set(spec.key, spring)
     }
     const target = animationStore.targets[spec.key] ?? 0
-    if (!stepSpring(spring, target, dt))
+    let moved = false
+    for (let i = 0; i < steps; i++)
+      moved = stepSpring(spring, target, stepDt) || moved
+    if (!moved)
       continue
     if (animationStore.values[spec.key] !== spring.value) {
       animationStore.setValue(spec.key, spring.value)
