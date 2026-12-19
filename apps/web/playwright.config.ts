@@ -20,10 +20,19 @@ const backendEnv = {
   OAUTH_GOOGLE_CLIENT_SECRET: 'e2e-google-secret',
 }
 
+const isCI = Boolean(process.env.CI)
+
+// CI-раннер — всего 4 vCPU: параллельные worker'ы Chromium (WebGL на
+// SwiftShader) + бэкенд + Postgres перегружают машину, и тесты умирают по
+// таймаутам (клики «element is stable», но не завершаются; пружинная анимация
+// замирает из-за dt-clamp при редких кадрах). Один worker получает всю
+// машину: локальная симуляция CI-раннера проходит 16/16 без ретраев.
 export default defineConfig({
   testDir: './e2e',
-  timeout: 60_000,
-  retries: process.env.CI ? 1 : 0,
+  timeout: isCI ? 180_000 : 60_000,
+  expect: { timeout: isCI ? 15_000 : 5_000 },
+  workers: isCI ? 1 : undefined,
+  retries: isCI ? 1 : 0,
   use: {
     baseURL: process.env.E2E_BASE_URL || 'http://localhost:4173',
     trace: 'on-first-retry',

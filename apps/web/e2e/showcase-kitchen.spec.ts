@@ -132,12 +132,12 @@ test('витринная кухня: разные модули, раскрой, 
   const lives = page.locator('span[data-testid^="opening-live-"]')
   const count = await lives.count()
   for (let i = 0; i < count; i++)
-    await expect(lives.nth(i)).toContainText('100%', { timeout: 10_000 })
+    await expect(lives.nth(i)).toContainText('100%', { timeout: 30_000 })
   await page.waitForTimeout(300)
   await screenshot(page, 'kitchen-openings.png')
   await page.getByTestId('openings-close-all').click()
   for (let i = 0; i < count; i++)
-    await expect(lives.nth(i)).toContainText('0%', { timeout: 10_000 })
+    await expect(lives.nth(i)).toContainText('0%', { timeout: 30_000 })
 
   // --- Раскрой ---
   await page.locator('.main-nav a[href="/nesting"]').click()

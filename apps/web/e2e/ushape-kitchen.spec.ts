@@ -95,7 +95,7 @@ async function numericStat(page: Page, testId: string): Promise<number> {
 }
 
 test('П-образная кухня: сборка через UI, расчёт и экспорт производства', async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
 
   const pageErrors: string[] = []
   page.on('pageerror', err => pageErrors.push(String(err)))
@@ -177,7 +177,7 @@ test('П-образная кухня: сборка через UI, расчёт �
 })
 
 test('смета П-образной кухни считается бэкендом с реальными поставщиками', async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
 
   // Быстрая сборка упрощённой П-образной конфигурации (6 модулей).
   await page.goto('/')

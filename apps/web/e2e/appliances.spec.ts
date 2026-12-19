@@ -97,7 +97,7 @@ test('каталог техники: фильтры, добавление в п�
 })
 
 test('смета техники: цены поставщиков из живого бэкенда, лучший вариант и CSV', async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
 
   const pageErrors: string[] = []
   page.on('pageerror', err => pageErrors.push(String(err)))

@@ -40,13 +40,15 @@ test('анимация: открытие и закрытие подвижных 
   await page.getByTestId('openings-open-all').click()
   const lives = page.locator('span[data-testid^="opening-live-"]')
   await expect(lives).toHaveCount(4)
+  // Под нагрузкой rAF может падать до 1–2 FPS, а dt в пружинной симуляции
+  // зажата clamp'ом 0.1 с/кадр — анимация идёт медленнее реального времени.
   for (let i = 0; i < 4; i++)
-    await expect(lives.nth(i)).toContainText('100%', { timeout: 10_000 })
+    await expect(lives.nth(i)).toContainText('100%', { timeout: 30_000 })
 
   // Закрыть всё: доли возвращаются к 0%.
   await page.getByTestId('openings-close-all').click()
   for (let i = 0; i < 4; i++)
-    await expect(lives.nth(i)).toContainText('0%', { timeout: 10_000 })
+    await expect(lives.nth(i)).toContainText('0%', { timeout: 30_000 })
 
   expect(pageErrors, pageErrors.join('\n')).toEqual([])
 })
