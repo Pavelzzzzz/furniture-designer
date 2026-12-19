@@ -37,7 +37,7 @@ export function applianceToModule(
       brand: model.brand,
       modelCode: model.model,
       finish: model.finish,
-      price: applianceBestOffer(model).price,
+      price: applianceBestOffer(model)?.price ?? 0,
       currency: 'BYN',
       powerW: model.powerW ?? 0,
     },

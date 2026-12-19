@@ -10,6 +10,8 @@
  * этих же магазинов) и складывает импортированные модели поверх каталога.
  */
 
+import { getImportedModels } from './imported'
+
 export type ApplianceCategory = 'fridge' | 'microwave' | 'hob' | 'oven'
 
 /** Цвет/отделка корпуса — влияет на роль материала в 3D-визуалах. */
@@ -270,19 +272,25 @@ export function applianceCategoryMeta(
 }
 
 export function applianceById(id: string): ApplianceModel | undefined {
-  return APPLIANCE_CATALOG.find(m => m.id === id)
+  return (
+    APPLIANCE_CATALOG.find(m => m.id === id)
+    ?? getImportedModels().find(m => m.id === id)
+  )
 }
 
 export function appliancesByCategory(
   category: ApplianceCategory | 'all',
 ): ApplianceModel[] {
+  const all = [...APPLIANCE_CATALOG, ...getImportedModels()]
   if (category === 'all')
-    return [...APPLIANCE_CATALOG]
-  return APPLIANCE_CATALOG.filter(m => m.category === category)
+    return all
+  return all.filter(m => m.category === category)
 }
 
-/** Минимальная цена среди предложений магазинов (BYN). */
-export function applianceBestOffer(model: ApplianceModel): ApplianceOffer {
+/** Минимальная цена среди предложений магазинов (BYN); undefined — если предложений нет. */
+export function applianceBestOffer(model: ApplianceModel): ApplianceOffer | undefined {
+  if (!model.offers.length)
+    return undefined
   return model.offers.reduce(
     (best, cur) => (cur.price < best.price ? cur : best),
     model.offers[0]!,
@@ -290,7 +298,7 @@ export function applianceBestOffer(model: ApplianceModel): ApplianceOffer {
 }
 
 export function appliancePrice(model: ApplianceModel): number {
-  return applianceBestOffer(model).price
+  return applianceBestOffer(model)?.price ?? 0
 }
 
 /** Название техники по категории строки сметы (`appliance:<id>`). */

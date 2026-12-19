@@ -96,11 +96,21 @@ describe('appliance helpers', () => {
   it('picks the cheapest store offer as best', () => {
     for (const m of APPLIANCE_CATALOG) {
       const best = applianceBestOffer(m)
-      expect(best.price).toBe(Math.min(...m.offers.map(o => o.price)))
-      expect(appliancePrice(m)).toBe(best.price)
+      expect(best?.price).toBe(Math.min(...m.offers.map(o => o.price)))
+      expect(appliancePrice(m)).toBe(best?.price)
     }
     const samsung = applianceById('samsung-ms23k3513ak')!
-    expect(applianceBestOffer(samsung).storeId).toBe('21vek')
+    expect(applianceBestOffer(samsung)?.storeId).toBe('21vek')
+  })
+
+  it('handles models without offers', () => {
+    const bare = {
+      ...APPLIANCE_CATALOG[0]!,
+      id: 'no-offers-test',
+      offers: [],
+    }
+    expect(applianceBestOffer(bare)).toBeUndefined()
+    expect(appliancePrice(bare)).toBe(0)
   })
 
   it('round-trips appliance quote categories', () => {

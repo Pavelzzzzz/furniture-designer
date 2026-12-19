@@ -20,7 +20,7 @@ import type {
   ServiceRates,
 } from '@/stores/project'
 import {
-  APPLIANCE_CATALOG,
+  applianceById,
   applianceCategoryKey,
 } from '@/engine/appliances/catalog'
 import { countBoringHoles } from '@/engine/boring'
@@ -470,11 +470,14 @@ export function localQuote(
     hardware.push({ category, quantity, variants: unique, best_total: best })
   }
 
-  // Техника из встроенного каталога: варианты — предложения магазинов РБ.
+  // Техника из каталога и импорта: варианты — предложения магазинов РБ.
   for (const [modelId, quantity] of collectProjectAppliances(project.modules)) {
-    const model = APPLIANCE_CATALOG.find(m => m.id === modelId)
+    const model = applianceById(modelId)
     if (!model)
       continue
+    const note = model.id.startsWith('import:')
+      ? 'Импортированная модель (цена магазина)'
+      : 'Каталог техники (стартовая цена)'
     const variants: PriceVariantDto[] = model.offers.map(o => ({
       supplier_id: o.storeId,
       supplier_name: o.storeName,
@@ -483,7 +486,7 @@ export function localQuote(
       price_byn: round2(o.price),
       total: round2(o.price * quantity),
       is_best: false,
-      note: 'Каталог техники (стартовая цена)',
+      note,
     }))
     const { best } = bestVariant(variants)
     hardware.push({
