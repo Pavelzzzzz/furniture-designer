@@ -17,7 +17,7 @@
 - **Импорт техники по ссылке (Фаза 7)**: вставка URL товара 5element.by или 21vek.by → модель попадает в каталог вкладки «Техника» (имя, бренд, габариты, мощность, цена магазина); бэкенд-прокси с whitelist хостов защищает от SSRF, импортированные модели хранятся локально и переживают перезагрузку.
 - **Экспорт**: DXF, CSV/XLSX, GLB.
 - **PWA**: офлайн-кэш, установка на устройство.
-- **Облако (опционально)**: регистрация/вход, ручное сохранение и загрузка проектов в аккаунт (local-first, синхронизация по кнопке в «Настройках»).
+- **Облако (опционально)**: регистрация с подтверждением email по коду из письма, вход по паролю или через Google OAuth2, восстановление пароля по коду из email, ручное сохранение и загрузка проектов в аккаунт (local-first, синхронизация по кнопке в «Настройках»).
 
 ## Стек
 
@@ -66,8 +66,8 @@ Rust/axum + PostgreSQL (sqlx). Миграции (`backend/migrations/`) прим
 
 ```bash
 cd backend
-cp .env.example .env   # DATABASE_URL, BIND_ADDR, JWT_SECRET (≥32 символов), CORS_ORIGINS
-cargo test && cargo run
+cp .env.example .env   # DATABASE_URL, BIND_ADDR, JWT_SECRET (≥32), CORS_ORIGINS; опционально SMTP_*, PUBLIC_BASE_URL, OAUTH_GOOGLE_*
+cargo test && cargo run   # DB-тесты auth-флоу идут при заданном DATABASE_URL (или TEST_DATABASE_URL), иначе пропускаются
 ```
 
 В dev-режиме `pnpm dev` проксирует `/api` на `http://localhost:3000`.
@@ -76,9 +76,16 @@ cargo test && cargo run
 
 | Метод | Путь | Описание |
 |---|---|---|
-| `POST` | `/api/auth/register` | Регистрация (`{email, password}`, пароль 8–128 символов) → JWT + пользователь |
-| `POST` | `/api/auth/login` | Вход → JWT + пользователь |
+| `POST` | `/api/auth/register` | Регистрация (`{email, password}`, пароль 8–128 символов) → аккаунт + код подтверждения на email (сессия ещё не выдаётся) |
+| `POST` | `/api/auth/verify-email` | Подтверждение email (`{email, code}`) → JWT + пользователь |
+| `POST` | `/api/auth/resend-code` | Повторная отправка кода подтверждения (`{email}`), всегда `200 {sent:true}` |
+| `POST` | `/api/auth/forgot-password` | Запрос кода восстановления (`{email}`), всегда `200 {sent:true}` (существование аккаунта не раскрывается) |
+| `POST` | `/api/auth/reset-password` | Новый пароль по коду (`{email, code, password}`) → JWT + пользователь |
+| `POST` | `/api/auth/login` | Вход (`{email, password}`) → JWT + пользователь; неподтверждённый email — `403` |
 | `GET` | `/api/auth/me` | Текущий пользователь (требует `Authorization: Bearer <token>`) |
+| `GET` | `/api/auth/providers` | Публичные возможности входа: `{google: bool}` |
+| `GET` | `/api/auth/oauth/google/start` | Старт OAuth2 (redirect на Google с одноразовым `state`) |
+| `GET` | `/api/auth/oauth/google/callback` | Callback Google: обмен `code`, привязка/создание аккаунта, redirect в SPA с токеном во фрагменте |
 | `GET` | `/api/projects` | Список проектов пользователя |
 | `POST` | `/api/projects` | Создать проект (`{name, data}`) |
 | `GET`/`PUT`/`DELETE` | `/api/projects/:id` | Чтение/обновление/удаление своего проекта |
@@ -89,7 +96,18 @@ cargo test && cargo run
 
 Проекты изолированы по владельцу: чужой проект возвращает `404`. Пароли хранятся как Argon2-хеши, токены — JWT (HS256, 30 дней). По умолчанию CORS выключен (same-origin); список разрешённых origin задаётся через `CORS_ORIGINS` (через запятую).
 
-На фронтенде: «Настройки» → «Облако (ручная синхронизация)» — вход/регистрация, «Сохранить проект в облако» (создаёт или обновляет копию, `cloudId` хранится в проекте), список облачных проектов с кнопками «Загрузить»/«Удалить». Адрес API по умолчанию `/api` (тот же сервер, nginx проксирует в кластере).
+На фронтенде: «Настройки» → «Облако (ручная синхронизация)» — вход/регистрация с кодом подтверждения, «Забыли пароль?» (код из письма → новый пароль), кнопка «Войти через Google» (если провайдер настроен), «Сохранить проект в облако» (создаёт или обновляет копию, `cloudId` хранится в проекте), список облачных проектов с кнопками «Загрузить»/«Удалить». Адрес API по умолчанию `/api` (тот же сервер, nginx проксирует в кластере).
+
+### Подтверждение email, восстановление пароля, Google OAuth2
+
+Миграция `005_auth_email_and_oauth.sql`: `users.email_verified` (существующие аккаунты помечены подтверждёнными), nullable `users.password_hash` (для OAuth-аккаунтов), `users.oauth_provider`/`oauth_id` (уникальный индекс), таблицы `auth_codes` (код, назначение `verify_email`/`password_reset`, попытки, TTL) и `oauth_states` (одноразовый state).
+
+- **Коды на email** (`backend/src/codes.rs`, `backend/src/email.rs`): 6-значный код живёт 15 минут, хранится только как Argon2-хеш, одноразовый; после 5 неверных попыток сгорает; выдача нового кода заменяет старый. Регистрация создаёт неподтверждённый аккаунт и шлёт код; вход заблокирован (`403 Email not verified`) до подтверждения. Сброс пароля подтверждает владение email (аккаунт становится `email_verified`) и снимает все оставшиеся коды.
+- **Доставка писем**: SMTP через `lettre` (rustls) при заданных `SMTP_HOST`/`SMTP_PORT` (587 = STARTTLS, 465 = implicit TLS)/`SMTP_USER`/`SMTP_PASSWORD`/`SMTP_FROM`. Если `SMTP_HOST` не задан — console-транспорт: код пишется в лог бэкенда (`WARN ... code=123456`), что удобно локально. Если письмо не удалось отправить, регистрация всё равно `201` с `email_sent: false` — пользователь может запросить код повторно.
+- **Google OAuth2** (`backend/src/oauth.rs`, `routes/auth.rs`): authorization code flow на бэкенде. Включается переменными `OAUTH_GOOGLE_CLIENT_ID` + `OAUTH_GOOGLE_CLIENT_SECRET` и `PUBLIC_BASE_URL` (публичный origin приложения; `redirect_uri` по умолчанию — `${PUBLIC_BASE_URL}/api/auth/oauth/google/callback`, можно переопределить `OAUTH_GOOGLE_REDIRECT_URI`). В Google Cloud Console создайте OAuth 2.0 Client ID (Web application) и добавьте этот `redirect_uri` в Authorized redirect URIs. После callback бэкенд редиректит на `${PUBLIC_BASE_URL}/settings#oauth-token=<jwt>` (фрагмент не уходит на сервер и не попадает в access-логи; SPA читает его при старте и сразу очищает адресную строку). При ошибке — `#oauth-error=<code>`, который UI переводит в понятное сообщение. Google-подтверждённый email считается доверенным: существующий парольный аккаунт с тем же email привязывается автоматически, новый создаётся как `email_verified` без пароля.
+- **Защита**: одноразовый `state` с TTL 10 минут (таблица `oauth_states`), rate-limit в памяти (`backend/src/rate_limit.rs`): до 5 запросов кода за 15 минут на email, до 10 попыток проверки/сброса за 15 минут. Ответы `resend-code`/`forgot-password` не раскрывают существование аккаунта.
+- **Dev/e2e**: `AUTH_DEV_EXPOSE_CODES=1` добавляет в ответы регистрации/повтора/сброса поле `dev_code` — только для тестов, в проде не включать. UI показывает код подсказкой «Код (режим разработки)», если бэкенд его вернул; в обычном режиме подсказки нет.
+- **Тесты**: unit-тесты бэкенда (конфиг, генерация/хеши кодов, шаблоны писем, rate-limit, URL авторизации Google), интеграционные HTTP-тесты (`backend/src/auth_flow_tests.rs`, требуют `DATABASE_URL` или `TEST_DATABASE_URL`; в CI backend-job поднимает `postgres:16`): регистрация → код → вход, повтор кода, сгорание кода после 5 ошибок, сброс пароля, привязка OAuth-аккаунтов и одноразовость `state`; 37 unit/component-тестов фронтенда (cloud API/store, парсинг OAuth-фрагмента, формы `SettingsView.test.ts`) и 4 e2e-сценария `e2e/auth.spec.ts` (регистрация с кодом, восстановление пароля, start-редирект Google + отказ по чужому state, показ OAuth-ошибки из фрагмента).
 
 ## Деплой
 
@@ -135,7 +153,7 @@ ACME_EMAIL=admin@example.com
 ### Безопасность
 
 - `nginx.conf` + `nginx-security-headers.conf`: CSP (`script-src 'self'`, без eval), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS (эффективен на HTTPS-эндпоинте).
-- Бэкенд: `CORS_ORIGINS` вместо разрешения любых origin, проверка минимальной длины `JWT_SECRET`.
+- Бэкенд: `CORS_ORIGINS` вместо разрешения любых origin, проверка минимальной длины `JWT_SECRET`; коды подтверждения/сброса хранятся как Argon2-хеши, одноразовые, с TTL 15 минут и лимитом попыток; OAuth `state` одноразовый; `dev_code` в ответах отдаётся только при явном `AUTH_DEV_EXPOSE_CODES=1`. При деплое в прод задайте `SMTP_*`, `PUBLIC_BASE_URL` и `OAUTH_GOOGLE_*` (шаблон — `backend/.env.example`); шаблоны `deploy/` эти переменные пока не пробрасывают — их нужно добавить при выводе деплоя в прод.
 
 ## Карты производства (фаза 2)
 
@@ -159,7 +177,7 @@ SVG-генераторы (`engine/viz/svg.ts`) — чистые функции �
 
 Дополнительный тест проверяет, что упрощённая П-образная кухня (6 модулей) тоже получает смету от бэкенда.
 
-**Инфраструктура** (`playwright.config.ts`): массив `webServer` поднимает Rust-бэкенд (`cargo run`, env `DATABASE_URL`/`JWT_SECRET`/`BIND_ADDR`) и `vite preview --port 4173`; `preview.proxy` проксирует `/api` на бэкенд, поэтому тесты ходят в живой API. Для прогона против произвольного деплоя задайте `E2E_BASE_URL` (и `E2E_DATABASE_URL` при необходимости). Локально требуется запущенный Postgres (например, контейнер `fd-pg`). В CI (`.github/workflows/ci.yml`) e2e-job поднимает сервис `postgres:16` с `POSTGRES_PASSWORD=devpass`/`POSTGRES_DB=furniture`, собирает бэкенд (`cargo build`, миграции применяются при старте) и запускает Playwright. `Canvas3D` рендерит по требованию (кадр только при изменении сцены/камеры/пружин), поэтому e2e не тормозят из-за постоянного WebGL-рендера.
+**Инфраструктура** (`playwright.config.ts`): массив `webServer` поднимает Rust-бэкенд (`cargo run`, env `DATABASE_URL`/`JWT_SECRET`/`BIND_ADDR`, а также `AUTH_DEV_EXPOSE_CODES=1`, `PUBLIC_BASE_URL=http://localhost:4173` и фиктивные `OAUTH_GOOGLE_CLIENT_ID`/`OAUTH_GOOGLE_CLIENT_SECRET` для тестов входа через Google — сам Google не вызывается, проверяются start-редирект и отказ по неизвестному state; e2e `auth.spec.ts` при заданном `E2E_BASE_URL` пропускается) и `vite preview --port 4173`; `preview.proxy` проксирует `/api` на бэкенд, поэтому тесты ходят в живой API. Для прогона против произвольного деплоя задайте `E2E_BASE_URL` (и `E2E_DATABASE_URL` при необходимости). Локально требуется запущенный Postgres (например, контейнер `fd-pg`). В CI (`.github/workflows/ci.yml`) e2e-job поднимает сервис `postgres:16` с `POSTGRES_PASSWORD=devpass`/`POSTGRES_DB=furniture`, собирает бэкенд (`cargo build`, миграции применяются при старте) и запускает Playwright. `Canvas3D` рендерит по требованию (кадр только при изменении сцены/камеры/пружин), поэтому e2e не тормозят из-за постоянного WebGL-рендера.
 
 ## Каталог техники (фаза 6)
 
@@ -194,5 +212,6 @@ SVG-генераторы (`engine/viz/svg.ts`) — чистые функции �
 | 5 | Анимация и физика: пружинная физика открытия (`engine/animation/spring.ts`, полунеявный Эйлер + упор 0/1 с отскоком), спецификации открытия дверей/створок/ящиков (`openings.ts`: петля 110°–170°, ход ящика, раздвижная створка), коллизии OBB+SAT (`collision.ts`), эргономика (`ergonomics.ts`: рабочая поверхность 850–910 мм, проход ≥900 мм, коллизии при открытии), стор `stores/animation.ts`, вкладки «Анимация» и «Эргономика» в сайдбаре, e2e `openings.spec.ts` | ✅ готово |
 | 6 | Каталог техники: встроенные модели (холодильник, духовой шкаф, варочная панель, микроволновка — реальные Samsung/LG/Bosch/Electrolux/Hansa, 2 магазина РБ), модуль `appliance` с элевацией и материалами сталь/стекло/эмаль, вкладка «Техника» с фильтрами, строки `appliance:<id>` в смете (`004_appliances.sql` + бэкенд-тест), component- и e2e-тесты | ✅ готово |
 | 7 | Импорт техники по ссылке: бэкенд-прокси `POST /api/import/appliance` с whitelist хостов (SSRF-защита), парсинг schema.org JSON-LD и meta-тегов на фронтенде (`engine/appliances/import.ts`), адаптеры 5element.by/21vek.by, overlay-реестр импорта с localStorage, unit/component/e2e-тесты | ✅ готово |
+| 8 | Аутентификация: подтверждение email кодом при регистрации (SMTP через lettre + console-fallback), восстановление пароля по коду из email, вход через Google OAuth2 (authorization code flow, одноразовый state), rate-limit, миграция `005`, UI в «Настройках», unit/backend-интеграционные/e2e-тесты | ✅ готово |
 
 Тестовый слой растёт вместе с фазами: unit (Vitest) + component (`@vue/test-utils` + `happy-dom`, файл помечается `// @vitest-environment happy-dom`) + backend (`cargo test`) пишутся рядом с кодом; e2e — Playwright; полный CI (GitHub Actions) блокирует мерж при красных тестах.
