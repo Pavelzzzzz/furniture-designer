@@ -14,9 +14,12 @@ app.use(router)
 app.mount('#app')
 
 // OAuth2 callback: the backend redirects to /settings#oauth-token=... (or
-// #oauth-error=...). Read the fragment and strip it from the address bar.
+// #oauth-error=...). Read the fragment once the router has settled (its
+// initial navigation may restore the original URL) and strip it afterwards.
 const oauthCallback = parseOAuthCallback(window.location.hash)
-if (oauthCallback) {
+void router.isReady().then(() => {
+  if (!oauthCallback)
+    return
   window.history.replaceState(
     null,
     '',
@@ -27,7 +30,7 @@ if (oauthCallback) {
     void cloud.completeOAuth(oauthCallback.token)
   else if (oauthCallback.error)
     cloud.failOAuth(oauthCallback.error)
-}
+})
 
 // Register service worker for PWA
 if ('serviceWorker' in navigator) {

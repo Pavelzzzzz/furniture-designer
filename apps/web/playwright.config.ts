@@ -11,6 +11,13 @@ const backendEnv = {
   JWT_SECRET: 'e2e-jwt-secret-0123456789abcdef0123456789',
   BIND_ADDR: '127.0.0.1:3000',
   RUST_LOG: process.env.RUST_LOG ?? 'info',
+  // Dev-only: return verification/reset codes in API responses for e2e.
+  AUTH_DEV_EXPOSE_CODES: '1',
+  PUBLIC_BASE_URL: 'http://localhost:4173',
+  // Fake Google credentials: the start endpoint redirects to Google, and the
+  // e2e test intercepts that navigation without contacting the real provider.
+  OAUTH_GOOGLE_CLIENT_ID: 'e2e-google-client',
+  OAUTH_GOOGLE_CLIENT_SECRET: 'e2e-google-secret',
 }
 
 export default defineConfig({

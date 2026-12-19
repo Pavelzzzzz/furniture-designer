@@ -507,6 +507,7 @@ onMounted(() => {
           </span>
           <button
             class="btn btn-ghost btn-sm"
+            data-testid="cloud-logout"
             :disabled="cloudStore.busy"
             @click="cloudStore.logout()"
           >
