@@ -130,20 +130,43 @@ export function moduleFastenerPlan(mod: Module): ModuleFasteners {
   return plan
 }
 
-/** Проверка одной полки модуля: пролёт между боковинами vs допустимый. */
-function shelfSpanIssue(mod: Module): StructuralIssue | null {
+/** Параметры полки модуля для вкладки «Конструктор» (null — если полки нет). */
+export interface ShelfCheck {
+  /** Внутренний пролёт между боковинами, мм. */
+  spanMm: number
+  thicknessMm: number
+  /** Фактическая нагрузка кг/м (норматив по типу модуля, если не задана). */
+  loadKgPerMeter: number
+  /** Допустимый пролёт при этой нагрузке и толщине, мм. */
+  limitMm: number
+}
+
+/** Проверка полок модуля: пролёт, толщина, нагрузка и допустимый предел. */
+export function shelfCheckForModule(mod: Module): ShelfCheck | null {
   const shelves = Math.max(0, paramNum(mod.parameters.shelfCount, 0))
   if (shelves <= 0 || !CARCASS_TYPES.has(mod.type))
     return null
 
-  const thickness = paramNum(mod.parameters.thickness, 16)
-  const span = mod.dimensions.width - 2 * thickness // внутренний пролёт
-  const load = paramNum(mod.parameters.shelfLoadKgPerMeter, DEFAULT_SHELF_LOAD[mod.type] ?? SHELF_BASE_LOAD)
-  const limit = maxShelfSpanForLoad(thickness, load)
+  const thicknessMm = paramNum(mod.parameters.thickness, 16)
+  const loadKgPerMeter = paramNum(
+    mod.parameters.shelfLoadKgPerMeter,
+    DEFAULT_SHELF_LOAD[mod.type] ?? SHELF_BASE_LOAD,
+  )
+  return {
+    spanMm: mod.dimensions.width - 2 * thicknessMm,
+    thicknessMm,
+    loadKgPerMeter,
+    limitMm: maxShelfSpanForLoad(thicknessMm, loadKgPerMeter),
+  }
+}
 
-  if (span <= limit)
+/** Проверка одной полки модуля: пролёт между боковинами vs допустимый. */
+function shelfSpanIssue(mod: Module): StructuralIssue | null {
+  const check = shelfCheckForModule(mod)
+  if (!check || check.spanMm <= check.limitMm)
     return null
 
+  const { spanMm: span, thicknessMm: thickness, loadKgPerMeter: load, limitMm: limit } = check
   const severity: IssueSeverity = span > limit * 1.3 ? 'error' : 'warning'
   return {
     code: 'shelf_span',

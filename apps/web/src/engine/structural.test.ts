@@ -4,6 +4,8 @@ import {
   maxShelfSpan,
   maxShelfSpanForLoad,
   moduleFastenerPlan,
+  SHELF_BASE_LOAD,
+  shelfCheckForModule,
   structuralIssuesForProject,
 } from './structural'
 
@@ -114,5 +116,28 @@ describe('structuralIssuesForProject', () => {
   it('is silent for modules without shelves', () => {
     const mod = makeModule({ dimensions: { width: 1200, height: 720, depth: 600 }, parameters: { thickness: 16, shelfCount: 0 } })
     expect(structuralIssuesForProject([mod])).toEqual([])
+  })
+})
+
+describe('shelfCheckForModule', () => {
+  it('reports span, default load and limit for a carcass with shelves', () => {
+    const mod = makeModule({ dimensions: { width: 1000, height: 720, depth: 600 }, parameters: { thickness: 18, shelfCount: 1 } })
+    const check = shelfCheckForModule(mod)!
+    expect(check.spanMm).toBe(964) // 1000 − 2×18
+    expect(check.thicknessMm).toBe(18)
+    expect(check.loadKgPerMeter).toBe(SHELF_BASE_LOAD) // норматив по умолчанию
+    expect(check.limitMm).toBe(maxShelfSpanForLoad(18, SHELF_BASE_LOAD))
+  })
+
+  it('uses the per-module load override when set', () => {
+    const mod = makeModule({ parameters: { thickness: 16, shelfCount: 2, shelfLoadKgPerMeter: 60 } })
+    expect(shelfCheckForModule(mod)!.loadKgPerMeter).toBe(60)
+  })
+
+  it('returns null without shelves or for non-carcass types', () => {
+    expect(shelfCheckForModule(makeModule({ parameters: { shelfCount: 0, thickness: 16 } }))).toBeNull()
+    expect(shelfCheckForModule(makeModule({ type: 'appliance', parameters: { shelfCount: 2 } }))).toBeNull()
+    // Свой модуль — свободные панели, стандартная проверка полок не применяется.
+    expect(shelfCheckForModule(makeModule({ type: 'custom', parameters: { shelfCount: 2 } }))).toBeNull()
   })
 })
