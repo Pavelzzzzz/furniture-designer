@@ -173,7 +173,7 @@ function exportResult() {
               {{ alg.name }}
             </option>
           </select>
-          <p v-if="selectedInfo" class="text-sm text-gray-500">
+          <p v-if="selectedInfo" class="text-sm text-muted">
             {{ selectedInfo.description }}
           </p>
         </div>
@@ -196,7 +196,7 @@ function exportResult() {
           <div class="text-3xl font-bold">
             {{ totalParts }}
           </div>
-          <div class="text-sm text-gray-500">
+          <div class="text-sm text-muted">
             деталей
           </div>
         </div>
@@ -204,7 +204,7 @@ function exportResult() {
           <div class="text-3xl font-bold">
             {{ totalSheets }}
           </div>
-          <div class="text-sm text-gray-500">
+          <div class="text-sm text-muted">
             листов
           </div>
         </div>
@@ -212,14 +212,14 @@ function exportResult() {
           <div class="text-3xl font-bold">
             {{ totalWasteM2.toFixed(2) }}
           </div>
-          <div class="text-sm text-gray-500">
+          <div class="text-sm text-muted">
             м² отхода
           </div>
         </div>
       </div>
 
       <!-- Группы по материалу -->
-      <p v-if="materialGroups.length === 0" class="text-gray-500 mb-4">
+      <p v-if="materialGroups.length === 0" class="text-muted mb-4">
         Нет деталей для раскроя. Добавьте модули в проект.
       </p>
 
@@ -233,7 +233,7 @@ function exportResult() {
           <h3 class="font-semibold">
             {{ group.name }}
           </h3>
-          <div class="text-sm text-gray-500">
+          <div class="text-sm text-muted">
             лист {{ group.sheetSize.width }}×{{ group.sheetSize.height }} мм ·
             {{ group.result.totalSheets }} лист(ов) · утилизация
             {{ group.result.averageUtilization.toFixed(1) }}% ·
@@ -264,7 +264,7 @@ function exportResult() {
           <div class="text-3xl font-bold">
             {{ totalHoles }}
           </div>
-          <div class="text-sm text-gray-500">
+          <div class="text-sm text-muted">
             отверстий всего
           </div>
         </div>
@@ -272,7 +272,7 @@ function exportResult() {
           <div class="text-3xl font-bold">
             Ø{{ SYSTEM_32.diameter }} мм
           </div>
-          <div class="text-sm text-gray-500">
+          <div class="text-sm text-muted">
             32-я система: шаг {{ SYSTEM_32.pitch }}, первое — {{ SYSTEM_32.firstHole }} мм
           </div>
         </div>
@@ -280,19 +280,19 @@ function exportResult() {
           <div class="text-3xl font-bold">
             {{ boringCostByn.toFixed(2) }} BYN
           </div>
-          <div class="text-sm text-gray-500">
+          <div class="text-sm text-muted">
             стоимость присадки (ставка {{ projectStore.project.settings.serviceRates.boring }} BYN/отв.)
           </div>
         </div>
       </div>
 
-      <p class="text-sm text-gray-500 mb-4">
+      <p class="text-sm text-muted mb-4">
         Присадка рассчитывается по 32-й системе (EN 14793): боковины — колонна Ø5 мм
         (первое отверстие {{ SYSTEM_32.firstHole }} мм от кромки, шаг {{ SYSTEM_32.pitch }} мм);
         фасады — чашки петель Ø35 мм, глубина 12.5 мм, крайние петли в {{ HINGE_CUP.endOffset }} мм от краёв.
       </p>
 
-      <p v-if="boredParts.length === 0" class="text-gray-500">
+      <p v-if="boredParts.length === 0" class="text-muted">
         Нет деталей с присадкой. Добавьте модули в проект.
       </p>
 
@@ -306,7 +306,7 @@ function exportResult() {
           <h3 class="font-semibold">
             {{ part.name }}
           </h3>
-          <div class="text-sm text-gray-500">
+          <div class="text-sm text-muted">
             {{ part.width }}×{{ part.height }} мм · {{ part.holes.length }} отв./шт ·
             {{ part.quantity }} шт · всего {{ part.holes.length * part.quantity }}
           </div>

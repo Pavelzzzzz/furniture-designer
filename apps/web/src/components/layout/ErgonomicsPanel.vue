@@ -63,4 +63,17 @@ const issues = computed(() => checkErgonomics(projectStore.modules, anim.values)
   background: #fee2e2;
   color: #991b1b;
 }
+
+:global(.dark) .ergo-ok {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+:global(.dark) .ergo-issue.warning {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+:global(.dark) .ergo-issue.error {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
 </style>
