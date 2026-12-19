@@ -16,6 +16,10 @@ const alternativeCurrencies = CURRENCIES.filter(c => c.code !== 'BYN')
 const cloudEmail = ref('')
 const cloudPassword = ref('')
 const apiBaseInput = ref(cloudStore.apiBase)
+const verifyCode = ref('')
+const resetCode = ref('')
+const resetPasswordInput = ref('')
+const forgotMode = ref(false)
 
 function onCurrencyChange(e: Event) {
   projectStore.setProjectCurrency(
@@ -51,6 +55,60 @@ async function register() {
     cloudPassword.value = ''
 }
 
+async function verify() {
+  if (await cloudStore.verifyEmail(verifyCode.value.trim()))
+    verifyCode.value = ''
+}
+
+async function resend() {
+  await cloudStore.resendCode()
+}
+
+function cancelVerification() {
+  verifyCode.value = ''
+  cloudStore.cancelVerification()
+}
+
+function openForgot() {
+  forgotMode.value = true
+  cloudStore.clearMessages()
+}
+
+function closeForgot() {
+  forgotMode.value = false
+  cloudStore.clearMessages()
+}
+
+async function forgot() {
+  if (await cloudStore.forgotPassword(cloudEmail.value)) {
+    forgotMode.value = false
+    resetCode.value = ''
+    resetPasswordInput.value = ''
+  }
+}
+
+async function resetPassword() {
+  if (
+    await cloudStore.resetPassword(
+      resetCode.value.trim(),
+      resetPasswordInput.value,
+    )
+  ) {
+    resetCode.value = ''
+    resetPasswordInput.value = ''
+  }
+}
+
+function cancelReset() {
+  resetCode.value = ''
+  resetPasswordInput.value = ''
+  cloudStore.cancelReset()
+}
+
+function oauthGoogle() {
+  window.location.assign(cloudStore.googleAuthUrl())
+}
+
 function deleteCloudProject(id: string, name: string) {
   // eslint-disable-next-line no-alert -- нативный confirm, как в AppHeader
   if (confirm(`Удалить «${name}» из облака?`))
@@ -65,6 +123,7 @@ function formatCloudDate(iso: string) {
 onMounted(() => {
   if (cloudStore.isAuthenticated)
     void cloudStore.refreshSession()
+  void cloudStore.loadProviders()
 })
 </script>
 
@@ -224,42 +283,221 @@ onMounted(() => {
       </div>
 
       <template v-if="!cloudStore.isAuthenticated">
-        <div class="form-group">
-          <label class="form-label">Email</label>
-          <input
-            v-model="cloudEmail"
-            class="form-input"
-            type="email"
-            autocomplete="username"
-            placeholder="you@example.com"
-          >
-        </div>
-        <div class="form-group">
-          <label class="form-label">Пароль</label>
-          <input
-            v-model="cloudPassword"
-            class="form-input"
-            type="password"
-            autocomplete="current-password"
-            placeholder="Минимум 8 символов"
-          >
-        </div>
-        <div class="cloud-actions">
-          <button
-            class="btn btn-primary btn-sm"
-            :disabled="cloudStore.busy || !cloudEmail || !cloudPassword"
-            @click="login"
-          >
-            Войти
-          </button>
-          <button
-            class="btn btn-secondary btn-sm"
-            :disabled="cloudStore.busy || !cloudEmail || !cloudPassword"
-            @click="register"
-          >
-            Зарегистрироваться
-          </button>
-        </div>
+        <!-- Verification code from the registration email -->
+        <template v-if="cloudStore.pendingEmail">
+          <p class="text-sm mb-2" data-testid="verify-hint">
+            Мы отправили 6-значный код на
+            <strong>{{ cloudStore.pendingEmail }}</strong>. Введите его, чтобы
+            подтвердить email.
+          </p>
+          <div class="form-group">
+            <label class="form-label">Код подтверждения</label>
+            <input
+              v-model="verifyCode"
+              class="form-input"
+              data-testid="verify-code-input"
+              inputmode="numeric"
+              maxlength="6"
+              autocomplete="one-time-code"
+              placeholder="123456"
+              @keyup.enter="verify"
+            >
+            <p
+              v-if="cloudStore.devCode"
+              class="text-xs text-muted"
+              data-testid="dev-code"
+            >
+              Код (режим разработки): {{ cloudStore.devCode }}
+            </p>
+          </div>
+          <div class="cloud-actions">
+            <button
+              class="btn btn-primary btn-sm"
+              data-testid="verify-submit"
+              :disabled="cloudStore.busy || verifyCode.trim().length < 6"
+              @click="verify"
+            >
+              Подтвердить
+            </button>
+            <button
+              class="btn btn-secondary btn-sm"
+              data-testid="resend-code"
+              :disabled="cloudStore.busy"
+              @click="resend"
+            >
+              Выслать код ещё раз
+            </button>
+            <button
+              class="btn btn-ghost btn-sm"
+              data-testid="verify-cancel"
+              :disabled="cloudStore.busy"
+              @click="cancelVerification"
+            >
+              Отмена
+            </button>
+          </div>
+        </template>
+
+        <!-- Password reset: code from the email + new password -->
+        <template v-else-if="cloudStore.resetEmail">
+          <p class="text-sm mb-2" data-testid="reset-hint">
+            Если аккаунт <strong>{{ cloudStore.resetEmail }}</strong> существует,
+            на него отправлен код восстановления.
+          </p>
+          <div class="form-group">
+            <label class="form-label">Код из письма</label>
+            <input
+              v-model="resetCode"
+              class="form-input"
+              data-testid="reset-code-input"
+              inputmode="numeric"
+              maxlength="6"
+              autocomplete="one-time-code"
+              placeholder="123456"
+            >
+            <p
+              v-if="cloudStore.devCode"
+              class="text-xs text-muted"
+              data-testid="dev-code"
+            >
+              Код (режим разработки): {{ cloudStore.devCode }}
+            </p>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Новый пароль</label>
+            <input
+              v-model="resetPasswordInput"
+              class="form-input"
+              data-testid="reset-password-input"
+              type="password"
+              autocomplete="new-password"
+              placeholder="Минимум 8 символов"
+            >
+          </div>
+          <div class="cloud-actions">
+            <button
+              class="btn btn-primary btn-sm"
+              data-testid="reset-submit"
+              :disabled="
+                cloudStore.busy
+                  || resetCode.trim().length < 6
+                  || resetPasswordInput.length < 8
+              "
+              @click="resetPassword"
+            >
+              Сменить пароль
+            </button>
+            <button
+              class="btn btn-ghost btn-sm"
+              data-testid="reset-cancel"
+              :disabled="cloudStore.busy"
+              @click="cancelReset"
+            >
+              Отмена
+            </button>
+          </div>
+        </template>
+
+        <!-- Request a password reset code -->
+        <template v-else-if="forgotMode">
+          <div class="form-group">
+            <label class="form-label">Email</label>
+            <input
+              v-model="cloudEmail"
+              class="form-input"
+              data-testid="cloud-email"
+              type="email"
+              autocomplete="username"
+              placeholder="you@example.com"
+            >
+            <p class="text-xs text-muted">
+              Пришлём код для смены пароля на этот email.
+            </p>
+          </div>
+          <div class="cloud-actions">
+            <button
+              class="btn btn-primary btn-sm"
+              data-testid="forgot-submit"
+              :disabled="cloudStore.busy || !cloudEmail"
+              @click="forgot"
+            >
+              Выслать код восстановления
+            </button>
+            <button
+              class="btn btn-ghost btn-sm"
+              data-testid="forgot-back"
+              :disabled="cloudStore.busy"
+              @click="closeForgot"
+            >
+              Назад
+            </button>
+          </div>
+        </template>
+
+        <!-- Email + password sign-in / registration -->
+        <template v-else>
+          <div class="form-group">
+            <label class="form-label">Email</label>
+            <input
+              v-model="cloudEmail"
+              class="form-input"
+              data-testid="cloud-email"
+              type="email"
+              autocomplete="username"
+              placeholder="you@example.com"
+            >
+          </div>
+          <div class="form-group">
+            <label class="form-label">Пароль</label>
+            <input
+              v-model="cloudPassword"
+              class="form-input"
+              data-testid="cloud-password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Минимум 8 символов"
+            >
+          </div>
+          <div class="cloud-actions">
+            <button
+              class="btn btn-primary btn-sm"
+              data-testid="cloud-login"
+              :disabled="cloudStore.busy || !cloudEmail || !cloudPassword"
+              @click="login"
+            >
+              Войти
+            </button>
+            <button
+              class="btn btn-secondary btn-sm"
+              data-testid="cloud-register"
+              :disabled="cloudStore.busy || !cloudEmail || !cloudPassword"
+              @click="register"
+            >
+              Зарегистрироваться
+            </button>
+            <button
+              class="btn btn-ghost btn-sm"
+              data-testid="forgot-link"
+              :disabled="cloudStore.busy"
+              @click="openForgot"
+            >
+              Забыли пароль?
+            </button>
+          </div>
+          <template v-if="cloudStore.providers.google">
+            <div class="cloud-divider">
+              <span>или</span>
+            </div>
+            <button
+              class="btn btn-secondary btn-sm"
+              data-testid="oauth-google"
+              :disabled="cloudStore.busy"
+              @click="oauthGoogle"
+            >
+              Войти через Google
+            </button>
+          </template>
+        </template>
       </template>
 
       <template v-else>
@@ -368,6 +606,21 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
+}
+.cloud-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.cloud-divider::before,
+.cloud-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
 }
 .cloud-account {
   display: flex;
