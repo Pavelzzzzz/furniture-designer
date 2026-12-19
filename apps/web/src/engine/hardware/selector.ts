@@ -1,4 +1,5 @@
 import type { HardwareItem, Module } from '@/stores/project'
+import { moduleFastenerPlan } from '@/engine/structural'
 import { paramNum } from '@/utils/params'
 
 /**
@@ -50,21 +51,15 @@ export function selectHardwareForModule(
     }
   }
 
-  // Connectors (confirmats, eccentrics) - estimate
-  if (
-    module.type === 'cabinet'
-    || module.type === 'base_cabinet'
-    || module.type === 'wall_cabinet'
-    || module.type === 'corner_angled'
-    || module.type === 'drawer_unit'
-    || module.type === 'cargo'
-  ) {
+  // Connectors — точный расчёт из структурного движка (соединения по габаритам)
+  const fasteners = moduleFastenerPlan(module)
+  if (fasteners.confirmats > 0 || fasteners.eccentrics > 0) {
     const connectors = catalog.filter(h => h.category === 'connector' && h.compatibleWith.includes(module.type))
-    connectors.forEach((c) => {
-      // Rough estimate: 8 confirmats + 4 eccentrics per module
-      const qty = c.article.includes('CONF') ? 8 : 4
-      result.push({ item: c, quantity: qty })
-    })
+    for (const c of connectors) {
+      const qty = c.article.includes('CONF') ? fasteners.confirmats : fasteners.eccentrics
+      if (qty > 0)
+        result.push({ item: c, quantity: qty })
+    }
   }
 
   return result
