@@ -14,6 +14,12 @@ pub enum AppError {
     #[error("Unauthorized")]
     Unauthorized,
 
+    #[error("Forbidden: {0}")]
+    Forbidden(String),
+
+    #[error("Too many requests")]
+    TooManyRequests,
+
     #[error("Conflict: {0}")]
     Conflict(String),
 
@@ -45,6 +51,11 @@ impl IntoResponse for AppError {
                 )
             }
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized".into()),
+            AppError::Forbidden(s) => (StatusCode::FORBIDDEN, s),
+            AppError::TooManyRequests => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Too many requests, try again later".into(),
+            ),
             AppError::Conflict(s) => (StatusCode::CONFLICT, s),
             AppError::NotFound => (StatusCode::NOT_FOUND, "Not found".into()),
             AppError::BadRequest(s) => (StatusCode::BAD_REQUEST, s),

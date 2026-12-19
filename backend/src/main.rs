@@ -4,20 +4,25 @@ use axum::{
     Router,
 };
 use std::sync::Arc;
+use std::time::Duration;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 mod auth;
+mod codes;
 mod config;
 mod db;
+mod email;
 mod error;
 mod models;
 mod pricing;
+mod rate_limit;
 mod routes;
 
 use config::Config;
 use db::Db;
+use rate_limit::RateLimiter;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -38,12 +43,21 @@ async fn main() -> anyhow::Result<()> {
     let db = Db::connect(&config.database_url).await?;
 
     let cors = build_cors(&config.cors_origins)?;
-    let state = Arc::new(AppState { db, config });
+    let mailer = email::Mailer::from_config(&config)?;
+    let state = Arc::new(AppState {
+        db,
+        config,
+        mailer,
+        code_rate: RateLimiter::new(5, Duration::from_secs(15 * 60)),
+        verify_rate: RateLimiter::new(10, Duration::from_secs(15 * 60)),
+    });
 
     let app = Router::new()
         .route("/health", get(health))
         .route("/api/health", get(health))
         .route("/api/auth/register", post(routes::auth::register))
+        .route("/api/auth/verify-email", post(routes::auth::verify_email))
+        .route("/api/auth/resend-code", post(routes::auth::resend_code))
         .route("/api/auth/login", post(routes::auth::login))
         .route("/api/auth/me", get(routes::auth::me))
         .route(
@@ -78,6 +92,10 @@ async fn main() -> anyhow::Result<()> {
 pub struct AppState {
     pub db: Db,
     pub config: Config,
+    pub mailer: email::Mailer,
+    /// Sliding-window limits for code requests and code verification attempts.
+    pub code_rate: RateLimiter,
+    pub verify_rate: RateLimiter,
 }
 
 /// Same-origin only unless CORS_ORIGINS explicitly lists allowed origins.
