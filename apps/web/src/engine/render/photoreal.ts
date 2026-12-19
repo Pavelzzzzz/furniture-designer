@@ -59,30 +59,35 @@ export function pbrParamsForRole(
   const color = hexToNumber(material?.color, DEFAULT_COLORS[role])
   switch (role) {
     case 'handle':
+      // Хромированная ручка: высокое отражение, заметный металл.
+      return { color: 0xC6CBD1, roughness: 0.18, metalness: 1.0, textured: false }
     case 'steel':
-      // Металл: ручки/профили и корпуса техники — металлическая шероховатость.
-      return { color, roughness: role === 'steel' ? 0.28 : 0.35, metalness: 1.0, textured: false }
+      // Нержавеющая сталь техники.
+      return { color, roughness: 0.22, metalness: 1.0, textured: false }
     case 'glass':
-      // Тёмное стекло/стеклокерамика техники: гладкий диэлектрик.
-      return { color, roughness: 0.06, metalness: 0.15, textured: false }
+      // Тёмное стекло/стеклокерамика техники: гладкий диэлектрик с бликом.
+      return { color, roughness: 0.04, metalness: 0.1, textured: false }
     case 'enamel':
       // Белая эмаль корпусов техники.
-      return { color, roughness: 0.35, metalness: 0.05, textured: false }
+      return { color, roughness: 0.28, metalness: 0.04, textured: false }
     case 'front':
-      return { color, roughness: facadeRoughness(material), metalness: 0, textured: true }
+      // Фасад: чуть более гладкий и «дорогой», чем корпус.
+      return { color, roughness: Math.min(0.55, facadeRoughness(material)), metalness: 0.02, textured: true }
     case 'back':
-      return { color, roughness: 0.75, metalness: 0, textured: false }
+      return { color, roughness: 0.82, metalness: 0, textured: false }
     case 'body':
     default:
-      // ЛДСП-корпус: матовая поверхность с текстурой decorate.
-      return { color, roughness: 0.65, metalness: 0, textured: true }
+      // ЛДСП-корпус: матовая поверхность с текстурой декора.
+      return { color, roughness: 0.72, metalness: 0.02, textured: true }
   }
 }
 
 /**
- * Материал проекта, применимый к роли: фасады берут материал типа
- * facade/acrylic/glass/mdf из секции фасадов, корпус — материал ЛДСП
- * (предпочтительно defaultMaterialId).
+ * Материал проекта, применимый к роли.
+ * Корпус/спинка берут выбранный ЛДСП (defaultMaterialId) или первый ЛДСП.
+ * Фасады берут выделенный фасадный материал (mdf/acrylic/glass); если выбран
+ * именно фасадный материал — он приоритетен. Это даёт реалистичный двухтон:
+ * корпус одного декора, фасады — другого.
  */
 export function materialForRole(
   materials: Material[],
@@ -92,16 +97,24 @@ export function materialForRole(
   const byId = materials.find(m => m.id === defaultMaterialId)
   switch (role) {
     case 'front': {
+      // Если пользователь выбрал фасадный материал — применяем его.
+      if (byId && (byId.type === 'acrylic' || byId.type === 'glass' || byId.type === 'mdf'))
+        return byId
       const facades = materials.filter(
         m => m.type === 'acrylic' || m.type === 'glass' || m.type === 'mdf',
       )
-      return facades[0] ?? byId
+      if (facades[0])
+        return facades[0]
+      // Нет отдельного фасадного материала — берём выбранный/любой листовой.
+      if (byId && byId.type !== 'edge' && byId.type !== 'countertop')
+        return byId
+      return materials.find(m => m.type === 'ldsp')
     }
     case 'handle':
     case 'steel':
     case 'glass':
     case 'enamel':
-      return undefined // ручки и корпуса техники — собственные материалы, материал проекта не нужен
+      return undefined // ручки и корпуса техники — собственные материалы
     case 'body':
     case 'back':
     default:

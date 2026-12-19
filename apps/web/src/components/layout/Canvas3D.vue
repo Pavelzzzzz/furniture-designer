@@ -6,6 +6,11 @@ import type { Module } from '@/stores/project'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { applyOpening, collectModuleOpenings } from '@/engine/animation/openings'
 import { createSpring, stepSpring } from '@/engine/animation/spring'
@@ -46,6 +51,9 @@ let interiorGroup: THREE.Group | null = null
 let gridHelper: THREE.GridHelper | null = null
 let axesHelper: THREE.AxesHelper | null = null
 let interiorKey = ''
+let composer: EffectComposer | null = null
+let useComposer = false
+let groundMesh: THREE.Mesh | null = null
 
 // --- picking / dragging ---
 const raycaster = new THREE.Raycaster()
@@ -92,11 +100,12 @@ function initScene() {
   camera.lookAt(0, 1, 0)
 
   // Renderer
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
   renderer.setSize(container.value.clientWidth, container.value.clientHeight)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.0
   container.value.appendChild(renderer.domElement)
@@ -112,26 +121,39 @@ function initScene() {
   controls.target.set(0, 1, 0)
   controls.update()
 
-  // Lights
-  const ambient = new THREE.AmbientLight(0xFFFFFF, 0.6)
+  // Lights — мягкий студийный свет + тёплый контровый
+  const ambient = new THREE.AmbientLight(0xFFF7ED, 0.32)
   scene.add(ambient)
 
-  const dirLight = new THREE.DirectionalLight(0xFFFFFF, 0.8)
-  dirLight.position.set(5, 10, 7)
-  dirLight.castShadow = true
-  dirLight.shadow.mapSize.width = 2048
-  dirLight.shadow.mapSize.height = 2048
-  dirLight.shadow.camera.near = 0.5
-  dirLight.shadow.camera.far = 50
-  dirLight.shadow.camera.left = -10
-  dirLight.shadow.camera.right = 10
-  dirLight.shadow.camera.top = 10
-  dirLight.shadow.camera.bottom = -10
-  scene.add(dirLight)
+  const keyLight = new THREE.DirectionalLight(0xFFF5E6, 1.15)
+  keyLight.position.set(4.5, 7.5, 5.5)
+  keyLight.castShadow = true
+  keyLight.shadow.mapSize.width = 2048
+  keyLight.shadow.mapSize.height = 2048
+  keyLight.shadow.camera.near = 0.5
+  keyLight.shadow.camera.far = 30
+  keyLight.shadow.camera.left = -8
+  keyLight.shadow.camera.right = 8
+  keyLight.shadow.camera.top = 8
+  keyLight.shadow.camera.bottom = -8
+  keyLight.shadow.bias = -0.00015
+  keyLight.shadow.normalBias = 0.02
+  scene.add(keyLight)
 
-  const fillLight = new THREE.DirectionalLight(0xFFFFFF, 0.3)
-  fillLight.position.set(-3, 5, -2)
+  // Мягкая заполняющая тень с холодноватым оттенком
+  const fillLight = new THREE.DirectionalLight(0xE6F0FF, 0.4)
+  fillLight.position.set(-5, 4, -3)
   scene.add(fillLight)
+
+  // Контровой/подсветка фасадов сзади-сбоку
+  const rimLight = new THREE.DirectionalLight(0xFFE8CC, 0.35)
+  rimLight.position.set(-3, 3, 6)
+  scene.add(rimLight)
+
+  // Верхний полусвет для мягкости
+  const hemi = new THREE.HemisphereLight(0xFFF6E9, 0xD8CDBA, 0.18)
+  hemi.position.set(0, 10, 0)
+  scene.add(hemi)
 
   // Grid
   const grid = new THREE.GridHelper(20, 40, 0xE2E8F0, 0xF1F5F9)
@@ -144,23 +166,25 @@ function initScene() {
   scene.add(axes)
   axesHelper = axes
 
-  // Ground plane
+  // Ground plane (виден только в схематичном режиме)
   const groundGeo = new THREE.PlaneGeometry(20, 20)
   const groundMat = new THREE.MeshStandardMaterial({
     color: 0xF8FAFC,
-    roughness: 0.8,
-    metalness: 0.1,
+    roughness: 0.85,
+    metalness: 0.05,
   })
   const ground = new THREE.Mesh(groundGeo, groundMat)
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.01
   ground.receiveShadow = true
   scene.add(ground)
+  groundMesh = ground
 
   // Интерьер (пол/стены/окно) — перестраивается под габарит модулей
   interiorGroup = new THREE.Group()
   scene.add(interiorGroup)
 
+  setupPostprocessing()
   applyMode()
   animate()
 }
@@ -176,9 +200,50 @@ function animate() {
   if (controls.update())
     dirty = true
   if (dirty) {
-    renderer.render(scene, camera)
+    renderFrame()
     needsRender = false
   }
+}
+
+function renderFrame() {
+  if (useComposer && composer)
+    composer.render()
+  else
+    renderer.render(scene, camera)
+}
+
+function setupPostprocessing() {
+  disposePostprocessing()
+  // GTAO + EffectComposer gives soft contact shadows in photoreal mode.
+  // Fallback to direct render if the setup fails (e.g. unsupported context).
+  try {
+    const w = container.value?.clientWidth ?? 800
+    const h = container.value?.clientHeight ?? 600
+    // MSAA-таргет: компоузер по умолчанию рендерит без сглаживания.
+    const target = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    })
+    const c = new EffectComposer(renderer, target)
+    c.setPixelRatio(renderer.getPixelRatio())
+    c.setSize(w, h)
+    c.addPass(new RenderPass(scene, camera))
+    const gtao = new GTAOPass(scene, camera, w, h)
+    gtao.output = GTAOPass.OUTPUT.Default
+    gtao.blendIntensity = 0.55
+    gtao.updateGtaoMaterial({ radius: 0.18, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 16 })
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 16 })
+    c.addPass(gtao)
+    c.addPass(new OutputPass())
+    composer = c
+  } catch {
+    disposePostprocessing()
+  }
+}
+
+function disposePostprocessing() {
+  composer?.dispose()
+  composer = null
 }
 
 /**
@@ -266,18 +331,26 @@ function applyMode() {
   if (!scene || !renderer)
     return
   const photoreal = props.mode === 'photoreal'
-  scene.background = new THREE.Color(photoreal ? 0xEDE9E1 : 0xF8FAFC)
+  scene.background = new THREE.Color(photoreal ? 0xEEE8DD : 0xF8FAFC)
   scene.environment = photoreal ? envTexture : null
-  scene.environmentIntensity = photoreal ? 0.55 : 0
+  scene.environmentIntensity = photoreal ? 0.65 : 0
+  renderer.toneMappingExposure = photoreal ? 1.0 : 1.0
+  useComposer = photoreal && composer !== null
   if (gridHelper)
     gridHelper.visible = !photoreal
   if (axesHelper)
     axesHelper.visible = !photoreal
   if (interiorGroup)
     interiorGroup.visible = photoreal
+  if (groundMesh)
+    groundMesh.visible = !photoreal
   // Перестроить материалы модулей под режим
-  for (const group of moduleObjects.values())
+  for (const group of moduleObjects.values()) {
     group.userData.visualKey = ''
+    const edges = group.userData.edges as THREE.LineSegments | undefined
+    if (edges)
+      edges.visible = !photoreal
+  }
   syncModules()
 }
 
@@ -324,6 +397,11 @@ function rebuildInterior() {
     interiorGroup.remove(child)
     const mesh = child as THREE.Mesh
     mesh.geometry?.dispose?.()
+    const mat = mesh.material as THREE.Material | THREE.Material[] | undefined
+    if (Array.isArray(mat))
+      mat.forEach(m => m.dispose())
+    else
+      mat?.dispose?.()
   }
 
   const theme = defaultInteriorTheme()
@@ -338,11 +416,19 @@ function rebuildInterior() {
 
   // Пол: паркет
   const parquet = cachedTexture('parquet', () => makeParquetTexture(theme.floor))
-  const floorMat = new THREE.MeshStandardMaterial({
+  if (parquet) {
+    // Один тайл текстуры ≈ 2 м, чтобы планки были правдоподобного масштаба.
+    parquet.repeat.set(Math.max(1, floorW / 2), Math.max(1, floorD / 2))
+    parquet.anisotropy = renderer.capabilities.getMaxAnisotropy()
+  }
+  const floorMat = new THREE.MeshPhysicalMaterial({
     color: 0xFFFFFF,
     map: parquet ?? undefined,
-    roughness: 0.55,
+    roughness: 0.5,
     metalness: 0,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.45,
+    envMapIntensity: 0.7,
   })
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorW, floorD), floorMat)
   floor.rotation.x = -Math.PI / 2
@@ -353,7 +439,7 @@ function rebuildInterior() {
   // Стены: задняя (вдоль X) и левая (вдоль Z)
   const wallMat = new THREE.MeshStandardMaterial({
     color: theme.wall,
-    roughness: 0.9,
+    roughness: 0.92,
     metalness: 0,
   })
   const backWall = new THREE.Mesh(new THREE.PlaneGeometry(floorW, wallH), wallMat)
@@ -367,24 +453,70 @@ function rebuildInterior() {
   leftWall.receiveShadow = true
   interiorGroup.add(leftWall)
 
-  // Окно на задней стене: яркий эмиссивный плоский свет + рама
+  // Плинтусы вдоль стен — тонкая деталь, добавляющая «обжитой» вид.
+  const skirtMat = new THREE.MeshStandardMaterial({
+    color: 0xFBF8F2,
+    roughness: 0.6,
+    metalness: 0,
+  })
+  const skirtH = 0.08
+  const skirtD = 0.018
+  const backSkirt = new THREE.Mesh(new THREE.BoxGeometry(floorW, skirtH, skirtD), skirtMat)
+  backSkirt.position.set(floorCx, skirtH / 2, backZ + skirtD / 2)
+  backSkirt.castShadow = true
+  backSkirt.receiveShadow = true
+  interiorGroup.add(backSkirt)
+  const leftSkirt = new THREE.Mesh(new THREE.BoxGeometry(skirtD, skirtH, floorD), skirtMat)
+  leftSkirt.position.set(leftX + skirtD / 2, skirtH / 2, floorCz)
+  leftSkirt.castShadow = true
+  leftSkirt.receiveShadow = true
+  interiorGroup.add(leftSkirt)
+
+  // Окно на задней стене: яркий эмиссивный плоский свет + белая рама
   const winW = Math.min(1.4, floorW * 0.3)
   const winH = Math.min(1.5, wallH * 0.5)
   const winY = Math.min(1.5, wallH - winH)
+  const winCx = floorCx + (maxX - minX) * 0.2
   const win = new THREE.Mesh(
     new THREE.PlaneGeometry(winW, winH),
     new THREE.MeshBasicMaterial({ color: theme.windowLight }),
   )
-  win.position.set(floorCx + (maxX - minX) * 0.2, winY + winH / 2, backZ + 0.01)
+  win.position.set(winCx, winY + winH / 2, backZ + 0.01)
   interiorGroup.add(win)
+
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0xFFFFFF,
+    roughness: 0.5,
+    metalness: 0,
+  })
+  const frameT = 0.045
+  const frameParts: Array<[number, number, number, number]> = [
+    [winW + frameT * 2, frameT, winCx, winY + winH + frameT / 2],
+    [winW + frameT * 2, frameT, winCx, winY - frameT / 2],
+    [frameT, winH, winCx - winW / 2 - frameT / 2, winY + winH / 2],
+    [frameT, winH, winCx + winW / 2 + frameT / 2, winY + winH / 2],
+  ]
+  for (const [fw, fh, fx, fy] of frameParts) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.03), frameMat)
+    frame.position.set(fx, fy, backZ + 0.02)
+    frame.castShadow = true
+    interiorGroup.add(frame)
+  }
 
   // Фартук: кафель между столешницей и навесными (полоса на задней стене)
   const tiles = cachedTexture('tiles', () => makeTileTexture())
   if (tiles) {
     tiles.repeat.set(6, 1)
+    tiles.anisotropy = renderer.capabilities.getMaxAnisotropy()
     const backsplash = new THREE.Mesh(
       new THREE.PlaneGeometry(maxX - minX, 0.6),
-      new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.15, metalness: 0 }),
+      new THREE.MeshPhysicalMaterial({
+        map: tiles,
+        roughness: 0.15,
+        metalness: 0,
+        clearcoat: 0.4,
+        clearcoatRoughness: 0.2,
+      }),
     )
     backsplash.position.set(floorCx, 1.15, backZ + 0.005)
     interiorGroup.add(backsplash)
@@ -416,10 +548,15 @@ function createMaterial(role: VisualRole): THREE.MeshStandardMaterial {
     projectStore.project.settings.defaultMaterialId,
   )
   const params = pbrParamsForRole(role, material)
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshPhysicalMaterial({
     color: params.metalness > 0.5 ? 0xFFFFFF : params.color,
     roughness: params.roughness,
     metalness: params.metalness,
+    // Глянцевые фасады (акрил/стекло) — выраженный clearcoat, МДФ — лёгкий,
+    // матовый ЛДСП — без лакового слоя.
+    clearcoat: role === 'front' ? Math.max(0, (0.6 - params.roughness) * 1.1) : 0,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: params.metalness > 0.5 ? 1.15 : 0.85,
   })
   if (params.textured) {
     const grain = projectStore.project.settings.grainDirection
@@ -456,6 +593,7 @@ function disposeParts(group: THREE.Group) {
 /** Rebuild the module's panel meshes from its type, dimensions and parameters. */
 function buildParts(group: THREE.Group, mod: Module) {
   disposeParts(group)
+  const photoreal = props.mode === 'photoreal'
   const materialsByRole = new Map<VisualRole, THREE.MeshStandardMaterial>()
   const materials: THREE.MeshStandardMaterial[] = []
   const parts: THREE.Mesh[] = []
@@ -468,11 +606,17 @@ function buildParts(group: THREE.Group, mod: Module) {
       materialsByRole.set(b.role, material)
       materials.push(material)
     }
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(b.width / 1000, b.height / 1000, b.depth / 1000),
-      material,
-    )
+    // В фотореализме панели имеют скруглённые кромки (как реальный ЛДСП/МДФ),
+    // в схематичном режиме — строгий BoxGeometry.
+    const w = b.width / 1000
+    const h = b.height / 1000
+    const d = b.depth / 1000
+    const geometry: THREE.BufferGeometry = photoreal
+      ? roundedBox(w, h, d)
+      : new THREE.BoxGeometry(w, h, d)
+    const mesh = new THREE.Mesh(geometry, material)
     mesh.position.set(b.x / 1000, b.y / 1000, b.z / 1000)
+    mesh.rotation.y = b.rotationY ?? 0
     mesh.castShadow = true
     mesh.receiveShadow = true
     mesh.userData.moduleId = mod.id
@@ -483,6 +627,13 @@ function buildParts(group: THREE.Group, mod: Module) {
   group.userData.materials = materials
 }
 
+/** RoundedBoxGeometry с безопасным радиусом: не больше половины минимальной стороны. */
+function roundedBox(w: number, h: number, d: number): THREE.BufferGeometry {
+  const radius = Math.min(0.004, Math.min(w, h, d) / 2 - 1e-4)
+  if (radius <= 1e-4)
+    return new THREE.BoxGeometry(w, h, d)
+  return new RoundedBoxGeometry(w, h, d, 2, radius)
+}
 function applyHighlight(group: THREE.Group, selected: boolean) {
   const materials = group.userData.materials as
     THREE.MeshStandardMaterial[] | undefined
@@ -518,6 +669,7 @@ function syncModules() {
     if (!group) {
       group = new THREE.Group()
       const edges = new THREE.LineSegments()
+      edges.visible = props.mode !== 'photoreal'
       group.add(edges)
       group.userData.edges = edges
       group.userData.visualKey = ''
@@ -725,9 +877,12 @@ function onPointerCancel() {
 function onResize() {
   if (!container.value || !camera || !renderer)
     return
-  camera.aspect = container.value.clientWidth / container.value.clientHeight
+  const w = container.value.clientWidth
+  const h = container.value.clientHeight
+  camera.aspect = w / h
   camera.updateProjectionMatrix()
-  renderer.setSize(container.value.clientWidth, container.value.clientHeight)
+  renderer.setSize(w, h)
+  composer?.setSize(w, h)
   needsRender = true
 }
 
@@ -739,7 +894,7 @@ watch(() => props.mode, applyMode)
 function screenshot(): string | null {
   if (!renderer)
     return null
-  renderer.render(scene, camera)
+  renderFrame()
   return renderer.domElement.toDataURL('image/png')
 }
 
@@ -768,6 +923,7 @@ onUnmounted(() => {
   for (const tex of textureCache.values())
     tex?.dispose()
   textureCache.clear()
+  disposePostprocessing()
   envTexture?.dispose()
   pmrem?.dispose()
   controls?.dispose()

@@ -15,7 +15,8 @@ describe('pbrParamsForRole', () => {
   it('ручки — металл без текстуры', () => {
     const p = pbrParamsForRole('handle')
     expect(p.metalness).toBe(1)
-    expect(p.roughness).toBe(0.35)
+    expect(p.roughness).toBeGreaterThan(0)
+    expect(p.roughness).toBeLessThan(0.4)
     expect(p.textured).toBe(false)
   })
 
