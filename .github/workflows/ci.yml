@@ -68,6 +68,20 @@ jobs:
   backend:
     name: Backend (fmt + clippy + test)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: devpass
+          POSTGRES_DB: furniture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -82,6 +96,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+        env:
+          DATABASE_URL: postgres://postgres:devpass@127.0.0.1:5432/furniture
 
   deploy:
     name: Docker image -> GHCR

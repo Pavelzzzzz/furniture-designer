@@ -10,6 +10,8 @@ use tower_http::trace::TraceLayer;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 mod auth;
+#[cfg(test)]
+mod auth_flow_tests;
 mod codes;
 mod config;
 mod db;
@@ -57,7 +59,17 @@ async fn main() -> anyhow::Result<()> {
         verify_rate: RateLimiter::new(10, Duration::from_secs(15 * 60)),
     });
 
-    let app = Router::new()
+    let app = build_router(state).layer(cors);
+
+    let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
+    tracing::info!("Listening on {}", bind_addr);
+    axum::serve(listener, app).await?;
+
+    Ok(())
+}
+
+pub(crate) fn build_router(state: Arc<AppState>) -> Router {
+    Router::new()
         .route("/health", get(health))
         .route("/api/health", get(health))
         .route("/api/auth/register", post(routes::auth::register))
@@ -101,14 +113,7 @@ async fn main() -> anyhow::Result<()> {
             post(routes::appliance_import::import_appliance),
         )
         .layer(TraceLayer::new_for_http())
-        .layer(cors)
-        .with_state(state);
-
-    let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
-    tracing::info!("Listening on {}", bind_addr);
-    axum::serve(listener, app).await?;
-
-    Ok(())
+        .with_state(state)
 }
 
 pub struct AppState {
