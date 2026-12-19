@@ -108,7 +108,7 @@ pub fn calculate_quote(req: &QuoteRequest, book: &PriceBook) -> QuoteResponse {
                     };
                     identity_ok && thickness_ok
                 },
-                &supplier_name,
+                supplier_name,
                 |p| {
                     (
                         p.price,
@@ -143,7 +143,7 @@ pub fn calculate_quote(req: &QuoteRequest, book: &PriceBook) -> QuoteResponse {
             let variants = build_variants(
                 &book.hardware_prices,
                 |p| normalize(&p.category) == normalize(&line.category),
-                &supplier_name,
+                supplier_name,
                 |p| {
                     (
                         p.price,
@@ -182,7 +182,7 @@ pub fn calculate_quote(req: &QuoteRequest, book: &PriceBook) -> QuoteResponse {
             let variants = build_variants(
                 &book.service_rates,
                 |p| normalize(&p.service) == service,
-                &supplier_name,
+                supplier_name,
                 |p| {
                     (
                         p.price,

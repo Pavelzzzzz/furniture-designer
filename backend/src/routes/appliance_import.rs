@@ -21,12 +21,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// Хосты магазинов, страницы товаров которых разрешено загружать.
-pub const ALLOWED_IMPORT_HOSTS: &[&str] = &[
-    "5element.by",
-    "www.5element.by",
-    "21vek.by",
-    "www.21vek.by",
-];
+pub const ALLOWED_IMPORT_HOSTS: &[&str] =
+    &["5element.by", "www.5element.by", "21vek.by", "www.21vek.by"];
 
 /// Предел размера HTML страницы товара (защита памяти).
 const MAX_HTML_BYTES: usize = 4 * 1024 * 1024;
