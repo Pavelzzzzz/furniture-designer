@@ -26,7 +26,10 @@ describe('module presets', () => {
         'base_cabinet',
         'wall_cabinet',
         'corner_cabinet',
+        'corner_angled',
         'drawer',
+        'drawer_unit',
+        'cargo',
         'shelf',
         'door_swing',
         'door_sliding',
@@ -227,6 +230,54 @@ describe('buildModuleVisuals', () => {
     expect(JSON.stringify(white)).not.toBe(JSON.stringify(steel))
   })
 
+  it('renders a drawer unit with stacked fronts and handles', () => {
+    const preset = modulePreset('drawer_unit')
+    const mod = makeModule({
+      type: 'drawer_unit',
+      dimensions: preset.dimensions,
+      parameters: { ...preset.parameters, drawerCount: 3 },
+    })
+    const boxes = buildModuleVisuals(mod)
+    expect(boxes.filter(b => b.role === 'front')).toHaveLength(3)
+    expect(boxes.filter(b => b.role === 'handle')).toHaveLength(3)
+    // Ручка идёт сразу за своим фасадом — на это опирается анимация ящиков.
+    boxes.forEach((b, i) => {
+      if (b.role === 'front')
+        expect(boxes[i + 1]?.role).toBe('handle')
+    })
+  })
+
+  it('renders cargo with a full-height front and steel baskets', () => {
+    const preset = modulePreset('cargo')
+    const boxes = buildModuleVisuals(
+      makeModule({
+        type: 'cargo',
+        dimensions: preset.dimensions,
+        parameters: { ...preset.parameters, shelfCount: 4 },
+      }),
+    )
+    expect(boxes.filter(b => b.role === 'front')).toHaveLength(1)
+    expect(boxes.filter(b => b.role === 'steel').length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('renders an angled corner with a 45° diagonal front', () => {
+    const preset = modulePreset('corner_angled')
+    const boxes = buildModuleVisuals(
+      makeModule({
+        type: 'corner_angled',
+        dimensions: preset.dimensions,
+        parameters: preset.parameters,
+      }),
+    )
+    const fronts = boxes.filter(b => b.role === 'front')
+    expect(fronts).toHaveLength(1)
+    expect(fronts[0]!.rotationY).toBeCloseTo(Math.PI / 4, 6)
+    // пятиугольный корпус: диагональный фасад шире прямого крыла,
+    // а крышка/дно собраны из нескольких боксов
+    expect(fronts[0]!.width).toBeGreaterThan(600)
+    expect(boxes.filter(b => b.role === 'body').length).toBeGreaterThan(10)
+  })
+
   it('produces different geometry for every module type', () => {
     const signatures = new Set(
       MODULE_PRESETS.map(p =>
@@ -262,13 +313,19 @@ describe('buildModuleVisuals', () => {
         expect(b.depth).toBeGreaterThan(0)
         if (b.role === 'handle')
           continue // handles may protrude slightly beyond the bounds
-        expect(Math.abs(b.x) + b.width / 2).toBeLessThanOrEqual(
+        // Учтём поворот вокруг Y (диагональный фасад/крышка скошенного угла).
+        const rot = b.rotationY ?? 0
+        const cosR = Math.abs(Math.cos(rot))
+        const sinR = Math.abs(Math.sin(rot))
+        const extentX = (cosR * b.width + sinR * b.depth) / 2
+        const extentZ = (sinR * b.width + cosR * b.depth) / 2
+        expect(Math.abs(b.x) + extentX).toBeLessThanOrEqual(
           p.dimensions.width / 2 + 1e-6,
         )
         expect(Math.abs(b.y) + b.height / 2).toBeLessThanOrEqual(
           p.dimensions.height / 2 + 1e-6,
         )
-        expect(Math.abs(b.z) + b.depth / 2).toBeLessThanOrEqual(
+        expect(Math.abs(b.z) + extentZ).toBeLessThanOrEqual(
           p.dimensions.depth / 2 + 1e-6,
         )
       }

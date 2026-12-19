@@ -110,4 +110,24 @@ describe('generateAllParts', () => {
   it('returns empty list for empty input', () => {
     expect(generateAllParts([], 'mat-1')).toEqual([])
   })
+
+  it('generates parts for cargo, drawer unit and angled corner', () => {
+    const modules = [
+      makeModule({ id: 'cargo', type: 'cargo', dimensions: { width: 250, height: 2100, depth: 550 }, parameters: { thickness: 16, backThickness: 3, shelfCount: 4, doorCount: 1 } }),
+      makeModule({ id: 'unit', type: 'drawer_unit', dimensions: { width: 600, height: 850, depth: 600 }, parameters: { thickness: 16, backThickness: 3, shelfCount: 0, doorCount: 0, drawerCount: 3 } }),
+      makeModule({ id: 'angle', type: 'corner_angled', dimensions: { width: 900, height: 850, depth: 900 }, parameters: { thickness: 16, backThickness: 3, shelfCount: 1, doorCount: 1, chamfer: 500 } }),
+    ]
+    const parts = generateAllParts(modules, 'mat-1')
+
+    // Карго: корпус + 4 корзины + дверь
+    expect(parts.filter(p => p.name.startsWith('Корзина'))).toHaveLength(4)
+    // Тумба: 3 фасада + 3*(2 боковины + зад + дно)
+    expect(parts.filter(p => p.name.startsWith('Фасад ящика'))).toHaveLength(3)
+    expect(parts.filter(p => p.name.startsWith('Боковина ящика'))).toHaveLength(3)
+    expect(parts.filter(p => p.name.startsWith('Дно ящика'))).toHaveLength(3)
+    // Скошенный угол: диагональная дверь = chamfer*sqrt(2) - 6
+    // (в списке также есть дверь карго с именем «Дверь 1» — берём последнюю).
+    const doors = parts.filter(p => p.name === 'Дверь 1')
+    expect(doors.at(-1)?.width).toBeCloseTo(500 * Math.SQRT2 - 6, 1)
+  })
 })

@@ -35,6 +35,7 @@ const HINGE_CABINET_TYPES = new Set([
   'base_cabinet',
   'wall_cabinet',
   'corner_cabinet',
+  'corner_angled',
 ])
 
 const DEFAULT_HINGE_ANGLE = 110
@@ -99,6 +100,31 @@ export function collectModuleOpenings(mod: OpeningModule): OpeningSpec[] {
       kind: 'drawer',
       label: 'Ящик',
       boxIndexes: boxes.map((_, i) => i),
+      travelMm: drawerTravel(mod),
+    }]
+  }
+
+  if (mod.type === 'drawer_unit') {
+    // Тумба: каждый фасад выдвигается вместе со своей ручкой.
+    return fronts.map((panel, i) => ({
+      ...base,
+      key: `${mod.id}#${i}`,
+      kind: 'drawer' as const,
+      label: `Ящик ${i + 1}`,
+      boxIndexes: withFollowingHandle(boxes, panel),
+      travelMm: drawerTravel(mod),
+    }))
+  }
+
+  if (mod.type === 'cargo') {
+    // Карго: фасад, ручка и все корзины выдвигаются единым блоком.
+    const first = fronts[0]!
+    return [{
+      ...base,
+      key: `${mod.id}#0`,
+      kind: 'drawer',
+      label: 'Карго',
+      boxIndexes: boxes.map((_, i) => i).filter(i => i >= first),
       travelMm: drawerTravel(mod),
     }]
   }
@@ -183,8 +209,12 @@ export function applyOpening(
     const cos = Math.cos(theta)
     const sin = Math.sin(theta)
     // Ось петли — вертикаль на ребре панели в плоскости полотна.
-    const hx = panel.x + side * (panel.width / 2)
-    const hz = panel.z
+    // У диагонального фасада полотно уже повёрнуто на baseRot вокруг Y.
+    const baseRot = panel.rotationY ?? 0
+    const cosB = Math.cos(baseRot)
+    const sinB = Math.sin(baseRot)
+    const hx = panel.x + side * (panel.width / 2) * cosB
+    const hz = panel.z - side * (panel.width / 2) * sinB
     for (const i of spec.boxIndexes) {
       const b = out[i]
       if (!b)
@@ -193,7 +223,7 @@ export function applyOpening(
       const dz = b.z - hz
       b.x = hx + dx * cos + dz * sin
       b.z = hz - dx * sin + dz * cos
-      b.rotationY = theta
+      b.rotationY = (b.rotationY ?? 0) + theta
     }
     return out
   }

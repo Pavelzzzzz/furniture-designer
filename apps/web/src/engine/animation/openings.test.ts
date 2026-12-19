@@ -72,6 +72,64 @@ describe('collectModuleOpenings', () => {
     expect(spec[0]!.travelMm).toBe(Math.min(500, 500 - 40))
   })
 
+  it('returns one drawer opening per drawer of a drawer unit', () => {
+    const mod = makeModule({
+      type: 'drawer_unit',
+      dimensions: { width: 600, height: 850, depth: 600 },
+      parameters: { drawerCount: 3 },
+    })
+    const spec = collectModuleOpenings(mod)
+    expect(spec).toHaveLength(3)
+    expect(spec.every(s => s.kind === 'drawer')).toBe(true)
+    expect(spec.map(s => s.label)).toEqual(['Ящик 1', 'Ящик 2', 'Ящик 3'])
+    const boxes = buildModuleVisuals(mod)
+    for (const s of spec) {
+      expect(s.boxIndexes.map(i => boxes[i]!.role)).toEqual(['front', 'handle'])
+    }
+  })
+
+  it('pulls the cargo front, handle and all steel baskets as one block', () => {
+    const mod = makeModule({
+      type: 'cargo',
+      dimensions: { width: 250, height: 2100, depth: 550 },
+      parameters: { shelfCount: 4 },
+    })
+    const spec = collectModuleOpenings(mod)
+    expect(spec).toHaveLength(1)
+    expect(spec[0]!.kind).toBe('drawer')
+    expect(spec[0]!.label).toBe('Карго')
+    const boxes = buildModuleVisuals(mod)
+    const moving = spec[0]!.boxIndexes
+    expect(moving.some(i => boxes[i]!.role === 'front')).toBe(true)
+    expect(moving.some(i => boxes[i]!.role === 'steel')).toBe(true)
+    expect(moving.some(i => boxes[i]!.role === 'body')).toBe(false)
+  })
+
+  it('hinged diagonal door of the angled corner respects its base rotation', () => {
+    const mod = makeModule({
+      type: 'corner_angled',
+      dimensions: { width: 900, height: 850, depth: 900 },
+      parameters: { shelfCount: 1, doorCount: 1, chamfer: 500 },
+    })
+    const spec = collectModuleOpenings(mod)
+    expect(spec).toHaveLength(1)
+    expect(spec[0]!.kind).toBe('hinge')
+    const boxes = buildModuleVisuals(mod)
+    const posed = applyOpening(boxes, spec[0]!, 1)
+    const panel = boxes[spec[0]!.boxIndexes[0]!]!
+    expect(panel.rotationY).toBeCloseTo(Math.PI / 4, 6)
+    const after = posed[spec[0]!.boxIndexes[0]!]!
+    expect(after.rotationY).toBeCloseTo(Math.PI / 4 - (110 * Math.PI) / 180, 6)
+    // Петля остаётся на месте: ребро полотна не смещается.
+    const base = panel.rotationY ?? 0
+    const hingeX = panel.x - (panel.width / 2) * Math.cos(base)
+    const hingeZ = panel.z + (panel.width / 2) * Math.sin(base)
+    expect(Math.hypot(after.x - hingeX, after.z - hingeZ)).toBeCloseTo(
+      Math.hypot(panel.x - hingeX, panel.z - hingeZ),
+      6,
+    )
+  })
+
   it('collectOpenings concatenates per module', () => {
     const a = makeModule({ id: 'a', parameters: { doorCount: 2 } })
     const b = makeModule({ id: 'b', type: 'drawer', parameters: {} })

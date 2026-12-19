@@ -22,15 +22,28 @@ export function selectHardwareForModule(
   }
 
   // Drawer slides
-  if (module.type === 'drawer') {
+  if (module.type === 'drawer' || module.type === 'cargo') {
     const [firstSlide] = catalog.filter(h => h.category === 'drawer_slide' && h.compatibleWith.includes('drawer'))
     if (firstSlide) {
       result.push({ item: firstSlide, quantity: 1 }) // 1 pair per drawer
     }
   }
+  if (module.type === 'drawer_unit') {
+    const slides = catalog.filter(h => h.category === 'drawer_slide')
+    const slide = slides.find(h => h.compatibleWith.includes('drawer')) ?? slides[0]
+    if (slide) {
+      const count = Math.max(1, Math.round(paramNum(module.parameters.drawerCount, 3)))
+      result.push({ item: slide, quantity: count })
+    }
+  }
 
-  // Legs for base cabinets
-  if (module.type === 'base_cabinet') {
+  // Legs for base cabinets and corner/angled units
+  if (
+    module.type === 'base_cabinet'
+    || module.type === 'corner_cabinet'
+    || module.type === 'corner_angled'
+    || module.type === 'drawer_unit'
+  ) {
     const [firstLeg] = catalog.filter(h => h.category === 'leg' && h.compatibleWith.includes('base_cabinet'))
     if (firstLeg) {
       result.push({ item: firstLeg, quantity: 4 })
@@ -38,7 +51,14 @@ export function selectHardwareForModule(
   }
 
   // Connectors (confirmats, eccentrics) - estimate
-  if (module.type === 'cabinet' || module.type === 'base_cabinet' || module.type === 'wall_cabinet') {
+  if (
+    module.type === 'cabinet'
+    || module.type === 'base_cabinet'
+    || module.type === 'wall_cabinet'
+    || module.type === 'corner_angled'
+    || module.type === 'drawer_unit'
+    || module.type === 'cargo'
+  ) {
     const connectors = catalog.filter(h => h.category === 'connector' && h.compatibleWith.includes(module.type))
     connectors.forEach((c) => {
       // Rough estimate: 8 confirmats + 4 eccentrics per module

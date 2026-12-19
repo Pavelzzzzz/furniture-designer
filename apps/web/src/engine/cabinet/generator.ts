@@ -94,6 +94,82 @@ export function generateCabinetParts(module: Module, materialId: string): Part[]
   return parts
 }
 
+/** Размер среза скошенного углового модуля (мм) — согласован с visuals.ts. */
+function cornerChamfer(mod: Module): number {
+  const minSide = Math.min(mod.dimensions.width, mod.dimensions.depth)
+  const raw = paramNum(mod.parameters.chamfer, minSide * 0.55)
+  return Math.min(Math.max(raw, minSide * 0.25), minSide * 0.8)
+}
+
+/** Тумба с ящиками: корпус, фасады, боковины/зад/дно каждого ящика. */
+function generateDrawerUnitParts(mod: Module, materialId: string): Part[] {
+  const t = paramNum(mod.parameters.thickness, 16)
+  const backT = paramNum(mod.parameters.backThickness, 3)
+  const count = Math.max(1, Math.round(paramNum(mod.parameters.drawerCount, 3)))
+  const w = mod.dimensions.width
+  const h = mod.dimensions.height
+  const d = mod.dimensions.depth
+  const innerW = Math.max(w - 2 * t, 1)
+  const innerH = Math.max(h - 2 * t, 1)
+  const gap = 3
+  const usableH = Math.max(innerH - gap * (count - 1), count)
+  const frontH = usableH / count
+  const boxW = Math.max(innerW - 26, 50)
+  const boxD = Math.max(Math.min(d - 50, 500), 50)
+  const boxH = Math.max(Math.min(frontH - 30, 140), 40)
+  const parts: Part[] = generateCabinetParts(
+    { ...mod, parameters: { ...mod.parameters, doorCount: 0, shelfCount: 0 } },
+    materialId,
+  )
+  for (let i = 0; i < count; i++) {
+    parts.push({
+      id: crypto.randomUUID(),
+      name: `Фасад ящика ${i + 1}`,
+      width: Math.max(w - 2, 1),
+      height: frontH,
+      depth: 18,
+      materialId,
+      quantity: 1,
+      edgeBanding: { top: true, right: true, bottom: true, left: true },
+      grainDirection: 'horizontal',
+    })
+    parts.push({
+      id: crypto.randomUUID(),
+      name: `Боковина ящика ${i + 1}`,
+      width: boxD,
+      height: boxH,
+      depth: t,
+      materialId,
+      quantity: 2,
+      edgeBanding: { top: true, right: false, bottom: false, left: false },
+      grainDirection: 'horizontal',
+    })
+    parts.push({
+      id: crypto.randomUUID(),
+      name: `Задняя стенка ящика ${i + 1}`,
+      width: boxW,
+      height: boxH,
+      depth: t,
+      materialId,
+      quantity: 1,
+      edgeBanding: { top: true, right: false, bottom: false, left: false },
+      grainDirection: 'horizontal',
+    })
+    parts.push({
+      id: crypto.randomUUID(),
+      name: `Дно ящика ${i + 1}`,
+      width: boxW,
+      height: boxD,
+      depth: backT > 0 ? Math.max(Math.min(backT, 8), 3) : 6,
+      materialId,
+      quantity: 1,
+      edgeBanding: { top: false, right: false, bottom: false, left: false },
+      grainDirection: 'horizontal',
+    })
+  }
+  return parts
+}
+
 /**
  * Generate all parts from all modules in project
  */
@@ -101,13 +177,34 @@ export function generateAllParts(modules: Module[], defaultMaterialId: string): 
   const allParts: Part[] = []
 
   for (const mod of modules) {
-    if (
-      mod.type === 'cabinet'
-      || mod.type === 'base_cabinet'
-      || mod.type === 'wall_cabinet'
-      || mod.type === 'corner_cabinet'
-    ) {
-      allParts.push(...generateCabinetParts(mod, defaultMaterialId))
+    switch (mod.type) {
+      case 'cabinet':
+      case 'base_cabinet':
+      case 'wall_cabinet':
+      case 'corner_cabinet':
+        allParts.push(...generateCabinetParts(mod, defaultMaterialId))
+        break
+      case 'corner_angled': {
+        const c = cornerChamfer(mod)
+        const doorW = Math.max(c * Math.SQRT2 - 6, 1)
+        const parts = generateCabinetParts(mod, defaultMaterialId).map(p =>
+          p.name.startsWith('Дверь') ? { ...p, width: doorW } : p,
+        )
+        allParts.push(...parts)
+        break
+      }
+      case 'drawer_unit':
+        allParts.push(...generateDrawerUnitParts(mod, defaultMaterialId))
+        break
+      case 'cargo': {
+        const parts = generateCabinetParts(mod, defaultMaterialId).map(p =>
+          p.name.startsWith('Полка')
+            ? { ...p, name: p.name.replace(/^Полка/, 'Корзина') }
+            : p,
+        )
+        allParts.push(...parts)
+        break
+      }
     }
   }
 

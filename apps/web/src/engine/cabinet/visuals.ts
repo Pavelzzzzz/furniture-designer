@@ -25,6 +25,8 @@ export interface VisualBox {
   height: number
   depth: number
   role: VisualRole
+  /** Поворот вокруг вертикальной оси Y (рад), например диагональный фасад углового модуля. */
+  rotationY?: number
 }
 
 type VisualModule = Pick<Module, 'type' | 'dimensions' | 'parameters'>
@@ -41,8 +43,11 @@ function box(
   width: number,
   height: number,
   depth: number,
+  rotationY?: number,
 ): VisualBox {
-  return { x, y, z, width, height, depth, role }
+  return rotationY
+    ? { x, y, z, width, height, depth, role, rotationY }
+    : { x, y, z, width, height, depth, role }
 }
 
 /** Carcass cabinet: side panels, top/bottom, back, optional shelves and doors. */
@@ -228,6 +233,235 @@ function doorSlidingBoxes(mod: VisualModule): VisualBox[] {
   ]
 }
 
+/** Тумба с выдвижными ящиками: корпус и стопка фасадов с ручками. */
+function drawerUnitBoxes(mod: VisualModule): VisualBox[] {
+  const w = safeDim(mod.dimensions.width, 600)
+  const h = safeDim(mod.dimensions.height, 850)
+  const d = safeDim(mod.dimensions.depth, 600)
+  const params = mod.parameters
+  const t = Math.min(Math.max(paramNum(params.thickness, 16), 1), w / 4, h / 4, d / 4)
+  const backT = Math.min(Math.max(paramNum(params.backThickness, 3), 0), d / 8)
+  const count = Math.max(1, Math.round(paramNum(params.drawerCount, 3)))
+
+  const doorT = Math.min(18, d / 4)
+  const carcassD = d - doorT
+  const innerW = Math.max(w - 2 * t, 1)
+  const innerH = Math.max(h - 2 * t, 1)
+  const boxes: VisualBox[] = []
+
+  // Корпус: боковины, верх/низ, задняя стенка.
+  boxes.push(box('body', -(w / 2 - t / 2), 0, -doorT / 2, t, h, carcassD))
+  boxes.push(box('body', w / 2 - t / 2, 0, -doorT / 2, t, h, carcassD))
+  boxes.push(box('body', 0, h / 2 - t / 2, -doorT / 2, innerW, t, carcassD))
+  boxes.push(box('body', 0, -(h / 2 - t / 2), -doorT / 2, innerW, t, carcassD))
+  if (backT > 0)
+    boxes.push(box('back', 0, 0, -d / 2 + backT / 2, innerW, innerH, backT))
+
+  // Фасады ящиков стопкой сверху вниз; ручка идёт сразу за своим фасадом.
+  const gap = 3
+  const usableH = Math.max(innerH - gap * (count - 1), count)
+  const frontH = Math.max(usableH / count, 1)
+  const frontW = Math.max(w - 2, 1)
+  const frontZ = d / 2 - doorT / 2
+  const handleW = Math.max(Math.min(w * 0.55, 320), 20)
+  const handleH = Math.max(Math.min(frontH * 0.14, 18), 6)
+  const handleD = Math.max(Math.min(d / 30, 20), 4)
+  for (let i = 0; i < count; i++) {
+    const yTop = h / 2 - t - i * (frontH + gap)
+    const cy = yTop - frontH / 2
+    boxes.push(box('front', 0, cy, frontZ, frontW, frontH, doorT))
+    const inset = Math.max(Math.min(frontH * 0.08, 18), 2)
+    boxes.push(
+      box(
+        'handle',
+        0,
+        yTop - inset - handleH / 2,
+        frontZ + doorT / 2 + handleD / 2,
+        handleW,
+        handleH,
+        handleD,
+      ),
+    )
+  }
+  return boxes
+}
+
+/** Карго: узкий выдвижной пенал с фасадом, ручкой и стальными корзинами. */
+function cargoBoxes(mod: VisualModule): VisualBox[] {
+  const w = safeDim(mod.dimensions.width, 250)
+  const h = safeDim(mod.dimensions.height, 2100)
+  const d = safeDim(mod.dimensions.depth, 550)
+  const params = mod.parameters
+  const t = Math.min(Math.max(paramNum(params.thickness, 16), 1), w / 4, h / 4, d / 4)
+  const backT = Math.min(Math.max(paramNum(params.backThickness, 3), 0), d / 8)
+  const basketCount = Math.max(1, Math.round(paramNum(params.shelfCount, 4)))
+
+  const doorT = Math.min(18, d / 4)
+  const carcassD = d - doorT
+  const innerW = Math.max(w - 2 * t, 1)
+  const innerH = Math.max(h - 2 * t, 1)
+  const boxes: VisualBox[] = []
+
+  // Неподвижный корпус.
+  boxes.push(box('body', -(w / 2 - t / 2), 0, -doorT / 2, t, h, carcassD))
+  boxes.push(box('body', w / 2 - t / 2, 0, -doorT / 2, t, h, carcassD))
+  boxes.push(box('body', 0, h / 2 - t / 2, -doorT / 2, innerW, t, carcassD))
+  boxes.push(box('body', 0, -(h / 2 - t / 2), -doorT / 2, innerW, t, carcassD))
+  if (backT > 0)
+    boxes.push(box('back', 0, 0, -d / 2 + backT / 2, innerW, innerH, backT))
+
+  // Выдвижная часть: высокий фасад, ручка и корзины (индексы после фасада
+  // считаются подвижными в collectModuleOpenings).
+  const frontZ = d / 2 - doorT / 2
+  boxes.push(box('front', 0, 0, frontZ, w, h, doorT))
+  const handleW = Math.max(Math.min(12, w / 5), 4)
+  const handleH = Math.max(Math.min(h * 0.35, 600), 40)
+  const handleD = Math.max(Math.min(18, d / 20), 4)
+  const hx = w / 2 - Math.max(Math.min(w * 0.2, 40), handleW)
+  boxes.push(
+    box(
+      'handle',
+      hx,
+      0,
+      frontZ + doorT / 2 + handleD / 2,
+      handleW,
+      handleH,
+      handleD,
+    ),
+  )
+
+  const basketH = Math.min(
+    Math.max((innerH / (basketCount + 1)) * 0.3, 30),
+    140,
+    innerH / (basketCount + 1),
+  )
+  const basketW = Math.max(innerW - 12, 1)
+  const basketD = Math.max(d - doorT - backT - 20, 1)
+  const basketZ = (backT - doorT) / 2
+  const rimT = 6
+  for (let i = 1; i <= basketCount; i++) {
+    const yBase = -h / 2 + t + (innerH * i) / (basketCount + 1) - basketH / 2
+    boxes.push(box('steel', 0, yBase + 3, basketZ, basketW, 6, basketD))
+    boxes.push(
+      box(
+        'steel',
+        0,
+        yBase + basketH / 2,
+        basketZ + basketD / 2 - rimT / 2,
+        basketW,
+        basketH,
+        rimT,
+      ),
+    )
+    boxes.push(
+      box(
+        'steel',
+        0,
+        yBase + basketH / 2,
+        basketZ - basketD / 2 + rimT / 2,
+        basketW,
+        basketH,
+        rimT,
+      ),
+    )
+    boxes.push(
+      box(
+        'steel',
+        -(basketW / 2 - rimT / 2),
+        yBase + basketH / 2,
+        basketZ,
+        rimT,
+        basketH,
+        basketD,
+      ),
+    )
+    boxes.push(
+      box(
+        'steel',
+        basketW / 2 - rimT / 2,
+        yBase + basketH / 2,
+        basketZ,
+        rimT,
+        basketH,
+        basketD,
+      ),
+    )
+  }
+  return boxes
+}
+
+/**
+ * Угловой скошенный модуль: пятиугольный план с диагональным фасадом под 45°.
+ * Две стенки вдоль стен комнаты (назад и влево), срез переднего правого угла.
+ */
+function cornerAngledBoxes(mod: VisualModule): VisualBox[] {
+  const w = safeDim(mod.dimensions.width, 900)
+  const h = safeDim(mod.dimensions.height, 850)
+  const d = safeDim(mod.dimensions.depth, 900)
+  const params = mod.parameters
+  const t = Math.min(Math.max(paramNum(params.thickness, 16), 1), w / 4, h / 4, d / 4)
+  const backT = Math.min(Math.max(paramNum(params.backThickness, 3), 0), d / 8)
+  const shelfCount = Math.max(0, Math.round(paramNum(params.shelfCount, 1)))
+  const minSide = Math.min(w, d)
+  const chamferRaw = paramNum(params.chamfer, minSide * 0.55)
+  const c = Math.min(Math.max(chamferRaw, minSide * 0.25), minSide * 0.8)
+  const doorT = Math.min(18, d / 4)
+  const boxes: VisualBox[] = []
+
+  if (backT > 0)
+    boxes.push(box('back', 0, 0, -d / 2 + backT / 2, w, h, backT))
+  // Левая стенка (вдоль стены), короткая правая и передняя-левая.
+  boxes.push(box('body', -(w / 2 - t / 2), 0, 0, t, h, d))
+  boxes.push(box('body', w / 2 - t / 2, 0, -c / 2, t, h, Math.max(d - c, 1)))
+  boxes.push(box('body', -c / 2, 0, d / 2 - t / 2, Math.max(w - c, 1), h, t))
+
+  // Пятиугольные дно/крыша/полки: два прямоугольника и ступенчатый треугольник.
+  const addPlate = (y: number) => {
+    boxes.push(box('body', -c / 2, y, 0, Math.max(w - c, 1), t, d))
+    boxes.push(box('body', w / 2 - c / 2, y, -c / 2, c, t, Math.max(d - c, 1)))
+    const apexX = w / 2 - c
+    const apexZ = d / 2 - c
+    const addTriangle = (ax: number, az: number, leg: number, level: number) => {
+      if (level >= 3 || leg <= 0)
+        return
+      const half = leg / 2
+      boxes.push(box('body', ax + half / 2, y, az + half / 2, half, t, half))
+      addTriangle(ax, az + half, half, level + 1)
+      addTriangle(ax + half, az, half, level + 1)
+    }
+    addTriangle(apexX, apexZ, c, 0)
+  }
+  addPlate(h / 2 - t / 2)
+  addPlate(-(h / 2 - t / 2))
+  const innerH = Math.max(h - 2 * t, 0)
+  if (innerH > t) {
+    for (let i = 1; i <= shelfCount; i++)
+      addPlate(-h / 2 + t + (innerH * i) / (shelfCount + 1))
+  }
+
+  // Диагональный фасад под 45° внутри габарита + ручка на лицевой стороне.
+  const theta = Math.PI / 4
+  const cos = Math.cos(theta)
+  const sin = Math.sin(theta)
+  const doorW = Math.max(c * Math.SQRT2 - 6, 1)
+  const doorH = Math.max(h - 2, 1)
+  const mx = w / 2 - c / 2
+  const mz = d / 2 - c / 2
+  const doorCx = mx - sin * (doorT / 2)
+  const doorCz = mz - cos * (doorT / 2)
+  boxes.push(box('front', doorCx, 0, doorCz, doorW, doorH, doorT, theta))
+  const handleW = Math.max(Math.min(12, doorW / 6), 4)
+  const handleH = Math.max(Math.min(160, h * 0.12), 30)
+  const handleD = Math.max(Math.min(20, doorT), 4)
+  const localX = doorW / 2 - Math.max(Math.min(60, doorW / 4), handleW)
+  const localZ = doorT / 2 + handleD / 2
+  // Локальные оси повёрнутого фасада: +x → (cos, -sin), +z → (sin, cos).
+  const hx = doorCx + localX * cos + localZ * sin
+  const hz = doorCz - localX * sin + localZ * cos
+  boxes.push(box('handle', hx, 0, hz, handleW, handleH, handleD, theta))
+  return boxes
+}
+
 function paramStr(value: unknown, fallback: string): string {
   return typeof value === 'string' && value.trim() ? value.trim() : fallback
 }
@@ -380,8 +614,14 @@ export function buildModuleVisuals(mod: VisualModule): VisualBox[] {
     case 'wall_cabinet':
     case 'corner_cabinet':
       return cabinetBoxes(mod)
+    case 'corner_angled':
+      return cornerAngledBoxes(mod)
     case 'drawer':
       return drawerBoxes(mod)
+    case 'drawer_unit':
+      return drawerUnitBoxes(mod)
+    case 'cargo':
+      return cargoBoxes(mod)
     case 'shelf':
       return shelfBoxes(mod)
     case 'door_swing':
@@ -413,6 +653,8 @@ export function visualKey(mod: VisualModule): string {
     paramNum(p.backThickness, 3),
     paramNum(p.shelfCount, 0),
     paramNum(p.doorCount, 0),
+    paramNum(p.drawerCount, 0),
+    paramNum(p.chamfer, 0),
     paramStr(p.category, ''),
     paramStr(p.finish, ''),
   ].join('|')

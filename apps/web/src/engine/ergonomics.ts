@@ -18,8 +18,17 @@ export const WORKTOP_MAX_MM = 910
 /** Минимальная ширина прохода между встречными фронтами — 900 мм. */
 export const PASSAGE_MIN_MM = 900
 
-const WORKTOP_TYPES = new Set(['base_cabinet', 'corner_cabinet'])
-const ROW_TYPES = new Set(['cabinet', 'base_cabinet', 'wall_cabinet', 'corner_cabinet', 'drawer'])
+const WORKTOP_TYPES = new Set(['base_cabinet', 'corner_cabinet', 'drawer_unit', 'corner_angled'])
+const ROW_TYPES = new Set([
+  'cabinet',
+  'base_cabinet',
+  'wall_cabinet',
+  'corner_cabinet',
+  'corner_angled',
+  'drawer',
+  'drawer_unit',
+  'cargo',
+])
 
 type ErgonomicsModule = Pick<
   Module,
