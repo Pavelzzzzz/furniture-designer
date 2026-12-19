@@ -175,6 +175,7 @@ describe('inferCategory', () => {
     expect(inferCategory('Микроволновая печь Samsung MS23K3513AK')).toBe('microwave')
     expect(inferCategory('Духовой шкаф Bosch HBF014BR0M')).toBe('oven')
     expect(inferCategory('Варочная панель индукционная')).toBe('hob')
+    expect(inferCategory('Мойка кухонная нержавеющая Franke')).toBe('sink')
   })
 
   it('falls back to fridge for unknown text', () => {
@@ -225,6 +226,7 @@ describe('defaultDimensions', () => {
     expect(defaultDimensions('oven')).toEqual({ width: 595, height: 595, depth: 560 })
     expect(defaultDimensions('hob')).toEqual({ width: 590, height: 50, depth: 510 })
     expect(defaultDimensions('microwave')).toEqual({ width: 480, height: 270, depth: 350 })
+    expect(defaultDimensions('sink')).toEqual({ width: 780, height: 200, depth: 440 })
   })
 })
 

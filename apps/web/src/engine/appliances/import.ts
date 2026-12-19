@@ -170,6 +170,8 @@ const CATEGORY_RULES: Array<{ category: ApplianceCategory, re: RegExp }> = [
   { category: 'microwave', re: /микроволн|свч|microwave/i },
   { category: 'oven', re: /духов|пиролит|oven/i },
   { category: 'hob', re: /варочн|индукц|\bhob\b|cooktop/i },
+  // Мойка — последним правилом, чтобы не перехватывать названия другой техники.
+  { category: 'sink', re: /мойк|кухонн\w*\s+чаш|sink/i },
 ]
 
 /**
@@ -265,6 +267,8 @@ export function defaultDimensions(category: ApplianceCategory): { width: number,
       return { width: 590, height: 50, depth: 510 }
     case 'microwave':
       return { width: 480, height: 270, depth: 350 }
+    case 'sink':
+      return { width: 780, height: 200, depth: 440 }
   }
 }
 

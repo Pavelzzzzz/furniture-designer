@@ -12,7 +12,7 @@
 
 import { getImportedModels } from './imported'
 
-export type ApplianceCategory = 'fridge' | 'microwave' | 'hob' | 'oven'
+export type ApplianceCategory = 'fridge' | 'microwave' | 'hob' | 'oven' | 'sink'
 
 /** Цвет/отделка корпуса — влияет на роль материала в 3D-визуалах. */
 export type ApplianceFinish = 'white' | 'steel' | 'black'
@@ -66,6 +66,7 @@ export const APPLIANCE_CATEGORIES: readonly ApplianceCategoryMeta[] = [
   { id: 'oven', label: 'Духовые шкафы', singular: 'Духовой шкаф', icon: '🔥' },
   { id: 'hob', label: 'Варочные панели', singular: 'Варочная панель', icon: '🍳' },
   { id: 'microwave', label: 'Микроволновки', singular: 'Микроволновка', icon: '📻' },
+  { id: 'sink', label: 'Мойки', singular: 'Мойка', icon: '🚰' },
 ]
 
 /** Элевация по умолчанию (низ корпуса над полом, мм). */
@@ -74,6 +75,8 @@ export const APPLIANCE_ELEVATION: Record<ApplianceCategory, number> = {
   oven: 750,
   hob: 850,
   microwave: 1350,
+  // Мойка ставится под столешницу: борт чаши (~200 мм) на уровне верха напольных модулей.
+  sink: 650,
 }
 
 const STORE_5ELEMENT = { storeId: '5element', storeName: '5element.by', url: 'https://5element.by' } as const
@@ -245,6 +248,41 @@ export const APPLIANCE_CATALOG: readonly ApplianceModel[] = [
     powerW: 700,
     features: ['5 уровней мощности', 'Таймер'],
     offers: [offer(STORE_5ELEMENT, 279), offer(STORE_21VEK, 269)],
+  },
+
+  // === Мойки ===
+  {
+    id: 'franke-amf-7845-1b',
+    category: 'sink',
+    brand: 'Franke',
+    model: 'AMF 7845-1B',
+    name: 'Мойка Franke AMF 7845-1B',
+    dimensions: { width: 780, height: 200, depth: 440 },
+    finish: 'steel',
+    features: ['Врезная', 'Нержавеющая сталь', 'Шумопоглощение'],
+    offers: [offer(STORE_5ELEMENT, 219), offer(STORE_21VEK, 235)],
+  },
+  {
+    id: 'omo-kristo-78',
+    category: 'sink',
+    brand: 'Omo',
+    model: 'Kristo 78',
+    name: 'Мойка Omo Kristo 78',
+    dimensions: { width: 780, height: 200, depth: 440 },
+    finish: 'steel',
+    features: ['Врезная', 'Нержавеющая сталь', 'Заглушка в комплекте'],
+    offers: [offer(STORE_5ELEMENT, 149), offer(STORE_21VEK, 139)],
+  },
+  {
+    id: 'elba-verona-74',
+    category: 'sink',
+    brand: 'Elba',
+    model: 'Verona 74',
+    name: 'Мойка Elba Verona 74',
+    dimensions: { width: 740, height: 190, depth: 430 },
+    finish: 'steel',
+    features: ['Врезная', 'Нержавеющая сталь', 'Компактная чаша'],
+    offers: [offer(STORE_5ELEMENT, 165), offer(STORE_21VEK, 159)],
   },
 ]
 

@@ -121,7 +121,7 @@ export const MODULE_PRESETS: readonly ModulePreset[] = [
     type: 'cargo',
     label: 'Карго',
     icon: '🧺',
-    dimensions: { width: 250, height: 2100, depth: 550 },
+    dimensions: { width: 250, height: 2100, depth: 600 },
     elevation: 0,
     parameters: {
       thickness: 16,

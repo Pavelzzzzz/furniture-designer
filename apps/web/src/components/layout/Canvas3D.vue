@@ -511,13 +511,13 @@ function rebuildInterior() {
     interiorGroup.add(frame)
   }
 
-  // Фартук: кафель между столешницей и навесными (полоса на задней стене)
+  // Фартук: кафель между столешницей (0.85 м) и низом навесных (1.40 м).
   const tiles = cachedTexture('tiles', () => makeTileTexture())
   if (tiles) {
     tiles.repeat.set(6, 1)
     tiles.anisotropy = renderer.capabilities.getMaxAnisotropy()
     const backsplash = new THREE.Mesh(
-      new THREE.PlaneGeometry(maxX - minX, 0.6),
+      new THREE.PlaneGeometry(maxX - minX, 0.55),
       new THREE.MeshPhysicalMaterial({
         map: tiles,
         roughness: 0.15,
@@ -526,7 +526,7 @@ function rebuildInterior() {
         clearcoatRoughness: 0.2,
       }),
     )
-    backsplash.position.set(floorCx, 1.15, backZ + 0.005)
+    backsplash.position.set(floorCx, 0.85 + 0.55 / 2, backZ + 0.005)
     interiorGroup.add(backsplash)
   }
 }
@@ -539,6 +539,7 @@ const ROLE_COLORS: Record<VisualRole, number> = {
   steel: 0xB8BEC4,
   glass: 0x1A1D21,
   enamel: 0xF2F1EC,
+  counter: 0x9CA3AF,
 }
 const HIGHLIGHT_COLOR = 0x2563EB
 

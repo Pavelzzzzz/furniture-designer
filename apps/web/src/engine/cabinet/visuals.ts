@@ -11,6 +11,8 @@ export type VisualRole =
   | 'steel'
   | 'glass'
   | 'enamel'
+  /** Столешница над напольными модулями (постформинг/керамика/кварц). */
+  | 'counter'
 
 /**
  * Axis-aligned box in module-local coordinates (mm).
@@ -581,6 +583,20 @@ function microwaveBoxes(w: number, h: number, d: number, shell: VisualRole): Vis
   ]
 }
 
+/** Кухонная мойка: чаша из нержавейки со стенками и сливным отверстием. */
+function sinkBoxes(w: number, h: number, d: number): VisualBox[] {
+  const wall = Math.min(Math.max(Math.min(w, d) * 0.04, 6), 20) // толщина стенок чаши
+  const drain = Math.min(Math.max(Math.min(w, d) * 0.12, 30), 90) // диаметр слива
+  return [
+    box('steel', 0, -h / 2 + wall / 2, 0, w, wall, d), // дно чаши
+    box('steel', -w / 2 + wall / 2, 0, 0, wall, h, d), // левая стенка
+    box('steel', w / 2 - wall / 2, 0, 0, wall, h, d), // правая стенка
+    box('steel', 0, 0, -d / 2 + wall / 2, w - wall * 2, h, wall), // задняя стенка
+    box('steel', 0, 0, d / 2 - wall / 2, w - wall * 2, h, wall), // передняя стенка
+    box('handle', 0, -h / 2 + wall + 1.5, 0, drain, 3, drain), // сливное отверстие
+  ]
+}
+
 /** Бытовая техника из каталога: геометрия зависит от категории и отделки. */
 function applianceBoxes(mod: VisualModule): VisualBox[] {
   const w = safeDim(mod.dimensions.width, 594)
@@ -595,6 +611,8 @@ function applianceBoxes(mod: VisualModule): VisualBox[] {
       return hobBoxes(w, h, d)
     case 'microwave':
       return microwaveBoxes(w, h, d, shell)
+    case 'sink':
+      return sinkBoxes(w, h, d)
     case 'oven':
     default:
       return ovenBoxes(w, h, d)
@@ -605,9 +623,39 @@ function applianceBoxes(mod: VisualModule): VisualBox[] {
  * Build the composed 3D representation of a module as local boxes:
  * cabinets get a carcass with shelves and doors, a drawer gets a front and
  * an open box, a shelf is a single board, doors are thin panels, and an
- * appliance is modelled by category (fridge/oven/hob/microwave).
+ * appliance is modelled by category (fridge/oven/hob/microwave/sink).
  */
+/** Типы напольных модулей, над которыми кладётся столешница. */
+const COUNTER_TYPES = new Set([
+  'base_cabinet',
+  'corner_cabinet',
+  'corner_angled',
+  'drawer_unit',
+  'cargo',
+])
+
+/**
+ * Сплоская плита столешницы поверх модуля: занимает верхнюю часть габарита
+ * (внутри границ — тесты containment), по всей ширине и глубине, так что
+ * соседние модули образуют непрерывную рабочую поверхность.
+ */
+function counterSlabBox(mod: VisualModule): VisualBox {
+  const w = safeDim(mod.dimensions.width, 800)
+  const h = safeDim(mod.dimensions.height, 2400)
+  const d = safeDim(mod.dimensions.depth, 600)
+  // Толщина ~38 мм (постформинг), но не больше 1/6 высоты модуля.
+  const t = Math.min(38, Math.max(12, h / 6))
+  return box('counter', 0, h / 2 - t / 2, 0, w, t, d)
+}
+
 export function buildModuleVisuals(mod: VisualModule): VisualBox[] {
+  const boxes = moduleCoreBoxes(mod)
+  if (COUNTER_TYPES.has(mod.type))
+    boxes.push(counterSlabBox(mod))
+  return boxes
+}
+
+function moduleCoreBoxes(mod: VisualModule): VisualBox[] {
   switch (mod.type) {
     case 'cabinet':
     case 'base_cabinet':

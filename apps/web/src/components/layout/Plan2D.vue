@@ -65,8 +65,22 @@ function updateStrokeWidths() {
   for (const [id, rect] of rects) {
     rect.set({ strokeWidth: (id === selectedId ? 2 : 1) / zoom })
   }
-  for (const label of labels.values()) {
-    label.set({ fontSize: 12 / zoom })
+  // Подписи не должны перекрывать соседей: шрифт уменьшается по ширине
+  // модуля и скрывается, если подпись всё равно не влезает (отдалённый план).
+  for (const [id, rect] of rects) {
+    const label = labels.get(id)
+    if (!label)
+      continue
+    const availW = (rect.width ?? 0) * zoom
+    const availH = (rect.height ?? 0) * zoom
+    const chars = Math.max(String(label.text ?? '').length, 1)
+    // ~0.62 — средняя ширина символа при font-size 12px.
+    const fitPx = Math.min(12, availW / (0.62 * chars))
+    if (fitPx >= 7 && availH >= 14) {
+      label.set({ visible: true, fontSize: fitPx / zoom })
+    } else {
+      label.set({ visible: false })
+    }
   }
   if (floorRect)
     floorRect.set({ strokeWidth: 1 / zoom })

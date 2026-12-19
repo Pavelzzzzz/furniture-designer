@@ -7,7 +7,8 @@ import { expect, type Page, test } from '@playwright/test'
  * Витринная кухня: все ключевые типы модулей в одном проекте.
  *
  * Состав: скошенный угловой (45°), классический угловой, тумба с ящиками,
- * два карго, напольные и навесные шкафы, высокий шкаф и полка.
+ * два карго, напольные и навесные шкафы, высокий шкаф и полка, мойка и
+ * варочная панель из каталога техники.
  * Сборка идёт через UI, детали считаются движком, смета — живым бэкендом.
  * При SHOWCASE_SCREENSHOTS=1 сохраняет скриншоты в docs/showcase/.
  */
@@ -21,11 +22,20 @@ const SAVE_SHOTS = process.env.SHOWCASE_SCREENSHOTS === '1'
 interface Placement {
   palette: string
   x: number
+  /** Не задаём — тогда высота модуля остаётся как добавил палитра/каталог. */
   y?: number
   z: number
   rotY?: number
   width?: number
 }
+
+/** Техника из каталога: id модели и позиция (высота берётся из элевации). */
+const APPLIANCES: Array<{ id: string, x: number, z: number, rotY?: number }> = [
+  // Мойка над напольным шкафом (x=300), борт под столешницей.
+  { id: 'franke-amf-7845-1b', x: 300, z: -1250 },
+  // Варочная панель над левым рядом (фронты в +X).
+  { id: 'bosch-pue611bb1e', x: -1300, z: -100, rotY: 90 },
+]
 
 /**
  * План (мм): X вправо, Z вниз, фронты смотрят в +Z (поворот 90° — в +X).
@@ -62,7 +72,8 @@ async function setModule(page: Page, index: number, p: Placement) {
   await page.getByTestId('sidebar-tab-properties').click()
   await page.getByTestId('prop-x').fill(String(p.x))
   await page.getByTestId('prop-z').fill(String(p.z))
-  await page.getByTestId('prop-y').fill(String(p.y ?? 0))
+  if (p.y !== undefined)
+    await page.getByTestId('prop-y').fill(String(p.y))
   await page.getByTestId('prop-roty').fill(String(p.rotY ?? 0))
   if (p.width !== undefined)
     await page.getByTestId('prop-width').fill(String(p.width))
@@ -91,12 +102,21 @@ test('витринная кухня: разные модули, раскрой, 
   for (const mod of MODULES)
     await page.getByTestId(`palette-add-${mod.palette}`).click()
 
+  // --- Техника: мойка и варочная панель из каталога ---
+  await page.getByTestId('sidebar-tab-appliances').click()
+  for (const a of APPLIANCES)
+    await page.getByTestId(`appliance-add-${a.id}`).click()
+
   // --- Расстановка во вкладке «Свойства» ---
-  for (let i = 0; i < MODULES.length; i++)
-    await setModule(page, i, MODULES[i]!)
+  const all = [
+    ...MODULES.map(m => ({ x: m.x, y: m.y, z: m.z, rotY: m.rotY, width: m.width })),
+    ...APPLIANCES.map(a => ({ x: a.x, y: undefined as number | undefined, z: a.z, rotY: a.rotY, width: undefined })),
+  ]
+  for (let i = 0; i < all.length; i++)
+    await setModule(page, i, all[i]!)
 
   await page.getByTestId('sidebar-tab-tree').click()
-  await expect(page.locator('.tree-item')).toHaveCount(MODULES.length)
+  await expect(page.locator('.tree-item')).toHaveCount(all.length)
   const treeText = (await page.locator('.tree').textContent()) ?? ''
   for (const label of ['Угловой скошенный', 'Тумба с ящиками', 'Карго', 'Угловой'])
     expect(treeText).toContain(label)

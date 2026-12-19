@@ -22,6 +22,7 @@ const DEFAULT_COLORS: Record<VisualRole, number> = {
   steel: 0xB8BEC4,
   glass: 0x1A1D21,
   enamel: 0xF2F1EC,
+  counter: 0x7E8590,
 }
 
 function hexToNumber(color: string | undefined, fallback: number): number {
@@ -70,6 +71,9 @@ export function pbrParamsForRole(
     case 'enamel':
       // Белая эмаль корпусов техники.
       return { color, roughness: 0.28, metalness: 0.04, textured: false }
+    case 'counter':
+      // Столешница (постформинг/кварц/керамика): гладкая, лёгкий блик, без текстуры ЛДСП.
+      return { color, roughness: 0.25, metalness: 0.05, textured: false }
     case 'front':
       // Фасад: чуть более гладкий и «дорогой», чем корпус.
       return { color, roughness: Math.min(0.55, facadeRoughness(material)), metalness: 0.02, textured: true }
@@ -115,6 +119,12 @@ export function materialForRole(
     case 'glass':
     case 'enamel':
       return undefined // ручки и корпуса техники — собственные материалы
+    case 'counter': {
+      // Столешница берёт выбранный материал типа countertop или первый из проекта.
+      if (byId?.type === 'countertop')
+        return byId
+      return materials.find(m => m.type === 'countertop')
+    }
     case 'body':
     case 'back':
     default:

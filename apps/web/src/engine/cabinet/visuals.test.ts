@@ -184,6 +184,7 @@ describe('buildModuleVisuals', () => {
       oven: { width: 594, height: 595, depth: 570 },
       hob: { width: 592, height: 51, depth: 522 },
       microwave: { width: 489, height: 275, depth: 377 },
+      sink: { width: 780, height: 200, depth: 440 },
     }
     const signatures = new Set<string>()
     for (const [category, dimensions] of Object.entries(byCategory)) {
@@ -201,6 +202,10 @@ describe('buildModuleVisuals', () => {
       } else if (category === 'hob') {
         expect(boxes.filter(b => b.role === 'steel')).toHaveLength(4)
         expect(boxes.filter(b => b.role === 'glass')).toHaveLength(1)
+      } else if (category === 'sink') {
+        // Чаша: дно + четыре стенки из нержавейки и тёмный слив.
+        expect(boxes.filter(b => b.role === 'steel')).toHaveLength(5)
+        expect(boxes.some(b => b.role === 'handle')).toBe(true)
       } else {
         expect(boxes.some(b => b.role === 'glass'), category).toBe(true)
         expect(boxes.some(b => b.role === 'handle'), category).toBe(true)

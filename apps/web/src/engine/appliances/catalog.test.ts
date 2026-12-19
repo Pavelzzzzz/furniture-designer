@@ -72,6 +72,11 @@ describe('appliance catalog data', () => {
           expect(m.dimensions.width).toBeLessThanOrEqual(650)
           expect(m.dimensions.depth).toBeLessThanOrEqual(450)
           break
+        case 'sink':
+          // Чаша мойки: широкая, неглубокая (высота габарита — глубина чаши).
+          expect(m.dimensions.width).toBeGreaterThanOrEqual(500)
+          expect(m.dimensions.height).toBeLessThanOrEqual(300)
+          break
       }
     }
   })
