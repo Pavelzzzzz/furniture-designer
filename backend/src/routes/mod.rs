@@ -1,3 +1,4 @@
+pub mod appliance_import;
 pub mod auth;
 pub mod export;
 pub mod nesting;

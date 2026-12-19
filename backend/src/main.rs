@@ -60,6 +60,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/export/:format", post(routes::export::export))
         .route("/api/prices", get(routes::pricing::get_prices))
         .route("/api/quote", post(routes::pricing::quote))
+        .route(
+            "/api/import/appliance",
+            post(routes::appliance_import::import_appliance),
+        )
         .layer(TraceLayer::new_for_http())
         .layer(cors)
         .with_state(state);

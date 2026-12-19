@@ -22,6 +22,9 @@ pub enum AppError {
 
     #[error("Bad request: {0}")]
     BadRequest(String),
+
+    #[error("Upstream error: {0}")]
+    BadGateway(String),
 }
 
 impl IntoResponse for AppError {
@@ -45,6 +48,7 @@ impl IntoResponse for AppError {
             AppError::Conflict(s) => (StatusCode::CONFLICT, s),
             AppError::NotFound => (StatusCode::NOT_FOUND, "Not found".into()),
             AppError::BadRequest(s) => (StatusCode::BAD_REQUEST, s),
+            AppError::BadGateway(s) => (StatusCode::BAD_GATEWAY, s),
         };
 
         (status, Json(json!({ "error": msg }))).into_response()
