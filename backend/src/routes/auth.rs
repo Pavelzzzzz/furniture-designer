@@ -219,6 +219,89 @@ struct LoginUser {
     email_verified: bool,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ResetPasswordRequest {
+    pub email: String,
+    pub code: String,
+    pub password: String,
+}
+
+/// Sends a password reset code. Unknown emails get the same response so
+/// account existence is not disclosed.
+pub async fn forgot_password(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<EmailRequest>,
+) -> AppResult<Json<CodeSentResponse>> {
+    let email = normalize_email(&body.email)?;
+    if !state.code_rate.check(&format!("code:{email}")) {
+        return Err(AppError::TooManyRequests);
+    }
+
+    let exists: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE lower(email) = $1")
+        .bind(&email)
+        .fetch_optional(state.db.pool())
+        .await?;
+    if exists.is_none() {
+        return Ok(Json(CodeSentResponse {
+            sent: true,
+            dev_code: None,
+        }));
+    }
+
+    let (_, dev_code) = issue_and_send(&state, &email, CodePurpose::PasswordReset).await?;
+    Ok(Json(CodeSentResponse {
+        sent: true,
+        dev_code,
+    }))
+}
+
+/// Sets a new password after verifying the reset code and logs the user in.
+/// A successful reset also proves email ownership, so the email is marked verified.
+pub async fn reset_password(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<ResetPasswordRequest>,
+) -> AppResult<Json<AuthResponse>> {
+    let email = normalize_email(&body.email)?;
+    validate_password(&body.password)?;
+    let code = body.code.trim().to_string();
+    if code.is_empty() || code.len() > 12 {
+        return Err(AppError::BadRequest("Invalid or expired code".into()));
+    }
+    if !state.verify_rate.check(&format!("verify:{email}")) {
+        return Err(AppError::TooManyRequests);
+    }
+
+    let valid =
+        codes::consume_code(state.db.pool(), &email, CodePurpose::PasswordReset, &code).await?;
+    if !valid {
+        return Err(AppError::BadRequest("Invalid or expired code".into()));
+    }
+
+    let password_hash =
+        auth::hash_password(&body.password).map_err(|e| AppError::Internal(e.to_string()))?;
+    let user: Option<UserDto> = sqlx::query_as(
+        r#"UPDATE users SET password_hash = $2, email_verified = TRUE
+           WHERE lower(email) = $1
+           RETURNING id, email, created_at"#,
+    )
+    .bind(&email)
+    .bind(&password_hash)
+    .fetch_optional(state.db.pool())
+    .await?;
+    let Some(user) = user else {
+        return Err(AppError::BadRequest("Invalid or expired code".into()));
+    };
+
+    // No other outstanding code (e.g. an old verification one) survives a reset.
+    sqlx::query("DELETE FROM auth_codes WHERE email = $1")
+        .bind(&email)
+        .execute(state.db.pool())
+        .await?;
+
+    let token = issue_token(&state, user.id)?;
+    Ok(Json(AuthResponse { token, user }))
+}
+
 pub async fn login(
     State(state): State<Arc<AppState>>,
     Json(body): Json<AuthRequest>,

@@ -58,6 +58,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/auth/register", post(routes::auth::register))
         .route("/api/auth/verify-email", post(routes::auth::verify_email))
         .route("/api/auth/resend-code", post(routes::auth::resend_code))
+        .route(
+            "/api/auth/forgot-password",
+            post(routes::auth::forgot_password),
+        )
+        .route(
+            "/api/auth/reset-password",
+            post(routes::auth::reset_password),
+        )
         .route("/api/auth/login", post(routes::auth::login))
         .route("/api/auth/me", get(routes::auth::me))
         .route(
