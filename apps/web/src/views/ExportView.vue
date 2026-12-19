@@ -13,6 +13,7 @@ import {
   exportPartsCSV,
 } from '@/engine/export/exporters'
 import { exportGLB } from '@/engine/export/glb'
+import { exportInstructionPdf } from '@/engine/export/instructionPdf'
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { formatPrice } from '@/engine/pricing/currency'
 import { materialRowKey } from '@/engine/pricing/quote'
@@ -293,6 +294,20 @@ function exportHW() {
   )
   uiStore.addToast('success', 'Ведомость фурнитуры выгружена')
 }
+
+async function exportInstruction() {
+  if (projectStore.modules.length === 0) {
+    uiStore.addToast('warning', 'Нет модулей для инструкции сборки')
+    return
+  }
+  try {
+    await exportInstructionPdf(projectStore.modules, projectStore.project.name)
+    uiStore.addToast('success', 'PDF-инструкция сборки выгружена')
+  } catch (e) {
+    console.error('Instruction PDF failed:', e)
+    uiStore.addToast('error', 'Ошибка экспорта PDF-инструкции')
+  }
+}
 </script>
 
 <template>
@@ -354,6 +369,24 @@ function exportHW() {
         </p>
         <button class="btn btn-secondary btn-sm" @click="exportGLBfile">
           Скачать GLB
+        </button>
+      </div>
+
+      <div class="panel export-card">
+        <div class="export-card-icon">
+          ▦
+        </div>
+        <h3>Инструкция сборки (PDF)</h3>
+        <p class="text-muted text-sm">
+          Разнесённые схемы каждого модуля с подписями деталей и ведомостью
+          крепежа — по странице на модуль.
+        </p>
+        <button
+          class="btn btn-secondary btn-sm"
+          data-testid="export-instruction-pdf"
+          @click="exportInstruction"
+        >
+          Скачать PDF
         </button>
       </div>
     </div>

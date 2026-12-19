@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted } from 'vue'
 import ToastContainer from '@/components/feedback/ToastContainer.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
+import AssemblyModal from '@/components/layout/AssemblyModal.vue'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
@@ -92,6 +93,7 @@ onUnmounted(() => {
       <router-view />
     </main>
 
+    <AssemblyModal />
     <ToastContainer />
   </div>
 </template>

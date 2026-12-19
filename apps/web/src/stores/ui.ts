@@ -20,6 +20,8 @@ export const useUIStore = defineStore('ui', () => {
     | 'ergonomics'
     | 'constructor'
   >('modules')
+  /** Модуль, для которого открыта модалка схемы сборки (null — закрыта). */
+  const assemblyModuleId = ref<string | null>(null)
   const theme = ref<'light' | 'dark'>('light')
   const language = ref<'ru' | 'en'>('ru')
   const toasts = ref<
@@ -64,6 +66,10 @@ export const useUIStore = defineStore('ui', () => {
     localStorage.setItem('theme', t)
   }
 
+  function openAssembly(moduleId: string | null) {
+    assemblyModuleId.value = moduleId
+  }
+
   function initTheme() {
     const saved = localStorage.getItem('theme') as typeof theme.value | null
     if (saved)
@@ -77,6 +83,8 @@ export const useUIStore = defineStore('ui', () => {
     showSidebar,
     activeTab,
     sidebarTab,
+    assemblyModuleId,
+    openAssembly,
     theme,
     language,
     toasts,

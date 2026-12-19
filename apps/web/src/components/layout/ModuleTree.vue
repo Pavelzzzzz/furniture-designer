@@ -42,6 +42,14 @@ function removeModule(id: string) {
           mod.dimensions.depth
         }}</span>
         <button
+          class="tree-assembly"
+          title="Схема сборки"
+          :data-testid="`assembly-open-${mod.id}`"
+          @click.stop="uiStore.openAssembly(mod.id)"
+        >
+          ⛶
+        </button>
+        <button
           class="tree-del"
           title="Удалить"
           @click.stop="removeModule(mod.id)"
@@ -106,6 +114,7 @@ function removeModule(id: string) {
   font-size: 10px;
   color: var(--color-text-muted);
 }
+.tree-assembly,
 .tree-del {
   opacity: 0;
   border: none;
@@ -114,6 +123,7 @@ function removeModule(id: string) {
   color: var(--color-danger-text);
   font-size: 12px;
 }
+.tree-item:hover .tree-assembly,
 .tree-item:hover .tree-del {
   opacity: 1;
 }
