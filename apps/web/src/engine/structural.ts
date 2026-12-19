@@ -1,0 +1,176 @@
+import type { Module } from '@/stores/project'
+import { paramNum } from '@/utils/params'
+
+/**
+ * Конструктор (структурный движок): точные расчёты крепежа по соединениям
+ * корпуса и проверки полк на прогиб. Заменяет грубую оценку «8 конфирматов
+ * + 4 эксцентрика» в hardware/selector.ts и питает вкладку «Конструктор».
+ */
+
+export type IssueSeverity = 'warning' | 'error'
+
+export interface StructuralIssue {
+  code: string
+  severity: IssueSeverity
+  moduleId?: string
+  moduleName?: string
+  /** Текст для пользователя (русский). */
+  message: string
+}
+
+/** Точный план крепежа модуля по его соединениям. */
+export interface ModuleFasteners {
+  confirmats: number // Конфирмат 7×50 — углы корпуса
+  eccentrics: number // Экцентрик 15мм — съёмные соединения высоких корпусов
+  hinges: number // Петли на фасадах
+  slides: number // Направляющие ящиков (по одной паре на ящик)
+  shelfPins: number // Полкодержатели под регулируемые полки
+  wallAnchors: number // Кронштейны подвеса навесных модулей
+}
+
+/** Типы, у которых есть корпус из боковин/дна/крышки. */
+const CARCASS_TYPES = new Set([
+  'cabinet',
+  'base_cabinet',
+  'wall_cabinet',
+  'corner_cabinet',
+  'corner_angled',
+  'drawer_unit',
+  'cargo',
+])
+
+/** Нормативная нагрузка на полку по назначению модуля (кг/м). */
+const DEFAULT_SHELF_LOAD: Record<string, number> = {
+  cabinet: 30, // посуда
+  base_cabinet: 30,
+  wall_cabinet: 25,
+  corner_cabinet: 30,
+  corner_angled: 30,
+  cargo: 15, // корзины лёгкие
+}
+
+/** Базовый норматив, на который рассчитаны пределы пролёта (кг/м). */
+export const SHELF_BASE_LOAD = 30
+
+/**
+ * Предел пролёта полки для толщины ЛДСП при нагрузке SHELF_BASE_LOAD.
+ * Прогиб ∝ q·L⁴/t³, поэтому допустимый пролёт при другой нагрузке:
+ * L = L₀·(q₀/q)^¼ — жёсткость растёт как куб толщины, нагрузка линейна.
+ */
+export function maxShelfSpan(thicknessMm: number): number {
+  if (thicknessMm >= 25) return 1100
+  if (thicknessMm >= 18) return 1000
+  return 900 // 16 мм и тоньше — с запасом для посуды ~30 кг/м
+}
+
+/** Допустимый пролёт полки с учётом фактической нагрузки (кг/м). */
+export function maxShelfSpanForLoad(thicknessMm: number, loadKgPerMeter: number): number {
+  const q = Math.max(loadKgPerMeter, 1)
+  return Math.round(maxShelfSpan(thicknessMm) * Math.pow(SHELF_BASE_LOAD / q, 0.25))
+}
+
+/** Конфирматов на одно соединение «боковина ↔ крышка/дно» по глубине корпуса. */
+function confirmatsPerJoint(depthMm: number): number {
+  return Math.min(4, Math.max(2, Math.round(depthMm / 150)))
+}
+
+/** Петель на фасад: переиспользуем правило из boring.ts (3 для высоких). */
+function hingesForDoorHeight(doorHeightMm: number): number {
+  return doorHeightMm > 2000 ? 3 : 2
+}
+
+/** Кронштейны подвеса навесного модуля: не меньше 4, больше — при ширине. */
+function wallAnchorsFor(widthMm: number): number {
+  const points = Math.min(3, Math.max(1, Math.ceil(widthMm / 500)))
+  return Math.max(4, points * 2)
+}
+
+/** Точный план крепежа одного модуля (нули для техники и дверей). */
+export function moduleFastenerPlan(mod: Module): ModuleFasteners {
+  const plan: ModuleFasteners = {
+    confirmats: 0,
+    eccentrics: 0,
+    hinges: 0,
+    slides: 0,
+    shelfPins: 0,
+    wallAnchors: 0,
+  }
+
+  // Техника и полки-пролёты крепежа по корпусу не имеют.
+  if (!CARCASS_TYPES.has(mod.type) && mod.type !== 'door_swing')
+    return plan
+
+  if (CARCASS_TYPES.has(mod.type)) {
+    // Четыре угловых соединения: крышка и дно с каждой боковиной.
+    plan.confirmats = 4 * confirmatsPerJoint(mod.dimensions.depth)
+    // Экцентрики — только в высоких корпусах со съёмными элементами (Шкаф, Карго).
+    if (mod.type === 'cabinet' || mod.type === 'cargo')
+      plan.eccentrics = 4
+    const shelves = Math.max(0, paramNum(mod.parameters.shelfCount, 0))
+    plan.shelfPins = shelves * 4 // по два полкодержателя на каждый конец полки… с запасом на задние
+  }
+
+  if (mod.type === 'wall_cabinet')
+    plan.wallAnchors = wallAnchorsFor(mod.dimensions.width)
+
+  const doors = Math.max(0, paramNum(mod.parameters.doorCount, 0))
+  if (doors > 0 || mod.type === 'door_swing')
+    plan.hinges = doors * hingesForDoorHeight(mod.dimensions.height)
+
+  if (mod.type === 'drawer_unit')
+    plan.slides = Math.max(1, Math.round(paramNum(mod.parameters.drawerCount, 3)))
+  if (mod.type === 'cargo')
+    plan.slides = Math.max(1, Math.round(paramNum(mod.parameters.shelfCount, 4)) // корзина на направляющих
+      || 1)
+
+  return plan
+}
+
+/** Проверка одной полки модуля: пролёт между боковинами vs допустимый. */
+function shelfSpanIssue(mod: Module): StructuralIssue | null {
+  const shelves = Math.max(0, paramNum(mod.parameters.shelfCount, 0))
+  if (shelves <= 0 || !CARCASS_TYPES.has(mod.type))
+    return null
+
+  const thickness = paramNum(mod.parameters.thickness, 16)
+  const span = mod.dimensions.width - 2 * thickness // внутренний пролёт
+  const load = paramNum(mod.parameters.shelfLoadKgPerMeter, DEFAULT_SHELF_LOAD[mod.type] ?? SHELF_BASE_LOAD)
+  const limit = maxShelfSpanForLoad(thickness, load)
+
+  if (span <= limit)
+    return null
+
+  const severity: IssueSeverity = span > limit * 1.3 ? 'error' : 'warning'
+  return {
+    code: 'shelf_span',
+    severity,
+    moduleId: mod.id,
+    moduleName: mod.name,
+    message: `«${mod.name}»: пролёт полки ${Math.round(span)} мм превышает допустимый `
+      + `${limit} мм (ЛДСП ${thickness} мм при ${Math.round(load)} кг/м). `
+      + 'Уменьшите ширину, добавьте стойку или увеличьте толщину до 25 мм.',
+  }
+}
+
+/** Все структурные замечания проекта для вкладки «Конструктор». */
+export function structuralIssuesForProject(modules: Module[]): StructuralIssue[] {
+  const issues: StructuralIssue[] = []
+  for (const mod of modules) {
+    const span = shelfSpanIssue(mod)
+    if (span)
+      issues.push(span)
+
+    // Навесной модуль без запаса по креплению — напоминание о кронштейнах.
+    if (mod.type === 'wall_cabinet' && mod.dimensions.width >= 1000) {
+      issues.push({
+        code: 'wide_wall_cabinet',
+        severity: 'warning',
+        moduleId: mod.id,
+        moduleName: mod.name,
+        message: `«${mod.name}»: широкий навесной модуль (${mod.dimensions.width} мм) — `
+          + `используйте не менее ${wallAnchorsFor(mod.dimensions.width)} точек подвеса.`,
+      })
+    }
+  }
+  return issues
+}
