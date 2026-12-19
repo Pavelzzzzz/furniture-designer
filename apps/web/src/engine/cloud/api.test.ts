@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cloudApi, CloudApiError, normalizeApiBase } from './api'
+import { cloudApi, CloudApiError, normalizeApiBase, oauthStartUrl } from './api'
 
 describe('normalizeApiBase', () => {
   it('defaults to /api and trims trailing slashes', () => {
@@ -99,6 +99,70 @@ describe('cloudApi', () => {
     await expect(
       cloudApi.deleteProject('/api', 'tok', 'p1'),
     ).resolves.toBeUndefined()
+  })
+
+  it('posts the email verification code and returns a session', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          token: 'tok',
+          user: { id: 'u1', email: 'a@b.c', created_at: '2026-01-01' },
+        }),
+        { status: 200 },
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await cloudApi.verifyEmail('/api', 'a@b.c', '123456')
+    expect(res.token).toBe('tok')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/verify-email',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ email: 'a@b.c', code: '123456' }),
+      }),
+    )
+  })
+
+  it('sends password reset requests', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ sent: true, dev_code: '654321' }), {
+        status: 200,
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const forgot = await cloudApi.forgotPassword('/api/', 'a@b.c')
+    expect(forgot.dev_code).toBe('654321')
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/forgot-password',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ email: 'a@b.c' }),
+      }),
+    )
+
+    await cloudApi.resetPassword('/api', 'a@b.c', '654321', 'newpassword')
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/auth/reset-password',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          email: 'a@b.c',
+          code: '654321',
+          password: 'newpassword',
+        }),
+      }),
+    )
+  })
+
+  it('builds the OAuth start URL next to the API base', () => {
+    expect(oauthStartUrl('/api', 'google')).toBe(
+      '/api/auth/oauth/google/start',
+    )
+    expect(oauthStartUrl('https://host/api/', 'google')).toBe(
+      'https://host/api/auth/oauth/google/start',
+    )
   })
 
   it('maps network failures to a friendly CloudApiError', async () => {

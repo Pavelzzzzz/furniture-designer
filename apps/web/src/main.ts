@@ -1,14 +1,33 @@
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import App from './App.vue'
+import { parseOAuthCallback } from './engine/cloud/oauth'
 import router from './router'
+import { useCloudStore } from './stores/cloud'
 import './polyfills'
 import './styles/main.css'
 
+const pinia = createPinia()
 const app = createApp(App)
-app.use(createPinia())
+app.use(pinia)
 app.use(router)
 app.mount('#app')
+
+// OAuth2 callback: the backend redirects to /settings#oauth-token=... (or
+// #oauth-error=...). Read the fragment and strip it from the address bar.
+const oauthCallback = parseOAuthCallback(window.location.hash)
+if (oauthCallback) {
+  window.history.replaceState(
+    null,
+    '',
+    window.location.pathname + window.location.search,
+  )
+  const cloud = useCloudStore(pinia)
+  if (oauthCallback.token)
+    void cloud.completeOAuth(oauthCallback.token)
+  else if (oauthCallback.error)
+    cloud.failOAuth(oauthCallback.error)
+}
 
 // Register service worker for PWA
 if ('serviceWorker' in navigator) {

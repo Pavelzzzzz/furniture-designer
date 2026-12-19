@@ -62,24 +62,121 @@ afterEach(() => {
 })
 
 describe('cloud store auth', () => {
-  it('registers, stores the session and loads projects', async () => {
+  it('register starts email verification without opening a session', async () => {
     mockFetch({
       'POST /api/auth/register': () => ({
         status: 201,
-        body: { token: 'tok', user: USER },
+        body: {
+          email: 'alice@example.com',
+          verification_required: true,
+          email_sent: true,
+          dev_code: '123456',
+        },
+      }),
+    })
+    const cloud = useCloudStore()
+    expect(await cloud.register('alice@example.com', 'password123')).toBe(true)
+    expect(cloud.isAuthenticated).toBe(false)
+    expect(cloud.pendingEmail).toBe('alice@example.com')
+    expect(cloud.devCode).toBe('123456')
+    expect(cloud.status).toContain('Код подтверждения отправлен')
+  })
+
+  it('verifyEmail completes the session and loads projects', async () => {
+    mockFetch({
+      'POST /api/auth/register': () => ({
+        status: 201,
+        body: {
+          email: 'alice@example.com',
+          verification_required: true,
+          email_sent: true,
+          dev_code: '123456',
+        },
+      }),
+      'POST /api/auth/verify-email': body => ({
+        body: {
+          token: body.code === '123456' ? 'tok' : 'wrong',
+          user: USER,
+        },
       }),
       'GET /api/projects': () => ({ body: [] }),
     })
     const cloud = useCloudStore()
-    expect(await cloud.register('alice@example.com', 'password123')).toBe(true)
+    await cloud.register('alice@example.com', 'password123')
+    expect(await cloud.verifyEmail('123456')).toBe(true)
     expect(cloud.isAuthenticated).toBe(true)
     expect(cloud.token).toBe('tok')
-    expect(cloud.user?.email).toBe('alice@example.com')
+    expect(cloud.pendingEmail).toBeNull()
+    expect(cloud.devCode).toBeNull()
+    expect(cloud.status).toBe('Email подтверждён')
 
     const persisted = JSON.parse(
       globalThis.localStorage.getItem('furniture-cloud')!,
     )
     expect(persisted.token).toBe('tok')
+  })
+
+  it('verifyEmail reports an invalid code and stays logged out', async () => {
+    mockFetch({
+      'POST /api/auth/register': () => ({
+        status: 201,
+        body: {
+          email: 'alice@example.com',
+          verification_required: true,
+          email_sent: true,
+        },
+      }),
+      'POST /api/auth/verify-email': () => ({
+        status: 400,
+        body: { error: 'Invalid or expired code' },
+      }),
+    })
+    const cloud = useCloudStore()
+    await cloud.register('alice@example.com', 'password123')
+    expect(await cloud.verifyEmail('000000')).toBe(false)
+    expect(cloud.isAuthenticated).toBe(false)
+    expect(cloud.error).toBe('Неверный или просроченный код')
+  })
+
+  it('resendCode refreshes the dev code and status', async () => {
+    mockFetch({
+      'POST /api/auth/register': () => ({
+        status: 201,
+        body: {
+          email: 'alice@example.com',
+          verification_required: true,
+          email_sent: false,
+          dev_code: '111111',
+        },
+      }),
+      'POST /api/auth/resend-code': () => ({
+        body: { sent: true, dev_code: '222222' },
+      }),
+    })
+    const cloud = useCloudStore()
+    await cloud.register('alice@example.com', 'password123')
+    expect(cloud.status).toContain('письмо не отправлено')
+    expect(await cloud.resendCode()).toBe(true)
+    expect(cloud.devCode).toBe('222222')
+    expect(cloud.status).toContain('Код отправлен повторно')
+  })
+
+  it('login on an unverified account resends the code and opens verification', async () => {
+    mockFetch({
+      'POST /api/auth/login': () => ({
+        status: 403,
+        body: { error: 'Email not verified' },
+      }),
+      'POST /api/auth/resend-code': () => ({
+        body: { sent: true, dev_code: '654321' },
+      }),
+    })
+    const cloud = useCloudStore()
+    expect(await cloud.login('alice@example.com', 'password123')).toBe(false)
+    expect(cloud.isAuthenticated).toBe(false)
+    expect(cloud.pendingEmail).toBe('alice@example.com')
+    expect(cloud.devCode).toBe('654321')
+    expect(cloud.error).toContain('не подтверждён')
   })
 
   it('sets an error on failed login and stays logged out', async () => {
@@ -92,7 +189,7 @@ describe('cloud store auth', () => {
     const cloud = useCloudStore()
     expect(await cloud.login('alice@example.com', 'wrongpass')).toBe(false)
     expect(cloud.isAuthenticated).toBe(false)
-    expect(cloud.error).toBe('Unauthorized')
+    expect(cloud.error).toBe('Неверный email или пароль')
   })
 
   it('logout clears session and persisted token', async () => {
@@ -134,6 +231,93 @@ describe('cloud store auth', () => {
     await cloud.refreshSession()
     expect(cloud.isAuthenticated).toBe(false)
     expect(cloud.error).toContain('Сессия истекла')
+  })
+})
+
+describe('cloud store password reset', () => {
+  it('requests a reset code and signs in after setting a new password', async () => {
+    mockFetch({
+      'POST /api/auth/forgot-password': () => ({
+        body: { sent: true, dev_code: '111222' },
+      }),
+      'POST /api/auth/reset-password': body => ({
+        body: {
+          token: body.password === 'newpassword' ? 'tok2' : 'bad',
+          user: USER,
+        },
+      }),
+      'GET /api/projects': () => ({ body: [] }),
+    })
+    const cloud = useCloudStore()
+    expect(await cloud.forgotPassword('alice@example.com')).toBe(true)
+    expect(cloud.resetEmail).toBe('alice@example.com')
+    expect(cloud.devCode).toBe('111222')
+    expect(cloud.status).toContain('код восстановления отправлен')
+
+    expect(await cloud.resetPassword('111222', 'newpassword')).toBe(true)
+    expect(cloud.resetEmail).toBeNull()
+    expect(cloud.devCode).toBeNull()
+    expect(cloud.token).toBe('tok2')
+    expect(cloud.isAuthenticated).toBe(true)
+    expect(cloud.status).toBe('Пароль изменён')
+  })
+
+  it('resetPassword without a requested code reports an error', async () => {
+    const cloud = useCloudStore()
+    expect(await cloud.resetPassword('111222', 'newpassword')).toBe(false)
+    expect(cloud.error).toBe('Сначала запросите код восстановления')
+  })
+})
+
+describe('cloud store oauth', () => {
+  it('completeOAuth stores the session for the fragment token', async () => {
+    mockFetch({
+      'GET /api/auth/me': () => ({ body: USER }),
+      'GET /api/projects': () => ({ body: [] }),
+    })
+    const cloud = useCloudStore()
+    expect(await cloud.completeOAuth('oauth-tok')).toBe(true)
+    expect(cloud.token).toBe('oauth-tok')
+    expect(cloud.user?.email).toBe('alice@example.com')
+    expect(cloud.isAuthenticated).toBe(true)
+    expect(cloud.status).toBe('Вход через Google выполнен')
+  })
+
+  it('completeOAuth drops the token when /auth/me rejects it', async () => {
+    mockFetch({
+      'GET /api/auth/me': () => ({
+        status: 401,
+        body: { error: 'Unauthorized' },
+      }),
+    })
+    const cloud = useCloudStore()
+    expect(await cloud.completeOAuth('bad-tok')).toBe(false)
+    expect(cloud.isAuthenticated).toBe(false)
+    expect(cloud.token).toBeNull()
+    expect(cloud.error).toBe('Неверный email или пароль')
+  })
+
+  it('loadProviders reads backend capabilities and exposes the start URL', async () => {
+    mockFetch({
+      'GET /api/auth/providers': () => ({ body: { google: true } }),
+    })
+    const cloud = useCloudStore()
+    await cloud.loadProviders()
+    expect(cloud.providers.google).toBe(true)
+    expect(cloud.googleAuthUrl()).toBe('/api/auth/oauth/google/start')
+  })
+
+  it('loadProviders falls back to disabled providers', async () => {
+    mockFetch({})
+    const cloud = useCloudStore()
+    await cloud.loadProviders()
+    expect(cloud.providers.google).toBe(false)
+  })
+
+  it('failOAuth maps the backend error code to a readable message', () => {
+    const cloud = useCloudStore()
+    cloud.failOAuth('access_denied')
+    expect(cloud.error).toBe('Вход через Google отменён')
   })
 })
 

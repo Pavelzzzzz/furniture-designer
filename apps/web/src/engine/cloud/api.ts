@@ -17,6 +17,24 @@ export interface CloudAuthResponse {
   user: CloudUser
 }
 
+export interface CloudRegisterResponse {
+  email: string
+  verification_required: boolean
+  email_sent: boolean
+  /** Present only on dev/e2e backends (AUTH_DEV_EXPOSE_CODES). */
+  dev_code?: string
+}
+
+export interface CloudCodeSentResponse {
+  sent: boolean
+  /** Present only on dev/e2e backends (AUTH_DEV_EXPOSE_CODES). */
+  dev_code?: string
+}
+
+export interface CloudProviders {
+  google: boolean
+}
+
 export class CloudApiError extends Error {
   status: number
 
@@ -72,12 +90,39 @@ export async function request<T>(
   return (await res.json()) as T
 }
 
+/** URL that starts the OAuth2 redirect flow on the backend. */
+export function oauthStartUrl(base: string, provider: 'google'): string {
+  return `${normalizeApiBase(base)}/auth/oauth/${provider}/start`
+}
+
 export const cloudApi = {
   register: (base: string, email: string, password: string) =>
-    request<CloudAuthResponse>(base, '/auth/register', {
+    request<CloudRegisterResponse>(base, '/auth/register', {
       method: 'POST',
       body: { email, password },
     }),
+  verifyEmail: (base: string, email: string, code: string) =>
+    request<CloudAuthResponse>(base, '/auth/verify-email', {
+      method: 'POST',
+      body: { email, code },
+    }),
+  resendCode: (base: string, email: string) =>
+    request<CloudCodeSentResponse>(base, '/auth/resend-code', {
+      method: 'POST',
+      body: { email },
+    }),
+  forgotPassword: (base: string, email: string) =>
+    request<CloudCodeSentResponse>(base, '/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+    }),
+  resetPassword: (base: string, email: string, code: string, password: string) =>
+    request<CloudAuthResponse>(base, '/auth/reset-password', {
+      method: 'POST',
+      body: { email, code, password },
+    }),
+  providers: (base: string) =>
+    request<CloudProviders>(base, '/auth/providers'),
   login: (base: string, email: string, password: string) =>
     request<CloudAuthResponse>(base, '/auth/login', {
       method: 'POST',

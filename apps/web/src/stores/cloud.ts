@@ -1,10 +1,22 @@
-import type { CloudProject, CloudUser } from '@/engine/cloud/api'
+import type { CloudAuthResponse, CloudProject, CloudProviders, CloudUser } from '@/engine/cloud/api'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { cloudApi, CloudApiError, normalizeApiBase } from '@/engine/cloud/api'
+import { cloudApi, CloudApiError, normalizeApiBase, oauthStartUrl } from '@/engine/cloud/api'
+import { oauthErrorMessage } from '@/engine/cloud/oauth'
 import { useProjectStore } from './project'
 
 const STORAGE_KEY = 'furniture-cloud'
+
+/** Friendly Russian messages for the API error strings users can hit. */
+const API_ERROR_MESSAGES: Record<string, string> = {
+  'Invalid email': 'Некорректный email',
+  'Password must be 8-128 characters long': 'Пароль должен быть от 8 до 128 символов',
+  'Email already registered': 'Этот email уже зарегистрирован',
+  'Unauthorized': 'Неверный email или пароль',
+  'Invalid or expired code': 'Неверный или просроченный код',
+  'Too many requests, try again later': 'Слишком много попыток — попробуйте позже',
+  'Email not verified': 'Email не подтверждён',
+}
 
 interface PersistedCloud {
   apiBase: string
@@ -43,7 +55,7 @@ function loadPersisted(): PersistedCloud {
 
 function describeError(e: unknown): string {
   if (e instanceof CloudApiError)
-    return e.message
+    return API_ERROR_MESSAGES[e.message] ?? e.message
   if (e instanceof Error)
     return e.message
   return 'Неизвестная ошибка'
@@ -58,6 +70,13 @@ export const useCloudStore = defineStore('cloud', () => {
   const busy = ref(false)
   const error = ref<string | null>(null)
   const status = ref<string | null>(null)
+  /** Email waiting for the verification code from registration. */
+  const pendingEmail = ref<string | null>(null)
+  /** Email waiting for the password reset code. */
+  const resetEmail = ref<string | null>(null)
+  /** Dev/e2e only: code returned by a backend with AUTH_DEV_EXPOSE_CODES. */
+  const devCode = ref<string | null>(null)
+  const providers = ref<CloudProviders>({ google: false })
 
   const isAuthenticated = computed(() => Boolean(token.value && user.value))
 
@@ -102,21 +121,79 @@ export const useCloudStore = defineStore('cloud', () => {
     }
   }
 
+  async function loadSession(res: CloudAuthResponse) {
+    token.value = res.token
+    user.value = res.user
+    persist()
+    projects.value = await cloudApi.listProjects(apiBase.value, res.token)
+  }
+
   function logout() {
     token.value = null
     user.value = null
     projects.value = []
+    pendingEmail.value = null
+    resetEmail.value = null
+    devCode.value = null
     persist()
   }
 
+  function cancelVerification() {
+    pendingEmail.value = null
+    devCode.value = null
+    clearMessages()
+  }
+
+  function cancelReset() {
+    resetEmail.value = null
+    devCode.value = null
+    clearMessages()
+  }
+
+  /**
+   * Starts registration: the backend creates an unverified account and emails
+   * a code, so the session begins only after `verifyEmail`.
+   */
   async function register(email: string, password: string): Promise<boolean> {
     const ok = await run(async () => {
       const res = await cloudApi.register(apiBase.value, email, password)
-      token.value = res.token
-      user.value = res.user
-      persist()
-      projects.value = await cloudApi.listProjects(apiBase.value, res.token)
-      status.value = 'Регистрация выполнена'
+      pendingEmail.value = res.email
+      devCode.value = res.dev_code ?? null
+      status.value = res.email_sent
+        ? `Код подтверждения отправлен на ${res.email}`
+        : `Аккаунт создан, но письмо не отправлено — запросите код повторно`
+      return true
+    })
+    return ok ?? false
+  }
+
+  async function verifyEmail(code: string): Promise<boolean> {
+    const email = pendingEmail.value
+    if (!email) {
+      error.value = 'Нет email для подтверждения'
+      return false
+    }
+    const ok = await run(async () => {
+      const res = await cloudApi.verifyEmail(apiBase.value, email, code)
+      await loadSession(res)
+      pendingEmail.value = null
+      devCode.value = null
+      status.value = 'Email подтверждён'
+      return true
+    })
+    return ok ?? false
+  }
+
+  async function resendCode(): Promise<boolean> {
+    const email = pendingEmail.value
+    if (!email) {
+      error.value = 'Нет email для подтверждения'
+      return false
+    }
+    const ok = await run(async () => {
+      const res = await cloudApi.resendCode(apiBase.value, email)
+      devCode.value = res.dev_code ?? null
+      status.value = `Код отправлен повторно на ${email}`
       return true
     })
     return ok ?? false
@@ -124,15 +201,99 @@ export const useCloudStore = defineStore('cloud', () => {
 
   async function login(email: string, password: string): Promise<boolean> {
     const ok = await run(async () => {
-      const res = await cloudApi.login(apiBase.value, email, password)
-      token.value = res.token
-      user.value = res.user
-      persist()
-      projects.value = await cloudApi.listProjects(apiBase.value, res.token)
-      status.value = 'Вход выполнен'
+      try {
+        const res = await cloudApi.login(apiBase.value, email, password)
+        await loadSession(res)
+        pendingEmail.value = null
+        resetEmail.value = null
+        devCode.value = null
+        status.value = 'Вход выполнен'
+        return true
+      } catch (e) {
+        if (e instanceof CloudApiError && e.status === 403) {
+          // Unverified account: resend the code and switch to the verification form.
+          pendingEmail.value = email
+          try {
+            const sent = await cloudApi.resendCode(apiBase.value, email)
+            devCode.value = sent.dev_code ?? null
+            error.value = 'Email не подтверждён — код отправлен повторно'
+          } catch {
+            error.value = 'Email не подтверждён — запросите код повторно'
+          }
+          return false
+        }
+        throw e
+      }
+    })
+    return ok ?? false
+  }
+
+  /** Requests a password reset code. Always succeeds (unknown emails are hidden). */
+  async function forgotPassword(email: string): Promise<boolean> {
+    const ok = await run(async () => {
+      const res = await cloudApi.forgotPassword(apiBase.value, email)
+      resetEmail.value = email
+      devCode.value = res.dev_code ?? null
+      status.value = 'Если аккаунт существует, код восстановления отправлен на email'
       return true
     })
     return ok ?? false
+  }
+
+  async function resetPassword(code: string, password: string): Promise<boolean> {
+    const email = resetEmail.value
+    if (!email) {
+      error.value = 'Сначала запросите код восстановления'
+      return false
+    }
+    const ok = await run(async () => {
+      const res = await cloudApi.resetPassword(apiBase.value, email, code, password)
+      await loadSession(res)
+      resetEmail.value = null
+      pendingEmail.value = null
+      devCode.value = null
+      status.value = 'Пароль изменён'
+      return true
+    })
+    return ok ?? false
+  }
+
+  /** Loads which OAuth providers are configured on the backend. */
+  async function loadProviders(): Promise<void> {
+    try {
+      providers.value = await cloudApi.providers(apiBase.value)
+    } catch {
+      providers.value = { google: false }
+    }
+  }
+
+  function googleAuthUrl(): string {
+    return oauthStartUrl(apiBase.value, 'google')
+  }
+
+  /** Finishes the OAuth flow with the token handed over in the URL fragment. */
+  async function completeOAuth(accessToken: string): Promise<boolean> {
+    const ok = await run(async () => {
+      token.value = accessToken
+      try {
+        user.value = await cloudApi.me(apiBase.value, accessToken)
+        persist()
+        projects.value = await cloudApi.listProjects(apiBase.value, accessToken)
+      } catch (e) {
+        logout()
+        throw e
+      }
+      pendingEmail.value = null
+      resetEmail.value = null
+      devCode.value = null
+      status.value = 'Вход через Google выполнен'
+      return true
+    })
+    return ok ?? false
+  }
+
+  function failOAuth(code: string) {
+    error.value = oauthErrorMessage(code)
   }
 
   /** Validate the stored token and refresh the project list. */
@@ -244,11 +405,25 @@ export const useCloudStore = defineStore('cloud', () => {
     busy,
     error,
     status,
+    pendingEmail,
+    resetEmail,
+    devCode,
+    providers,
     isAuthenticated,
     setApiBase,
     clearMessages,
+    cancelVerification,
+    cancelReset,
     register,
+    verifyEmail,
+    resendCode,
     login,
+    forgotPassword,
+    resetPassword,
+    loadProviders,
+    googleAuthUrl,
+    completeOAuth,
+    failOAuth,
     logout,
     refreshSession,
     fetchProjects,
