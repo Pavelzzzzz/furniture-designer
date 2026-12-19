@@ -3,12 +3,7 @@
 //! - `GET  /api/prices` — полный прайс-бук (поставщики + цены + ставки услуг).
 //! - `POST /api/quote`  — расчёт сметы по прайс-буку с вариантами закупки.
 
-use crate::{
-    error::AppResult,
-    models::*,
-    pricing::calculate_quote,
-    AppState,
-};
+use crate::{error::AppResult, models::*, pricing::calculate_quote, AppState};
 use axum::extract::State;
 use axum::Json;
 use std::sync::Arc;
