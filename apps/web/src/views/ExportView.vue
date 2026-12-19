@@ -524,7 +524,7 @@ function exportHW() {
 }
 .export-card-icon {
   font-size: 28px;
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 .export-card h3 {
   font-size: 15px;
@@ -625,6 +625,6 @@ function exportHW() {
 }
 .delta {
   font-size: 11px;
-  color: #c62828;
+  color: var(--color-danger-text);
 }
 </style>

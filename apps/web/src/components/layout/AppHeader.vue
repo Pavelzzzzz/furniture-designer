@@ -144,7 +144,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 .logo {
   font-size: 20px;
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 
 .project-name {
@@ -195,7 +195,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 }
 .nav-link.active {
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 .nav-icon {
   font-size: 14px;

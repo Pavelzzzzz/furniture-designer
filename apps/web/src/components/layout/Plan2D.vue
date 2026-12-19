@@ -447,7 +447,7 @@ defineExpose({ fitToModules })
 }
 .plan-view-btn.active {
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-weight: 600;
 }
 .plan-fit {
@@ -466,7 +466,7 @@ defineExpose({ fitToModules })
   line-height: 1;
 }
 .plan-fit:hover {
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 .plan-empty {
   position: absolute;

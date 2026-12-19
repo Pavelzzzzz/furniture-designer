@@ -77,16 +77,16 @@ function downloadScreenshot() {
 }
 .render-btn {
   padding: 6px 12px;
-  border: 1px solid var(--border, #d1d5db);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: var(--surface, #ffffff);
-  color: var(--text, #111827);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
   font-size: 13px;
   cursor: pointer;
   box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
 }
 .render-btn.active {
-  border-color: #2563eb;
-  color: #1d4ed8;
+  border-color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 </style>

@@ -111,7 +111,7 @@ function removeModule(id: string) {
   border: none;
   background: transparent;
   cursor: pointer;
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   font-size: 12px;
 }
 .tree-item:hover .tree-del {

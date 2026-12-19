@@ -234,7 +234,7 @@ function removeImported(m: ApplianceModel) {
 .filter-btn.active {
   background: var(--color-primary-light);
   border-color: var(--color-primary);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-weight: 600;
 }
 .catalog-count {
@@ -364,7 +364,7 @@ function removeImported(m: ApplianceModel) {
   border-color: var(--color-primary);
 }
 .import-error {
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   margin-top: 4px;
   line-height: 1.3;
 }

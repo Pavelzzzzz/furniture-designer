@@ -149,7 +149,7 @@ const total = computed(() =>
 .hw-qty {
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-primary);
+  color: var(--color-primary-text);
 }
 .hw-price {
   font-size: 13px;

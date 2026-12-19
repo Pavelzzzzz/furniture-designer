@@ -86,7 +86,7 @@ const tabs = [
 }
 .tab.active {
   background: var(--color-primary-light);
-  color: var(--color-primary);
+  color: var(--color-primary-text);
   font-weight: 600;
 }
 .sidebar-body {

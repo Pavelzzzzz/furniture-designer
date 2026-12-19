@@ -403,10 +403,10 @@ onMounted(() => {
 }
 .cloud-error {
   margin-top: 8px;
-  color: var(--color-danger);
+  color: var(--color-danger-text);
 }
 .cloud-status {
   margin-top: 8px;
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 </style>
