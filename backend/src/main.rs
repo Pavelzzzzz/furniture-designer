@@ -16,6 +16,7 @@ mod db;
 mod email;
 mod error;
 mod models;
+mod oauth;
 mod pricing;
 mod rate_limit;
 mod routes;
@@ -44,10 +45,14 @@ async fn main() -> anyhow::Result<()> {
 
     let cors = build_cors(&config.cors_origins)?;
     let mailer = email::Mailer::from_config(&config)?;
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()?;
     let state = Arc::new(AppState {
         db,
         config,
         mailer,
+        http,
         code_rate: RateLimiter::new(5, Duration::from_secs(15 * 60)),
         verify_rate: RateLimiter::new(10, Duration::from_secs(15 * 60)),
     });
@@ -68,6 +73,15 @@ async fn main() -> anyhow::Result<()> {
         )
         .route("/api/auth/login", post(routes::auth::login))
         .route("/api/auth/me", get(routes::auth::me))
+        .route("/api/auth/providers", get(routes::auth::providers))
+        .route(
+            "/api/auth/oauth/google/start",
+            get(routes::auth::oauth_google_start),
+        )
+        .route(
+            "/api/auth/oauth/google/callback",
+            get(routes::auth::oauth_google_callback),
+        )
         .route(
             "/api/projects",
             get(routes::projects::list).post(routes::projects::create),
@@ -101,6 +115,7 @@ pub struct AppState {
     pub db: Db,
     pub config: Config,
     pub mailer: email::Mailer,
+    pub http: reqwest::Client,
     /// Sliding-window limits for code requests and code verification attempts.
     pub code_rate: RateLimiter,
     pub verify_rate: RateLimiter,

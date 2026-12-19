@@ -1,6 +1,11 @@
 use std::sync::Arc;
 
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{
+    extract::{Query, State},
+    http::StatusCode,
+    response::Redirect,
+    Json,
+};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -9,7 +14,7 @@ use crate::{
     auth::{self, AuthUser},
     codes::{self, CodePurpose},
     error::{AppError, AppResult},
-    AppState,
+    oauth, AppState,
 };
 
 #[derive(Debug, Deserialize)]
@@ -339,6 +344,102 @@ pub async fn login(
             created_at: row.created_at,
         },
     }))
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProvidersResponse {
+    pub google: bool,
+}
+
+/// Public sign-in capabilities used by the UI to show OAuth buttons.
+pub async fn providers(State(state): State<Arc<AppState>>) -> Json<ProvidersResponse> {
+    Json(ProvidersResponse {
+        google: state.config.google_oauth.is_some(),
+    })
+}
+
+pub async fn oauth_google_start(State(state): State<Arc<AppState>>) -> AppResult<Redirect> {
+    let Some(cfg) = state.config.google_oauth.as_ref() else {
+        return Err(AppError::NotFound);
+    };
+    let state_value = oauth::create_state(state.db.pool(), oauth::PROVIDER_GOOGLE).await?;
+    let url =
+        oauth::authorize_url(cfg, &state_value).map_err(|e| AppError::Internal(e.to_string()))?;
+    Ok(Redirect::temporary(&url))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OAuthCallbackQuery {
+    pub code: Option<String>,
+    pub state: Option<String>,
+    pub error: Option<String>,
+}
+
+pub async fn oauth_google_callback(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<OAuthCallbackQuery>,
+) -> AppResult<Redirect> {
+    let Some(cfg) = state.config.google_oauth.as_ref() else {
+        return Err(AppError::NotFound);
+    };
+    let Some(base) = state.config.public_base_url.as_deref() else {
+        return Err(AppError::NotFound);
+    };
+    // The result is handed to the SPA in the URL fragment: fragments are not
+    // sent to servers or written to access logs.
+    let redirect = |fragment: &str| Redirect::temporary(&format!("{base}/settings#{fragment}"));
+
+    if let Some(error) = query.error {
+        tracing::warn!("Google OAuth was rejected: {error}");
+        return Ok(redirect("oauth-error=access_denied"));
+    }
+    let (Some(code), Some(state_value)) = (query.code, query.state) else {
+        return Ok(redirect("oauth-error=invalid_request"));
+    };
+    let valid_state =
+        oauth::consume_state(state.db.pool(), oauth::PROVIDER_GOOGLE, &state_value).await?;
+    if !valid_state {
+        return Ok(redirect("oauth-error=invalid_state"));
+    }
+
+    let access_token = match oauth::exchange_code(&state.http, cfg, &code).await {
+        Ok(token) => token,
+        Err(e) => {
+            tracing::error!("Google token exchange failed: {e}");
+            return Ok(redirect("oauth-error=token_exchange_failed"));
+        }
+    };
+    let google_user = match oauth::fetch_userinfo(&state.http, &access_token).await {
+        Ok(user) => user,
+        Err(e) => {
+            tracing::error!("Google userinfo request failed: {e}");
+            return Ok(redirect("oauth-error=userinfo_failed"));
+        }
+    };
+    let Some(email) = google_user
+        .email
+        .as_deref()
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+    else {
+        return Ok(redirect("oauth-error=email_missing"));
+    };
+    if !google_user.email_verified {
+        return Ok(redirect("oauth-error=email_not_verified"));
+    }
+    let Ok(email) = normalize_email(email) else {
+        return Ok(redirect("oauth-error=invalid_email"));
+    };
+
+    let user = oauth::upsert_oauth_user(
+        state.db.pool(),
+        oauth::PROVIDER_GOOGLE,
+        &google_user.sub,
+        &email,
+    )
+    .await?;
+    let token = issue_token(&state, user.id)?;
+    Ok(redirect(&format!("oauth-token={token}")))
 }
 
 pub async fn me(State(state): State<Arc<AppState>>, user: AuthUser) -> AppResult<Json<UserDto>> {

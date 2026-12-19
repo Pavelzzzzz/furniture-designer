@@ -22,14 +22,6 @@ impl CodePurpose {
             Self::PasswordReset => "password_reset",
         }
     }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "verify_email" => Some(Self::VerifyEmail),
-            "password_reset" => Some(Self::PasswordReset),
-            _ => None,
-        }
-    }
 }
 
 /// Six-digit numeric code derived from cryptographically random UUIDv4 bits.
@@ -136,10 +128,8 @@ mod tests {
     }
 
     #[test]
-    fn purpose_roundtrips() {
-        for purpose in [CodePurpose::VerifyEmail, CodePurpose::PasswordReset] {
-            assert_eq!(CodePurpose::parse(purpose.as_str()), Some(purpose));
-        }
-        assert_eq!(CodePurpose::parse("other"), None);
+    fn purpose_names_match_sql_check_constraint() {
+        assert_eq!(CodePurpose::VerifyEmail.as_str(), "verify_email");
+        assert_eq!(CodePurpose::PasswordReset.as_str(), "password_reset");
     }
 }
