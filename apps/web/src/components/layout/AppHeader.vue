@@ -1,21 +1,30 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { useCloudStore } from '@/stores/cloud'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const route = useRoute()
 const uiStore = useUIStore()
 const projectStore = useProjectStore()
+const cloudStore = useCloudStore()
 const importInput = ref<HTMLInputElement | null>(null)
 
-const navItems = [
+const baseNavItems = [
   { name: 'editor', label: 'Конструктор', icon: '◧' },
   { name: 'nesting', label: 'Раскрой', icon: '▤' },
   { name: 'hardware', label: 'Фурнитура', icon: '⚙' },
   { name: 'export', label: 'Экспорт', icon: '↧' },
   { name: 'settings', label: 'Настройки', icon: '☷' },
 ]
+
+/** Вкладка админки базы знаний видна только администраторам. */
+const navItems = computed(() =>
+  cloudStore.isAdmin
+    ? [...baseNavItems, { name: 'admin', label: 'База знаний', icon: '✎' }]
+    : baseNavItems,
+)
 
 function exportProject() {
   const json = projectStore.exportProject()
@@ -61,9 +70,16 @@ function newProject() {
 function onKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    projectStore.saveToStorage()
-    uiStore.addToast('success', 'Проект сохранён')
+    void saveProject()
   }
+}
+
+async function saveProject() {
+  const ok = await cloudStore.saveCurrentProject()
+  uiStore.addToast(
+    ok ? 'success' : 'error',
+    ok ? 'Проект сохранён в облако' : (cloudStore.error ?? 'Не удалось сохранить проект'),
+  )
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
