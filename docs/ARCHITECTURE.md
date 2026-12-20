@@ -1,0 +1,343 @@
+# Архитектура
+
+Документ фиксирует фактическую архитектуру репозитория: границы модулей,
+потоки данных, взаимодействие фронтенда и бэкенда, а также принятые
+упрощения. Связанные документы:
+
+- [DATA_MODEL.md](./DATA_MODEL.md) — модель проекта, локальное хранилище и схема БД.
+- [API.md](./API.md) — HTTP-контракты бэкенда и правила интеграции.
+- [ENGINE_SPEC.md](./ENGINE_SPEC.md) — алгоритмы движка (детали, раскрой, присадка, смета, экспорт).
+- [TESTING.md](./TESTING.md) — стратегия, команды и инфраструктура тестов.
+- [SPEC.md](../SPEC.md) — исходное техническое задание.
+
+## 1. Принципы
+
+1. **Local-first.** Полноценный проект живёт в браузере: `pinia` + `localStorage`.
+   Бэкенд необязателен: без него работают редактор, расчёт деталей, раскрой,
+   фурнитура, экспорт и локальный fallback сметы (`localQuote`).
+2. **Чистое ядро.** Вся предметная логика вынесена в `apps/web/src/engine/**` —
+   TypeScript-модули без Vue-реактивности и, как правило, без DOM. Это позволяет
+   тестировать их в Vitest в окружении `node`. Исключения — браузерные адаптеры
+   (GLB через Three.js, PDF через canvas + jsPDF, localStorage-реестр импорта).
+3. **Тонкий UI.** Vue-компоненты и представления (`views`, `components/layout`)
+   отвечают за отображение и ввод; состояние держат Pinia-сторы, вычисления —
+   движок.
+4. **Опциональное облако.** Бэкенд Rust/axum + PostgreSQL даёт аккаунты,
+   ручную синхронизацию проектов, прайс-бук/смету и прокси импорта техники.
+   Синхронизация выполняется только по явной команде пользователя.
+5. **Один SPA-контейнер.** В production SPA раздаётся nginx; `/api/` проксируется
+   на сервис бэкенда (same-origin, без CORS по умолчанию).
+
+## 2. Компоненты системы
+
+```mermaid
+flowchart LR
+  subgraph Browser[Браузер]
+    UI[Vue 3 SPA<br/>views + components]
+    Stores[Pinia stores<br/>project, cloud, pricing, appliances, animation, ui]
+    Engine[engine/**<br/>чистые расчёты]
+    LS[(localStorage)]
+    PWA[Service Worker<br/>vite-plugin-pwa]
+    Worker[Web Worker<br/>nesting.worker]
+    UI --> Stores
+    UI --> Engine
+    Stores --> Engine
+    Stores --> LS
+    Engine --> LS
+    UI -.опционально.-> Worker
+  end
+
+  subgraph Server[Сервер]
+    Nginx[nginx<br/>SPA + /api proxy + security headers]
+    Backend[Rust axum<br/>auth, projects, pricing, quote,<br/>import proxy, nest/export]
+    DB[(PostgreSQL 16/17<br/>sqlx migrations)]
+    Nginx --> Backend
+    Backend --> DB
+  end
+
+  UI -- fetch /api --> Nginx
+  Backend -- HTTPS --> Google[Google OAuth2 / userinfo]
+  Backend -- SMTP/TLS --> Mail[SMTP relay]
+  Backend -- whitelisted fetch --> Shops[5element.by / 21vek.by]
+```
+
+- **`apps/web`** — Vue 3 + TypeScript + Vite, Pinia, Vue Router, fabric.js 6
+  (2D-виды), Three.js 0.169 (3D-сцена; TresJS остаётся в зависимостях, но
+  `Canvas3D.vue` работает напрямую с Three.js), `vite-plugin-pwa`, jsPDF, `dxf-writer`.
+- **`backend/`** — Rust (edition 2021), axum 0.7, sqlx 0.8 (PostgreSQL),
+  jsonwebtoken (HS256), argon2, reqwest (rustls), lettre (rustls).
+- **`deploy/`** — манифест k3s, скрипты деплоя, systemd-юниты, шаблон `.env`.
+- **`benchmarks/`** — Python-исследование алгоритмов раскроя (не участвует в рантайме).
+- **`.github/workflows/ci.yml`** — CI: frontend, e2e, backend и сборка Docker-образов.
+
+## 3. Структура фронтенда
+
+```
+apps/web/src/
+├── main.ts                 # создание приложения, Pinia, router, стили
+├── App.vue                 # каркас, глобальные горячие клавиши, ToastContainer
+├── router/index.ts         # /, /nesting, /hardware, /export, /settings
+├── views/                  # EditorView, NestingView, HardwareView, ExportView, SettingsView
+├── components/
+│   ├── layout/             # Sidebar, Canvas3D, Plan2D, панели вкладок, модалки, AppHeader, Toolbar
+│   └── feedback/           # ToastContainer
+├── stores/                 # Pinia: project, cloud, pricing, appliances, animation, ui
+├── engine/
+│   ├── cabinet/            # пресеты, генератор деталей, custom-панели, визуалы
+│   ├── hardware/           # автоподбор фурнитуры
+│   ├── nesting/            # алгоритмы раскроя (фактически guillotine)
+│   ├── boring.ts           # присадка (32-я система, чашки петель)
+│   ├── structural.ts       # план крепежа, нормы полок, замечания
+│   ├── ergonomics.ts       # рабочая поверхность, проходы, коллизии
+│   ├── animation/          # спецификации открытия, коллизии OBB, пружина
+│   ├── appliances/         # каталог техники, парсер импорта, реестр, модуль
+│   ├── materials/          # каталог материалов
+│   ├── pricing/            # валюты, поставщики, DTO и локальная смета
+│   ├── export/             # CSV/DXF/JSON, GLB, PDF-инструкция
+│   ├── render/             # PBR-параметры, процедурные текстуры
+│   ├── plan/               # проекция модулей в план/фасад/разрез
+│   ├── viz/                # SVG-карты раскроя и присадки (чистые строки)
+│   ├── assembly.ts         # изометрические схемы сборки (SVG)
+│   ├── snap.ts             # магнитный снап
+│   └── cloud/              # fetch-клиенты API, прайса, импорта, OAuth-фрагмента
+├── workers/nesting.worker.ts
+├── utils/                  # params.ts (приведение параметров), svgExport.ts
+├── styles/
+└── **/*.test.ts            # unit/component-тесты рядом с кодом
+```
+
+Алиасы путей (`vite.config.ts`, `vitest.config.ts`, `tsconfig.json`):
+`@` → `src`, `@engine` → `src/engine`, `@stores` → `src/stores`,
+`@components` → `src/components`, `@composables` → `src/composables`
+(директория `composables` пока пуста).
+
+### 3.1 Точка входа и маршрутизация
+
+- `main.ts` создаёт приложение, подключает Pinia и router, вызывает `loadFromStorage()`.
+- `router/index.ts` — пять маршрутов с ленивой загрузкой:
+  - `/` — `EditorView` (3D/2D-редактор и сайдбар);
+  - `/nesting` — `NestingView` (производственные карты: раскрой и присадка);
+  - `/hardware` — `HardwareView` (сводная ведомость фурнитуры по брендам);
+  - `/export` — `ExportView` (смета, экспорт файлов, PDF-инструкция);
+  - `/settings` — `SettingsView` (валюта, курсы, ставки услуг, материалы/облако/аккаунт).
+- `App.vue` держит `AppHeader`, `ToastContainer`, `AssemblyModal` и глобальные
+  горячие клавиши: `Ctrl/Cmd+Z`, `Shift+Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`,
+  стрелки (сдвиг выбранного модуля; `Shift` — мелкий шаг), `Delete`.
+  Ввод в `input/textarea/select/contenteditable` игнорируется.
+- В `App.vue` при старте разбирается OAuth-фрагмент (`#oauth-token=...` /
+  `#oauth-error=...`), вызываются `theme` и `loadFromStorage`.
+
+### 3.2 Состояние (Pinia)
+
+| Стор | Файл | Ответственность |
+|---|---|---|
+| `project` | `stores/project.ts` | Канонический `Project`: модули, материалы, фурнитура, детали, настройки, валюта, выбор поставщиков. Undo/redo, персист в `localStorage` (`furniture-project`), sanitize/import/export, `generateParts`. |
+| `cloud` | `stores/cloud.ts` | Сессия пользователя и `apiBase` (`localStorage` `furniture-cloud`), регистрация/подтверждение/сброс пароля/вход, OAuth, список облачных проектов, ручные save/load/delete. |
+| `pricing` | `stores/pricing.ts` | Прайс-бук (`GET /api/prices`) и смета (`POST /api/quote`) с fallback на `localQuote`; флаг `usingLocalFallback`, итоги `totals`. |
+| `appliances` | `stores/appliances.ts` | Реактивное зеркало реестра импортированных моделей техники; `importFromUrl`, `removeImported`, `clearImported`. |
+| `animation` | `stores/animation.ts` | Зарегистрированные `OpeningSpec`, целевые (`targets`) и живые (`values`) доли открытия 0..1. |
+| `ui` | `stores/ui.ts` | Видимость toolbar/sidebar, активные вкладки, тема (`theme`), тосты, открытая модалка схемы сборки. |
+
+Хранение проекта: `localStorage['furniture-project']`. Запись идёт сразу для
+дискретных операций и с debounce 250 мс для частых изменений (drag/ввод).
+Undo/redo хранит только снимки массива `modules` (лимит 100 шагов,
+склейка однотипных жестов по тегу в окне 800 мс).
+
+### 3.3 Вкладки сайдбара и компоненты
+
+`ui.sidebarTab` принимает значения: `modules`, `tree`, `plan`, `properties`,
+`materials`, `nesting`, `hardware`, `appliances`, `animation`, `ergonomics`,
+`constructor`. Им соответствуют компоненты `ModulePalette`, `ModuleTree`,
+`Plan2D`, `ModuleProperties`, `MaterialPanel`, `HardwarePanel`, `AppliancePanel`,
+`AnimationPanel`, `ErgonomicsPanel`, `ConstructorPanel` и встроенная секция
+раскроя в `Sidebar`. Тестовые метки вкладок — `data-testid="sidebar-tab-<tab>"`.
+
+- `EditorView` собирает `Canvas3D` + `Plan2D` + `Toolbar` + `Sidebar`;
+  панель переключается между 3D и 2D-видом.
+- `ModulePalette` добавляет пресеты через `MODULE_PRESETS`; кнопка «Техника»
+  (`palette-add-appliance`) добавляет духовой шкаф по умолчанию, полный каталог —
+  на вкладке «Техника».
+- `Canvas3D.vue` — императивная Three.js-сцена: рендер по требованию
+  (`needsRender`), `OrbitControls` с затуханием, окружение `RoomEnvironment`
+  через PMREM, режимы `solid` (`render-mode-toggle`: «Схема») / `photoreal`
+  («Фотореализм»). В фоторежиме — ACES-тонмаппинг, `EffectComposer` +
+  `GTAOPass` с MSAA-таргетом (при недоступности — fallback на прямой рендер),
+  интерьер (пол/стены/окно), процедурные текстуры ЛДСП/паркета/плитки,
+  PBR-роли материалов (`steel`/`glass`/`enamel`/`counter` и др.) и закруглённые
+  панели (`RoundedBoxGeometry`). Модули синхронизируются по `visualKey`
+  (пересборка мешей только при изменении типа, габаритов, влияющих параметров
+  или панелей `custom`). Анимация открытий — отдельные пружины на каждый
+  `OpeningSpec`, интеграция с подшагами ≤ 1/60 с и общим ограничением dt ≤ 0.1 с.
+- `Plan2D.vue` — fabric.js-канвас с видами «План / Фасад / Разрез»,
+  проекция через `engine/plan/projection.ts`, магнитный снап через `engine/snap.ts`.
+- `AssemblyModal.vue` открывает схему сборки выбранного модуля (кнопка в дереве
+  модулей), умеет экспортировать SVG/PNG (`utils/svgExport.ts`).
+
+### 3.4 PWA и сборка
+
+- `vite-plugin-pwa`: `registerType: 'autoUpdate'`, манифест (`Furniture Designer`,
+  standalone, `/`), workbox-кэш статики `**/*.{js,css,html,ico,png,svg,woff2}`
+  и `CacheFirst` для Google Fonts.
+- `vite.config.ts`: target `es2022`, ручное разделение чанков (`three-vendor`,
+  `fabric-vendor`, `export-vendor`, `vue-vendor`), dev-сервер на `5173` с
+  прокси `/api` → `http://localhost:3000`, `vite preview` на `4173` с тем же прокси.
+- `vite.worker.config.ts` — отдельная сборка `nesting.worker.ts` (`pnpm worker:build`).
+  Основное приложение в рантайме вызывает `nestParts`/`guillotineNest` синхронно;
+  worker-сборка сохранена как отдельная точка входа.
+
+## 4. Движок (обзор)
+
+`apps/web/src/engine` — набор независимых модулей; подробные формулы и
+инварианты — в [ENGINE_SPEC.md](./ENGINE_SPEC.md).
+
+| Область | Модули | Роль |
+|---|---|---|
+| Модули и детали | `cabinet/presets.ts`, `cabinet/generator.ts`, `cabinet/custom.ts`, `cabinet/visuals.ts` | Пресеты 10 типов, генерация деталей раскроя, визуальные боксы и ключ инвалидации. |
+| Структура | `structural.ts`, `hardware/selector.ts`, `boring.ts` | План крепежа, проверка полок, автоподбор фурнитуры, присадка. |
+| Раскрой | `nesting/index.ts`, `nesting/algorithms.ts`, `nesting/guillotine.ts` | 10 идентификаторов алгоритмов, все сводятся к `guillotineNest`. |
+| Анимация и эргономика | `animation/openings.ts`, `animation/spring.ts`, `animation/collision.ts`, `ergonomics.ts` | Спецификации открытия, пружина, OBB+SAT-коллизии, проверки норм. |
+| Смета | `pricing/quote.ts`, `pricing/currency.ts`, `pricing/suppliers.ts` | DTO, сборка запроса, локальный fallback, валюты и поставщики. |
+| Техника | `appliances/catalog.ts`, `import.ts`, `imported.ts`, `module.ts` | Каталог 15 моделей (5 категорий), парсер JSON-LD, реестр импорта, преобразование в модуль. |
+| Экспорт | `export/exporters.ts`, `export/glb.ts`, `export/instructionPdf.ts`, `assembly.ts`, `viz/svg.ts` | CSV/DXF/JSON, GLB, PDF-инструкция, схемы сборки и SVG-карты. |
+| Представление | `render/photoreal.ts`, `render/textures.ts`, `plan/projection.ts`, `snap.ts`, `materials/catalog.ts` | PBR/текстуры, проекции 2D, снап, библиотека материалов. |
+| Облако | `cloud/api.ts`, `pricingApi.ts`, `importApi.ts`, `oauth.ts` | Типизированные обёртки `fetch`, разбор OAuth-фрагмента, сообщения об ошибках. |
+
+Правило зависимостей: движок может импортировать типы из `@stores/project`
+(это чистые интерфейсы), но не Pinia-сторы и не Vue-компоненты; сторы и
+компоненты импортируют движок. Исключение по зависимостям от DOM/браузера:
+`export/glb.ts` (Three.js `GLTFExporter`), `export/instructionPdf.ts`
+(canvas/jsPDF), `render/textures.ts` (canvas), `appliances/imported.ts`
+(`localStorage`). Все они покрыты тестами с подменой окружения/заглушками там,
+где это возможно.
+
+## 5. Бэкенд
+
+### 5.1 Устройство
+
+`backend/src/main.rs`:
+
+- загружает `.env` (`dotenvy`), инициализирует `tracing`;
+- читает `Config` (`config.rs`), подключает `Db` (`db.rs`: пул sqlx до 10
+  соединений, автоматические миграции `sqlx::migrate!()` при старте);
+- создаёт `AppState`: `db`, `config`, `mailer`, `http` (reqwest, таймаут 15 с),
+  `code_rate` (5 запросов кода / 15 мин), `verify_rate` (10 проверок / 15 мин);
+- собирает `Router` (`build_router`) и `CorsLayer` (`build_cors`: без
+  `CORS_ORIGINS` — same-origin; иначе whitelist методов GET/POST/PUT/DELETE);
+- слушает `BIND_ADDR` (по умолчанию `0.0.0.0:3000`).
+
+Модули:
+
+| Файл | Ответственность |
+|---|---|
+| `config.rs` | Валидация env: `DATABASE_URL`, `JWT_SECRET` (≥ 32), `CORS_ORIGINS`, `PUBLIC_BASE_URL`, `SMTP_*`, `OAUTH_GOOGLE_*`, `AUTH_DEV_EXPOSE_CODES`. |
+| `auth.rs` | Argon2-хеширование паролей, JWT HS256 (`sub`, `iat`, `exp`, TTL 30 дней), экстрактор `AuthUser` из `Authorization: Bearer`. |
+| `codes.rs` | Одноразовые 6-значные коды (`verify_email` / `password_reset`), TTL 15 мин, 5 попыток, хранение Argon2-хеша, замена старого кода. |
+| `email.rs` | `Mailer`: SMTP (STARTTLS на 587 / implicit TLS на 465) или console-транспорт (код в лог). |
+| `oauth.rs` | Google authorization code flow: URL авторизации, обмен кода, userinfo, одноразовый `state` (TTL 10 мин), привязка/создание пользователя. |
+| `rate_limit.rs` | In-memory sliding-window лимитер по ключу (single-instance). |
+| `pricing.rs` | Чистая функция `calculate_quote` по `PriceBook`; сопоставление строк, пересчёт в BYN, выбор лучшего варианта. |
+| `error.rs` | `AppError` → HTTP-статус + JSON `{ "error": "..." }`. |
+| `routes/auth.rs` | 10 auth-эндпоинтов, включая OAuth start/callback с редиректом во фрагмент. |
+| `routes/projects.rs` | CRUD проектов, изоляция по `user_id`, чужой проект → `404`. |
+| `routes/pricing.rs` | `GET /api/prices`, `POST /api/quote`. |
+| `routes/nesting.rs` | `POST /api/nest` — упрощённый гильотинный расчёт. |
+| `routes/export.rs` | `POST /api/export/:format` — заглушки csv/dxf/json. |
+| `routes/appliance_import.rs` | `POST /api/import/appliance`: whitelist хостов, защита от SSRF, лимиты 15 с / 5 редиректов / 4 МБ. |
+| `auth_flow_tests.rs` | Интеграционные HTTP-тесты auth-флоу против PostgreSQL. |
+
+### 5.2 Потоки данных
+
+**Редактор → сохранение.** Любое изменение модулей валидируется/нормализуется
+в сторе `project`, обновляет `updatedAt`, пишется в `localStorage` (сразу или
+через 250 мс). «Рассчитать детали» вызывает `generateParts()` →
+`generateAllParts(modules, materialId)`, результат кладётся в `project.parts`
+и сохраняется.
+
+**Смета.** `ExportView` вызывает `pricingStore.requestQuote()`:
+`buildQuoteRequest(project)` собирает материалы (листы через гильотинный
+раскрой), фурнитуру по категориям, технику `appliance:<id>` и услуги
+(площадь распила, длина кромки, число отверстий присадки) → `POST /api/quote`.
+При сетевой ошибке или недоступности сервера стор переключается на
+`localQuote` с теми же DTO и выставляет `usingLocalFallback = true`
+(бейдж `.fallback-badge`; при ответе бэкенда — `.source-badge`).
+
+**Облако.** `SettingsView` → `cloud` store. Сохранение: `PUT /api/projects/:id`
+(если есть `cloudId`) или `POST /api/projects` с `{ name, data }`, где `data` —
+полный JSON `Project`; полученный `id` записывается в `project.cloudId`.
+Загрузка: `GET /api/projects/:id` → `projectStore.loadCloudProject(data, id)`
+с повторным `sanitizeProject` и сбросом истории. Проекты изолированы по
+владельцу на уровне SQL-запросов.
+
+**Импорт техники.** UI (`AppliancePanel`) → `appliances.importFromUrl(url)` →
+`POST /api/import/appliance` (бэкенд проверяет URL и возвращает `{ url, html }`) →
+`parseImportedAppliance(html, url)` на фронтенде → `registerImportedModel`
+(overlay поверх `APPLIANCE_CATALOG`, persist в `localStorage`) → синхронизация
+стора.
+
+## 6. Инфраструктура и деплой
+
+### 6.1 Docker и nginx
+
+- `Dockerfile` (корень) — multi-stage: `node:22-alpine` + pnpm 9 собирает SPA,
+  затем `nginx:alpine` раздаёт `apps/web/dist`. Переменные `KUBE_DNS_IP` и
+  `BACKEND_UPSTREAM` подставляются в `nginx.conf` через `envsubst`.
+- `nginx.conf`:
+  - SPA-fallback `try_files $uri $uri/ /index.html`;
+  - `location /api/` — прокси на backend с `resolver $KUBE_DNS_IP` и переменной
+    в `proxy_pass` (web-под стартует независимо от backend);
+  - агрессивный кэш для хешированных ассетов, `no-cache` для `index.html`,
+    `sw.js`, `manifest.webmanifest`; gzip;
+  - `nginx-security-headers.conf` подключается в server и в каждый location с
+    собственными `add_header`: CSP (`script-src 'self'`, без eval, inline-стили
+    разрешены), `X-Content-Type-Options`, `X-Frame-Options: DENY`,
+    `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, HSTS.
+- `backend/Dockerfile` — образ бэкенда (собирается CI отдельно).
+
+### 6.2 Kubernetes / k3s
+
+`deploy/deployment.yaml` — единый манифест с плейсхолдерами `${...}`:
+Namespace, Secret'ы `furniture-db` и `furniture-backend`, PostgreSQL
+(StatefulSet + PVC + Service), backend (Deployment `recreate` + Service),
+web (Deployment + Service NodePort), опциональный HTTPS-блок (cert-manager
+`ClusterIssuer`, Traefik `Middleware`/`Ingress`). Рендер выполняется
+`deploy/deploy.sh` / `deploy/furniture-deploy.sh` из `deploy/.env`
+(шаблон — `deploy/.env.example`; сам `.env` не коммитится). Скрипт
+`setup-node.sh` ставит на k3s-ноду deploy-скрипт и systemd-таймер.
+
+### 6.3 CI
+
+`.github/workflows/ci.yml` (триггеры: push в `main`, PR в `main`):
+
+1. **frontend** — `pnpm install --frozen-lockfile`, `lint`, `typecheck`, `test`, `build`.
+2. **e2e** — сервис `postgres:16`, сборка бандла и бэкенда, установка Chromium,
+   `playwright test` (последовательно, `CI=1`), выгрузка `playwright-report` и
+   `test-results` при падении.
+3. **backend** — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+   `cargo test` с `DATABASE_URL` на сервисном Postgres.
+4. **deploy** — только push в `main` и только после зелёных трёх джоб:
+   сборка и публикация образов web (`Dockerfile`) и backend (`backend/Dockerfile`)
+   в GHCR с тегами `:latest` и `:sha-<sha>`.
+
+## 7. Известные упрощения и границы
+
+На момент написания документации в коде сознательно или исторически
+зафиксированы следующие упрощения (подробнее — в ENGINE_SPEC/API):
+
+- все 10 Algorithm ID раскроя на фронтенде и `POST /api/nest` сведены к
+  гильотинному shelf-алгоритму; `nesting.worker.ts` не подключён к UI;
+- `generateCabinetParts` не различает распашные и раздвижные фасады при
+  генерации деталей (двери всегда генерируются как распашные); раздвижные
+  фасады корректно учитываются в визуалах, структуре (без петель) и анимации;
+- `generateAllParts` игнорирует модули `appliance`, `shelf` и legacy-типы
+  `drawer`, `door_swing`, `door_sliding` — для них детали не создаются
+  (техника попадает только в смету как `appliance:<id>`);
+- `POST /api/nest` и `POST /api/export/:format` — учебные заглушки без
+  аутентификации; производственный экспорт выполняется на клиенте;
+- встроенный каталог техники содержит 15 моделей в 5 категориях (включая мойки),
+  но миграция `004_appliances.sql` сеет цены только для 12 моделей четырёх
+  категорий; для моек строки прайс-бука в БД пока отсутствуют;
+- rate limiter кодов/проверок — in-memory, рассчитан на один инстанс бэкенда;
+- `custom`-модули исключены из структурного движка (крепёж нулевой), пока
+  соединения панелей не описаны явно;
+- production-выпуск и инфраструктура деплоя меняются по отдельному согласованию
+  (см. правила процесса в репозитории/ветке process-документации).
