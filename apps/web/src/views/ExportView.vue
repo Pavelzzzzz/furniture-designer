@@ -46,7 +46,6 @@ const totalSheets = computed(() => {
 
 const quote = computed(() => pricingStore.quote)
 const totals = computed(() => pricingStore.totals)
-const usingFallback = computed(() => pricingStore.usingLocalFallback)
 
 onMounted(() => {
   // Прайс-бук нужен для бейджа источника цен; смета — из живого бэкенда.
@@ -432,10 +431,7 @@ async function exportInstruction() {
       <div class="quote-head">
         <h3>Смета производства</h3>
         <div class="quote-head-actions">
-          <span v-if="usingFallback" class="fallback-badge" title="Бэкенд цен недоступен — считаются локальные цены проекта">
-            локальный расчёт
-          </span>
-          <span v-else-if="pricingStore.priceBook" class="source-badge">
+          <span v-if="pricingStore.quote && pricingStore.priceBook" class="source-badge">
             цены поставщиков (БД)
           </span>
           <button
@@ -590,7 +586,6 @@ async function exportInstruction() {
   align-items: center;
   gap: 8px;
 }
-.fallback-badge,
 .source-badge {
   font-size: 11px;
   padding: 2px 8px;
