@@ -56,38 +56,38 @@ fn check_currency(currency: Option<&str>) -> AppResult<()> {
 pub async fn list_materials(
     State(state): State<Arc<AppState>>,
 ) -> AppResult<Json<Vec<KbMaterial>>> {
-    let rows: Vec<KbMaterial> = sqlx::query_as(
-        "SELECT * FROM kb_materials ORDER BY section, sort_order, name",
-    )
-    .fetch_all(state.db.pool())
-    .await?;
+    let rows: Vec<KbMaterial> =
+        sqlx::query_as("SELECT * FROM kb_materials ORDER BY section, sort_order, name")
+            .fetch_all(state.db.pool())
+            .await?;
     Ok(Json(rows))
 }
 
 pub async fn list_appliances(
     State(state): State<Arc<AppState>>,
 ) -> AppResult<Json<Vec<KbAppliance>>> {
-    let rows: Vec<KbAppliance> = sqlx::query_as(
-        "SELECT * FROM kb_appliances ORDER BY category, sort_order, name",
-    )
-    .fetch_all(state.db.pool())
-    .await?;
+    let rows: Vec<KbAppliance> =
+        sqlx::query_as("SELECT * FROM kb_appliances ORDER BY category, sort_order, name")
+            .fetch_all(state.db.pool())
+            .await?;
     Ok(Json(rows))
 }
 
 pub async fn list_hardware(State(state): State<Arc<AppState>>) -> AppResult<Json<Vec<KbHardware>>> {
-    let rows: Vec<KbHardware> = sqlx::query_as("SELECT * FROM kb_hardware ORDER BY category, sort_order, name")
-        .fetch_all(state.db.pool())
-        .await?;
+    let rows: Vec<KbHardware> =
+        sqlx::query_as("SELECT * FROM kb_hardware ORDER BY category, sort_order, name")
+            .fetch_all(state.db.pool())
+            .await?;
     Ok(Json(rows))
 }
 
 pub async fn list_presets(
     State(state): State<Arc<AppState>>,
 ) -> AppResult<Json<Vec<KbModulePreset>>> {
-    let rows: Vec<KbModulePreset> = sqlx::query_as("SELECT * FROM kb_module_presets ORDER BY sort_order, type")
-        .fetch_all(state.db.pool())
-        .await?;
+    let rows: Vec<KbModulePreset> =
+        sqlx::query_as("SELECT * FROM kb_module_presets ORDER BY sort_order, type")
+            .fetch_all(state.db.pool())
+            .await?;
     Ok(Json(rows))
 }
 

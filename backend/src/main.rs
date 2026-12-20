@@ -110,14 +110,8 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/export/:format", post(routes::export::export))
         .route("/api/prices", get(routes::pricing::get_prices))
         .route("/api/quote", post(routes::pricing::quote))
-        .route(
-            "/api/kb/materials",
-            get(routes::kb::list_materials),
-        )
-        .route(
-            "/api/kb/appliances",
-            get(routes::kb::list_appliances),
-        )
+        .route("/api/kb/materials", get(routes::kb::list_materials))
+        .route("/api/kb/appliances", get(routes::kb::list_appliances))
         .route("/api/kb/hardware", get(routes::kb::list_hardware))
         .route("/api/kb/presets", get(routes::kb::list_presets))
         .route(
@@ -126,8 +120,7 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/kb/appliances/:id",
-            axum::routing::put(routes::kb::upsert_appliance)
-                .delete(routes::kb::delete_appliance),
+            axum::routing::put(routes::kb::upsert_appliance).delete(routes::kb::delete_appliance),
         )
         .route(
             "/api/kb/hardware/:id",

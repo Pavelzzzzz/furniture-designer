@@ -84,12 +84,7 @@ impl TestApp {
         self.request(Method::GET, path, None, token).await
     }
 
-    async fn put(
-        &self,
-        path: &str,
-        body: Value,
-        token: Option<&str>,
-    ) -> (StatusCode, Value) {
+    async fn put(&self, path: &str, body: Value, token: Option<&str>) -> (StatusCode, Value) {
         self.request(Method::PUT, path, Some(body), token).await
     }
 
@@ -131,7 +126,6 @@ impl TestApp {
         assert_eq!(status, StatusCode::OK, "verify failed: {body}");
         body["token"].as_str().unwrap().to_string()
     }
-
 }
 
 fn unique_email(tag: &str) -> String {
@@ -175,7 +169,9 @@ async fn public_catalogs_are_readable() {
 async fn kb_write_requires_admin() {
     let Some(app) = test_app().await else { return };
     // Anonymous write is rejected.
-    let (status, _) = app.put("/api/kb/materials/test-x", sample_material(), None).await;
+    let (status, _) = app
+        .put("/api/kb/materials/test-x", sample_material(), None)
+        .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     // A regular verified user gets 403.
@@ -196,7 +192,11 @@ async fn admin_can_upsert_and_delete_material() {
     let id = format!("kb-test-mat-{}", uuid::Uuid::new_v4());
 
     let (status, body) = app
-        .put(&format!("/api/kb/materials/{id}"), sample_material(), Some(&token))
+        .put(
+            &format!("/api/kb/materials/{id}"),
+            sample_material(),
+            Some(&token),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "upsert failed: {body}");
     assert_eq!(body["id"], id);
@@ -210,11 +210,15 @@ async fn admin_can_upsert_and_delete_material() {
     assert_eq!(status, StatusCode::OK, "re-upsert failed: {body}");
     assert_eq!(body["name"], "Обновлённый материал");
 
-    let (status, _) = app.delete(&format!("/api/kb/materials/{id}"), Some(&token)).await;
+    let (status, _) = app
+        .delete(&format!("/api/kb/materials/{id}"), Some(&token))
+        .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 
     // Deleting twice is 404.
-    let (status, _) = app.delete(&format!("/api/kb/materials/{id}"), Some(&token)).await;
+    let (status, _) = app
+        .delete(&format!("/api/kb/materials/{id}"), Some(&token))
+        .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
@@ -238,7 +242,11 @@ async fn kb_validates_enum_fields() {
         "width_mm": 0, "height_mm": 850, "depth_mm": 600, "finish": "white"
     });
     let (status, _) = app
-        .put("/api/kb/appliances/test-enum-ap", appliance.clone(), Some(&token))
+        .put(
+            "/api/kb/appliances/test-enum-ap",
+            appliance.clone(),
+            Some(&token),
+        )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     appliance["width_mm"] = json!(600);
@@ -248,7 +256,8 @@ async fn kb_validates_enum_fields() {
         .await;
     assert_eq!(status, StatusCode::OK, "appliance upsert: {body}");
     // Clean up the row left behind by the successful upsert.
-    app.delete("/api/kb/appliances/test-enum-ap", Some(&token)).await;
+    app.delete("/api/kb/appliances/test-enum-ap", Some(&token))
+        .await;
 
     // Hardware rejects unknown brands.
     let hardware = json!({
