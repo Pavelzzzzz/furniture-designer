@@ -79,14 +79,27 @@ describe('sheetMapSvg', () => {
 })
 
 describe('boringMapSvg', () => {
-  it('рисует отверстия как кружки, чашки крупнее', () => {
+  it('рисует отверстия крупными кружками, чашки крупнее и с подписями', () => {
     const svg = boringMapSvg(boredFixture())
     expect(svg).toContain('<circle')
     expect((svg.match(/<circle /g) ?? []).length).toBe(3)
-    // Чашка Ø35*0.1/2 = 1.75px, 32-система Ø5 -> min radius 1
-    expect(svg).toContain('r="1.75"')
+    // Минимальный читаемый радиус: Ø5 32-й системы — 2.5px, чашка Ø35 — 5px.
+    expect(svg).toContain('r="2.5"')
+    expect(svg).toContain('r="5"')
     expect(svg).toContain('Боковина')
     expect(svg).toContain('2 отв. × 2')
+    expect(svg).toContain('Ø5')
+    expect(svg).toContain('Ø35')
+    expect(svg).toContain('32-я система')
+    expect(svg).toContain('чашки петель')
+  })
+
+  it('масштабирует панель и значки под переданный scale', () => {
+    const small = boringMapSvg(boredFixture().slice(0, 1), { scale: 0.1 })
+    const large = boringMapSvg(boredFixture().slice(0, 1), { scale: 0.4 })
+    // Ширина панели 560 мм: 56px против 224px внутри холста (плюс поля).
+    expect(large).toContain('width="224"')
+    expect(small).not.toContain('width="224"')
   })
 
   it('пустой вход -> валидный пустой svg', () => {

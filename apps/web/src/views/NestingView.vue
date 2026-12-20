@@ -94,7 +94,9 @@ const totalWasteM2 = computed(() => {
 
 // === Вкладка «Присадка» ===
 
-const boredParts = computed<BoredPart[]>(() => boringMapsForParts(projectStore.parts))
+const boredParts = computed<BoredPart[]>(() =>
+  boringMapsForParts(projectStore.parts).filter(p => p.holes.length > 0),
+)
 
 const totalHoles = computed(() => countBoringHoles(projectStore.parts))
 
@@ -105,7 +107,19 @@ function svgForSheets(sheets: SheetLayout[]): string {
 }
 
 function svgForBoring(part: BoredPart): string {
-  return boringMapSvg([part], { scale: 0.09 })
+  // Подгоняем масштаб под читаемый размер карточки, а не под общий 0.09:
+  // узкие высокие боковины и фасады получаются крупными и с различимыми значками.
+  const targetH = 460
+  const targetW = 520
+  const scale = Math.max(
+    0.05,
+    Math.min(
+      0.6,
+      targetH / Math.max(part.height, 1),
+      targetW / Math.max(part.width, 1),
+    ),
+  )
+  return boringMapSvg([part], { scale })
 }
 
 function exportResult() {
@@ -290,6 +304,7 @@ function exportResult() {
         Присадка рассчитывается по 32-й системе (EN 14793): боковины — колонна Ø5 мм
         (первое отверстие {{ SYSTEM_32.firstHole }} мм от кромки, шаг {{ SYSTEM_32.pitch }} мм);
         фасады — чашки петель Ø35 мм, глубина 12.5 мм, крайние петли в {{ HINGE_CUP.endOffset }} мм от краёв.
+        На схеме синие кружки — отверстия 32-й системы Ø5, красные с перекрестием — чашки петель Ø35.
       </p>
 
       <p v-if="boredParts.length === 0" class="text-muted">
@@ -312,7 +327,7 @@ function exportResult() {
           </div>
         </div>
         <div
-          class="overflow-x-auto border rounded bg-white"
+          class="overflow-x-auto border rounded bg-white p-3 flex justify-center"
           data-testid="boring-map"
           v-html="svgForBoring(part)"
         />
