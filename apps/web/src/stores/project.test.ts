@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useCloudStore } from './cloud'
 import { useProjectStore } from './project'
 
 function createStorageMock(): Storage {
@@ -99,41 +100,29 @@ describe('project store', () => {
     expect(store.project.parts[0]!.materialId).toBeTruthy()
   })
 
-  it('persists to and loads from localStorage', () => {
+  it('cloud roundtrip: mutate → serialize → loadCloudProject preserves modules', () => {
     const store = useProjectStore()
     const id = store.addModule(baseModule({ name: 'Сохранённый' }))
-    store.saveToStorage()
+    // Так проект уходит в облако: сериализация текущего состояния.
+    const snapshot = JSON.parse(JSON.stringify(store.project))
 
-    // fresh pinia => fresh store instance, same storage
     setActivePinia(createPinia())
     const reloaded = useProjectStore()
-    reloaded.loadFromStorage()
+    expect(reloaded.loadCloudProject(snapshot, 'cloud-1')).toBe(true)
     expect(reloaded.project.modules).toHaveLength(1)
     expect(reloaded.project.modules[0]!.name).toBe('Сохранённый')
     expect(reloaded.project.modules[0]!.id).toBe(id)
   })
 
-  it('loadFromStorage ignores corrupted JSON and keeps defaults', () => {
-    globalThis.localStorage.setItem('furniture-project', '{not json')
-    const store = useProjectStore()
-    expect(() => store.loadFromStorage()).not.toThrow()
-    expect(store.project.materials.length).toBeGreaterThan(0)
-  })
-
-  it('loadFromStorage rejects structurally invalid projects', () => {
+  it('loadCloudProject rejects structurally invalid projects and keeps defaults', () => {
     // modules/materials/hardware/parts must be arrays
-    globalThis.localStorage.setItem(
-      'furniture-project',
-      JSON.stringify({
-        id: 'x',
-        modules: 'nope',
-        materials: [],
-        hardware: [],
-        parts: [],
-      }),
-    )
     const store = useProjectStore()
-    store.loadFromStorage()
+    expect(
+      store.loadCloudProject(
+        { id: 'x', modules: 'nope', materials: [], hardware: [], parts: [] },
+        'cloud-1',
+      ),
+    ).toBe(false)
     // defaults kept: modules empty, materials populated
     expect(store.project.modules).toHaveLength(0)
     expect(store.project.materials.length).toBeGreaterThan(0)
@@ -237,12 +226,15 @@ describe('project store undo/redo history', () => {
     expect(store.project.modules).toHaveLength(5)
   })
 
-  it('loadFromStorage and importProject reset the history', () => {
+  it('loadCloudProject and importProject reset the history', () => {
     const store = useProjectStore()
     store.addModule(baseModule())
     expect(store.canUndo).toBe(true)
 
-    store.loadFromStorage()
+    store.loadCloudProject(
+      { modules: [], materials: [], hardware: [], parts: [] },
+      'cloud-1',
+    )
     expect(store.canUndo).toBe(false)
     expect(store.canRedo).toBe(false)
 
@@ -293,18 +285,13 @@ describe('project store currency/pricing', () => {
   })
 
   it('migrates legacy projects without currency fields', () => {
-    globalThis.localStorage.setItem(
-      'furniture-project',
-      JSON.stringify({
-        id: 'legacy',
-        modules: [],
-        materials: [],
-        hardware: [],
-        parts: [],
-      }),
-    )
     const store = useProjectStore()
-    store.loadFromStorage()
+    expect(
+      store.loadCloudProject(
+        { id: 'legacy', modules: [], materials: [], hardware: [], parts: [] },
+        'cloud-1',
+      ),
+    ).toBe(true)
     expect(store.project.currency).toBe('BYN')
     expect(store.project.exchangeRates.RUB).toBeGreaterThan(0)
   })
@@ -348,25 +335,26 @@ describe('project store purchase variants / service rates', () => {
     expect(store.project.purchaseVariants.materials.W1000).toBeUndefined()
   })
 
-  it('sanitizes corrupt purchaseVariants/serviceRates from storage', () => {
-    globalThis.localStorage.setItem(
-      'furniture-project',
-      JSON.stringify({
-        id: 'dirty',
-        modules: [],
-        materials: [],
-        hardware: [],
-        parts: [],
-        purchaseVariants: {
-          materials: { W1000: 'supplier-1', bad: 42, empty: '' },
-          hardware: null,
-          services: { cutting: 'x' },
-        },
-        settings: { serviceRates: { cutting: 'nope', boring: -5 } },
-      }),
-    )
+  it('sanitizes corrupt purchaseVariants/serviceRates from cloud data', () => {
     const store = useProjectStore()
-    store.loadFromStorage()
+    expect(
+      store.loadCloudProject(
+        {
+          id: 'dirty',
+          modules: [],
+          materials: [],
+          hardware: [],
+          parts: [],
+          purchaseVariants: {
+            materials: { W1000: 'supplier-1', bad: 42, empty: '' },
+            hardware: null,
+            services: { cutting: 'x' },
+          },
+          settings: { serviceRates: { cutting: 'nope', boring: -5 } },
+        },
+        'cloud-1',
+      ),
+    ).toBe(true)
     expect(store.project.purchaseVariants.materials.W1000).toBe('supplier-1')
     expect(store.project.purchaseVariants.materials.bad).toBeUndefined()
     expect(store.project.purchaseVariants.materials.empty).toBeUndefined()
@@ -399,18 +387,17 @@ describe('project store reactive updates', () => {
     expect(store.project.modules).toHaveLength(1)
   })
 
-  it('persists and reloads the cloud link (cloudId)', () => {
+  it('setCloudId links and unlinks the cloud id without autosaving', () => {
     const store = useProjectStore()
+    const cloud = useCloudStore()
+    const spy = vi.spyOn(cloud, 'scheduleAutosave')
+
     store.setCloudId('cloud-123')
     expect(store.project.cloudId).toBe('cloud-123')
+    expect(spy).not.toHaveBeenCalled() // облачные мутации не триггерят автосейв
 
-    const reloaded = useProjectStore()
-    reloaded.loadFromStorage()
-    expect(reloaded.project.cloudId).toBe('cloud-123')
-
-    reloaded.setCloudId(undefined)
-    const saved = JSON.parse(globalThis.localStorage.getItem('furniture-project')!)
-    expect(saved.cloudId).toBeUndefined()
+    store.setCloudId(undefined)
+    expect(store.project.cloudId).toBeUndefined()
   })
 
   it('loadCloudProject sanitizes cloud data and links the cloud id', () => {
@@ -441,33 +428,17 @@ describe('project store reactive updates', () => {
     expect(store.project.id).toBe(before)
   })
 
-  it('moveModule persists with a trailing debounce: one write per burst', () => {
-    vi.useFakeTimers()
-    const setItem = vi.spyOn(globalThis.localStorage, 'setItem')
+  it('mutations schedule a debounced cloud autosave', () => {
     const store = useProjectStore()
-    const id = store.addModule(baseModule())
-    expect(setItem).toHaveBeenCalledTimes(1) // addModule saves immediately
+    const spy = vi.spyOn(useCloudStore(), 'scheduleAutosave')
 
+    store.addModule(baseModule())
+    expect(spy).toHaveBeenCalledTimes(1)
+
+    // Пачка move-вызовов тоже дёргает автосейв — коалесцирует его таймер.
+    const id = store.project.modules[0]!.id
     for (const x of [100, 200, 300])
       store.moveModule(id, { x, y: 0, z: 0 })
-
-    expect(setItem).toHaveBeenCalledTimes(1) // not yet — debounced
-    vi.advanceTimersByTime(250)
-    expect(setItem).toHaveBeenCalledTimes(2)
-
-    const saved = JSON.parse(globalThis.localStorage.getItem('furniture-project')!)
-    expect(saved.modules[0].position.x).toBe(300)
-  })
-
-  it('an explicit saveToStorage cancels a pending debounced write', () => {
-    vi.useFakeTimers()
-    const setItem = vi.spyOn(globalThis.localStorage, 'setItem')
-    const store = useProjectStore()
-    const id = store.addModule(baseModule())
-    store.moveModule(id, { x: 100, y: 0, z: 0 })
-    store.saveToStorage() // flushes now and cancels the pending timer
-    expect(setItem).toHaveBeenCalledTimes(2)
-    vi.advanceTimersByTime(1000)
-    expect(setItem).toHaveBeenCalledTimes(2)
+    expect(spy).toHaveBeenCalledTimes(4) // add + 3 move
   })
 })

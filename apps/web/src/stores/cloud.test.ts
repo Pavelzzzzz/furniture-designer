@@ -361,13 +361,11 @@ describe('cloud store project sync', () => {
     })
 
     expect(await cloud.saveCurrentProject()).toBe(true)
+    // Персист ушёл в облако: локального ключа проекта больше нет, связь — в сторе.
+    expect(globalThis.localStorage.getItem('furniture-project')).toBeNull()
     expect(project.project.cloudId).toBe('cloud-1')
     expect(cloud.projects).toHaveLength(1)
     expect(typeof cloud.status).toBe('string')
-    const saved = JSON.parse(
-      globalThis.localStorage.getItem('furniture-project')!,
-    )
-    expect(saved.cloudId).toBe('cloud-1')
     expect(fetchMock).toHaveBeenCalled()
   })
 

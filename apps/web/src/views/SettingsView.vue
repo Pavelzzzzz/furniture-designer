@@ -209,7 +209,7 @@ onMounted(() => {
         </div>
       </div>
       <div class="form-group">
-        <label class="form-label">Ставки услуг (локальный расчёт, BYN)</label>
+        <label class="form-label">Ставки услуг (BYN)</label>
         <div class="rates-grid">
           <div class="rate-row">
             <label class="text-sm">Распил ЛДСП, BYN/м²</label>
@@ -249,7 +249,7 @@ onMounted(() => {
           </div>
         </div>
         <p class="text-xs text-muted">
-          Используются офлайн-расчётом сметы, когда сервер цен недоступен.
+          Ставки услуг применяются бэкендом в расчёте сметы (POST /api/quote).
           Реальные цены поставщиков РБ подтягиваются с бэкенда (/api/prices).
         </p>
       </div>
@@ -257,7 +257,7 @@ onMounted(() => {
 
     <div class="panel cloud-panel">
       <h3 class="text-base font-semibold mb-2">
-        Облако (ручная синхронизация)
+        Облако (проекты и автосейв)
       </h3>
       <div class="form-group">
         <label class="form-label">Адрес API</label>

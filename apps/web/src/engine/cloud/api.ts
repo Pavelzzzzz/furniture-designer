@@ -2,6 +2,8 @@ export interface CloudUser {
   id: string
   email: string
   created_at: string
+  /** Права администратора базы знаний (backend /api/kb/* запись). */
+  is_admin?: boolean
 }
 
 export interface CloudProject {

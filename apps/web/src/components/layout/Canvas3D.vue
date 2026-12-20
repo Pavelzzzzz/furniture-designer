@@ -855,8 +855,7 @@ function finishDrag() {
     return
   renderer.domElement.style.cursor = ''
   controls.enabled = true
-  if (dragMoved)
-    projectStore.saveToStorage()
+  // Autosave to the cloud is debounced inside updateModule — nothing to flush here.
   dragModuleId = null
   dragMoved = false
 }
