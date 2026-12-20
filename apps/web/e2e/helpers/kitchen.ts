@@ -8,9 +8,9 @@ import { expect, type Page } from '@playwright/test'
  * палитры и техники из каталога, расстановка через «Свойства», скриншоты.
  */
 
-// Из e2e/helpers до корня репозитория — четыре уровня вверх.
+// Из каталога e2e/helpers до корня репозитория — четыре уровня вверх.
 export const SHOT_DIR = path.resolve(
-  fileURLToPath(import.meta.url),
+  path.dirname(fileURLToPath(import.meta.url)),
   '../../../../docs/showcase',
 )
 export const SAVE_SHOTS = process.env.SHOWCASE_SCREENSHOTS === '1'
