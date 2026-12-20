@@ -2,15 +2,16 @@
 import type { MaterialSection } from '@/engine/materials/catalog'
 import type { CurrencyCode } from '@/engine/pricing/currency'
 import { computed, ref } from 'vue'
-import {
-  catalogBySection,
-  MATERIAL_SECTIONS,
-} from '@/engine/materials/catalog'
+import { MATERIAL_SECTIONS } from '@/engine/materials/catalog'
 import { formatPrice } from '@/engine/pricing/currency'
+import { useCloudStore } from '@/stores/cloud'
+import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
+const kbStore = useKbStore()
+const cloudStore = useCloudStore()
 const uiStore = useUIStore()
 
 const activeSection = ref<MaterialSection | 'project'>('project')
@@ -18,7 +19,7 @@ const activeSection = ref<MaterialSection | 'project'>('project')
 const sectionMaterials = computed(() =>
   activeSection.value === 'project'
     ? []
-    : catalogBySection(activeSection.value),
+    : kbStore.materialsBySection(activeSection.value),
 )
 
 function priceOf(
@@ -42,7 +43,7 @@ function addFromCatalog(id: string) {
   if (!entry || isInProject(id))
     return
   projectStore.project.materials.push({ ...entry })
-  projectStore.saveToStorage()
+  cloudStore.scheduleAutosave()
   uiStore.addToast('success', `Добавлено в проект: ${entry.name}`)
 }
 
@@ -55,7 +56,7 @@ function removeMaterial(id: string) {
     projectStore.project.settings.defaultMaterialId
       = projectStore.project.materials[0]?.id || ''
   }
-  projectStore.saveToStorage()
+  cloudStore.scheduleAutosave()
   uiStore.addToast('info', `Материал удалён: ${removed?.name ?? id}`)
 }
 
@@ -162,6 +163,14 @@ function addCustomMaterial() {
         </div>
       </div>
 
+      <!-- Ошибка базы знаний (backend недоступен): без fallback, только ретрай -->
+      <div v-if="activeSection !== 'project' && kbStore.error" class="kb-error">
+        Каталог не загружен: {{ kbStore.error }}
+        <button class="btn btn-secondary btn-sm" @click="() => void kbStore.load()">
+          Повторить
+        </button>
+      </div>
+
       <!-- Catalog sections (SPEC 3.5) -->
       <div v-else class="flex flex-col gap-2">
         <div
@@ -199,6 +208,17 @@ function addCustomMaterial() {
 </template>
 
 <style scoped>
+.kb-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-danger, #dc2626);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 11px;
+}
 .mat-tabs {
   display: flex;
   flex-wrap: wrap;
