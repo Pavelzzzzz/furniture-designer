@@ -2,8 +2,9 @@ import { expect, test } from '@playwright/test'
 import { addAppliances, addModulesFromPalette, placeAll, screenshot, startNewProject, type AppliancePlacement, type Placement } from './helpers/kitchen'
 
 /**
- * Галерея сценариев-кухонь: компактная линейная, кухня с островом,
- * колонна со встроенной техникой и свой модуль из конструктора.
+ * Галерея сценариев: кухни (линейная, остров, колонна с техникой) и
+ * встроенная мебель (гардероб в нише, П-образная гардеробная, шкаф с
+ * раздвижными дверями), плюс свой модуль из конструктора.
  * Каждый сценарий собирается через UI; при SHOWCASE_SCREENSHOTS=1
  * сохраняет скриншоты 3D в docs/showcase/.
  */
@@ -63,6 +64,56 @@ const SCENARIOS: Array<{ name: string, shot: string, modules: Placement[], appli
       { id: 'samsung-ms23k3513ak', x: 0, z: -1250 },
       { id: 'franke-amf-7845-1b', x: -700, z: -1250 },
     ],
+  },
+  {
+    name: 'Встроенный гардероб в нише',
+    shot: 'gallery-wardrobe-niche.png',
+    // Ряд вдоль задней стены: шкафы с фасадами, тумба с ящиками и открытая
+    // секция из полок (стеллажная система в духе METOD/PLATSA).
+    modules: [
+      { palette: 'cabinet', x: -1200, z: -1400 },
+      { palette: 'drawer_unit', x: -400, z: -1400, width: 800 },
+      { palette: 'cabinet', x: 400, z: -1400 },
+      // Открытая секция: полки глубиной 300 у задней стены.
+      { palette: 'shelf', x: 1200, y: 500, z: -1550, width: 800 },
+      { palette: 'shelf', x: 1200, y: 900, z: -1550, width: 800 },
+      { palette: 'shelf', x: 1200, y: 1300, z: -1550, width: 800 },
+      { palette: 'shelf', x: 1200, y: 1700, z: -1550, width: 800 },
+    ],
+    appliances: [],
+  },
+  {
+    name: 'П-образная гардеробная',
+    shot: 'gallery-wardrobe-ushape.png',
+    // Три стены высокими шкафами и ящичными тумбами, центр свободен.
+    modules: [
+      // Задняя стенка (фронты в +Z).
+      { palette: 'cabinet', x: -800, z: -1400 },
+      { palette: 'drawer_unit', x: 0, z: -1400, width: 800 },
+      { palette: 'cabinet', x: 800, z: -1400 },
+      // Левая стенка (поворот 90°, ширина вдоль Z).
+      { palette: 'cabinet', x: -1500, z: -600, rotY: 90 },
+      { palette: 'cabinet', x: -1500, z: 200, rotY: 90 },
+      // Правая стенка (поворот 270°).
+      { palette: 'drawer_unit', x: 1500, z: -600, rotY: 270, width: 800 },
+      { palette: 'cabinet', x: 1500, z: 200, rotY: 270 },
+    ],
+    appliances: [],
+  },
+  {
+    name: 'Шкаф с раздвижными дверями',
+    shot: 'gallery-sliding-wardrobe.png',
+    // Ряд тумб и высоких шкафов + полотно раздвижной двери перед секцией.
+    modules: [
+      { palette: 'drawer_unit', x: -800, z: -1400, width: 800 },
+      { palette: 'cabinet', x: 0, z: -1400 },
+      { palette: 'cabinet', x: 800, z: -1400 },
+      // Раздвижное полотно перед правой секцией (габарит 1200×2400).
+      { palette: 'door_sliding', x: 800, z: -1050 },
+      // Карго справа от ряда.
+      { palette: 'cargo', x: 1325, z: -1400 },
+    ],
+    appliances: [],
   },
 ]
 
