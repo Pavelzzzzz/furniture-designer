@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { setRenderMode } from './helpers/kitchen'
 
 /**
  * Фаза 3 — эталонный сценарий: П-образная кухня максимальной сложности.
@@ -99,6 +100,7 @@ test('П-образная кухня: сборка через UI, расчёт �
   await page.goto('/')
   await expect(page.locator('.app-header')).toBeVisible()
   await page.getByTestId('new-project').click()
+  await setRenderMode(page, 'solid')
 
   // --- Добавление 14 модулей через палитру ---
   await page.getByTestId('sidebar-tab-modules').click()

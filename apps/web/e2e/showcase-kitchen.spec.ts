@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addAppliances, addModulesFromPalette, placeAll, type Placement, screenshot, startNewProject } from './helpers/kitchen'
+import { addAppliances, addModulesFromPalette, placeAll, type Placement, SAVE_SHOTS, screenshot, setRenderMode, startNewProject } from './helpers/kitchen'
 
 /**
  * Витринная кухня: все ключевые типы модулей в одном проекте.
@@ -56,6 +56,8 @@ test('витринная кухня: разные модули, раскрой, 
   page.on('pageerror', err => pageErrors.push(String(err)))
 
   await startNewProject(page)
+  // Расстановка в лёгком схематичном режиме; фотореализм — только для кадра.
+  await setRenderMode(page, 'solid')
 
   // --- Добавление всех модулей через палитру и техники из каталога ---
   await addModulesFromPalette(page, MODULES)
@@ -85,9 +87,13 @@ test('витринная кухня: разные модули, раскрой, 
   await page.getByTestId('generate-parts').click()
 
   // --- Скриншот 3D (фотореализм): снимаем выделение кликом по пустому месту ---
-  await page.locator('.editor-canvas').click({ position: { x: 30, y: 30 } })
-  await page.waitForTimeout(1200)
-  await screenshot(page, 'kitchen-3d.png')
+  if (SAVE_SHOTS) {
+    await setRenderMode(page, 'photoreal')
+    await page.locator('.editor-canvas').click({ position: { x: 30, y: 30 } })
+    await page.waitForTimeout(1200)
+    await screenshot(page, 'kitchen-3d.png')
+    await setRenderMode(page, 'solid')
+  }
 
   // --- План 2D в сайдбаре ---
   await page.getByTestId('sidebar-tab-plan').click()

@@ -43,6 +43,21 @@ export async function startNewProject(page: Page): Promise<void> {
   await page.getByTestId('new-project').click()
 }
 
+/**
+ * Переключение режима 3D-визуализации. Тяжёлый фотореализм (GTAO + MSAA на
+ * SwiftShader в CI) не нужен на этапе расстановки модулей: в схематичном
+ * режиме те же операции идут в разы быстрее, а фоторежим включается только
+ * перед снимком (SHOWCASE_SCREENSHOTS=1).
+ */
+export async function setRenderMode(page: Page, mode: 'solid' | 'photoreal'): Promise<void> {
+  const toggle = page.getByTestId('render-mode-toggle')
+  const label = (await toggle.textContent()) ?? ''
+  const current = label.includes('Фотореализм') ? 'photoreal' : 'solid'
+  if (current !== mode)
+    await toggle.click()
+  await expect(toggle).toContainText(mode === 'photoreal' ? 'Фотореализм' : 'Схема')
+}
+
 export async function addModulesFromPalette(page: Page, placements: Placement[]): Promise<void> {
   await page.getByTestId('sidebar-tab-modules').click()
   for (const mod of placements)

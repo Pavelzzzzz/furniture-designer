@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addAppliances, addModulesFromPalette, type AppliancePlacement, placeAll, type Placement, screenshot, startNewProject } from './helpers/kitchen'
+import { addAppliances, addModulesFromPalette, type AppliancePlacement, placeAll, type Placement, SAVE_SHOTS, screenshot, setRenderMode, startNewProject } from './helpers/kitchen'
 
 /**
  * Галерея сценариев: кухни (линейная, остров, колонна с техникой) и
@@ -124,6 +124,7 @@ for (const scenario of SCENARIOS) {
     page.on('pageerror', err => pageErrors.push(String(err)))
 
     await startNewProject(page)
+    await setRenderMode(page, 'solid')
     await addModulesFromPalette(page, scenario.modules)
     await addAppliances(page, scenario.appliances)
     await placeAll(page, scenario.modules, scenario.appliances)
@@ -134,9 +135,12 @@ for (const scenario of SCENARIOS) {
 
     // Детали считаются движком; скриншот 3D в фоторежиме без выделения.
     await page.getByTestId('generate-parts').click()
-    await page.locator('.editor-canvas').click({ position: { x: 30, y: 30 } })
-    await page.waitForTimeout(1200)
-    await screenshot(page, scenario.shot)
+    if (SAVE_SHOTS) {
+      await setRenderMode(page, 'photoreal')
+      await page.locator('.editor-canvas').click({ position: { x: 30, y: 30 } })
+      await page.waitForTimeout(1200)
+      await screenshot(page, scenario.shot)
+    }
 
     expect(pageErrors, pageErrors.join('\n')).toEqual([])
   })

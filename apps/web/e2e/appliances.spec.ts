@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
+import { APPLIANCE_CATALOG, APPLIANCE_CATEGORIES } from '../src/engine/appliances/catalog'
 
 /**
  * Фаза 6 — встроенный каталог бытовой техники.
@@ -14,6 +15,8 @@ import { expect, type Page, test } from '@playwright/test'
  * вариант помечен «лучшая»; CSV-смета выгружается с группой «техника».
  */
 
+const BUILTIN_COUNT = APPLIANCE_CATALOG.length
+
 async function newProject(page: Page) {
   await page.goto('/')
   await expect(page.locator('.app-header')).toBeVisible()
@@ -27,14 +30,17 @@ test('каталог техники: фильтры, добавление в п�
   await newProject(page)
   await page.getByTestId('sidebar-tab-appliances').click()
 
-  // --- Каталог: все 12 моделей, фильтры по 4 категориям ---
-  await expect(page.getByTestId('appliance-count')).toContainText('12 из 12')
-  await expect(page.locator('.appliance-card')).toHaveCount(12)
+  // --- Каталог: все встроенные модели, фильтры по всем категориям ---
+  await expect(page.getByTestId('appliance-count'))
+    .toContainText(`${BUILTIN_COUNT} из ${BUILTIN_COUNT}`)
+  await expect(page.locator('.appliance-card')).toHaveCount(BUILTIN_COUNT)
 
-  for (const cat of ['fridge', 'oven', 'hob', 'microwave']) {
-    await page.getByTestId(`appliance-filter-${cat}`).click()
-    await expect(page.locator('.appliance-card')).toHaveCount(3)
-    await expect(page.getByTestId('appliance-count')).toContainText('3 из 12')
+  for (const category of APPLIANCE_CATEGORIES) {
+    await page.getByTestId(`appliance-filter-${category.id}`).click()
+    const inCategory = APPLIANCE_CATALOG.filter(m => m.category === category.id).length
+    await expect(page.locator('.appliance-card')).toHaveCount(inCategory)
+    await expect(page.getByTestId('appliance-count'))
+      .toContainText(`${inCategory} из ${BUILTIN_COUNT}`)
   }
 
   // Фильтр реально скрывает чужие категории.
@@ -42,7 +48,7 @@ test('каталог техники: фильтры, добавление в п�
   await expect(page.getByTestId('appliance-card-samsung-rb34t602eww')).toBeVisible()
   await expect(page.getByTestId('appliance-card-bosch-hbf014br0m')).toHaveCount(0)
   await page.getByTestId('appliance-filter-all').click()
-  await expect(page.locator('.appliance-card')).toHaveCount(12)
+  await expect(page.locator('.appliance-card')).toHaveCount(BUILTIN_COUNT)
 
   // --- В карточке два предложения магазинов, лучшее помечено ---
   const card = page.getByTestId('appliance-card-bosch-hbf014br0m')

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { APPLIANCE_CATALOG } from '../src/engine/appliances/catalog'
 
 /**
  * Фаза 7 — импорт техники по ссылке на страницу магазина.
@@ -103,6 +104,9 @@ async function mockImportApi(page: Page) {
   })
 }
 
+const BUILTIN_COUNT = APPLIANCE_CATALOG.length
+const IMPORTED_COUNT = BUILTIN_COUNT + 1
+
 async function newProject(page: Page) {
   await page.goto('/')
   await expect(page.locator('.app-header')).toBeVisible()
@@ -126,7 +130,7 @@ test('импорт с 5element.by: модель в каталоге, смета 
 
   const modelId = 'import:5element:483961'
   await expect(page.getByTestId(`appliance-imported-badge-${modelId}`)).toBeVisible()
-  await expect(page.getByTestId('appliance-count')).toContainText('13 из 13')
+  await expect(page.getByTestId('appliance-count')).toContainText(`${IMPORTED_COUNT} из ${IMPORTED_COUNT}`)
 
   const card = page.getByTestId(`appliance-card-${modelId}`)
   await expect(card).toContainText('Холодильник Atlant ХМ 4624-101')
@@ -144,14 +148,14 @@ test('импорт с 5element.by: модель в каталоге, смета 
   // Повторный импорт той же ссылки — дедупликация (тот же id заменяет модель).
   await page.getByTestId('import-url-input').fill(URL_5ELEMENT)
   await page.getByTestId('import-url-btn').click()
-  await expect(page.getByTestId('appliance-count')).toContainText('13 из 13')
+  await expect(page.getByTestId('appliance-count')).toContainText(`${IMPORTED_COUNT} из ${IMPORTED_COUNT}`)
   await expect(page.getByTestId(`appliance-imported-badge-${modelId}`)).toHaveCount(1)
 
   // --- Persistence: импортированная модель хранится в localStorage ---
   await page.reload()
   await page.getByTestId('sidebar-tab-appliances').click()
   await expect(page.getByTestId(`appliance-imported-badge-${modelId}`)).toBeVisible()
-  await expect(page.getByTestId('appliance-count')).toContainText('13 из 13')
+  await expect(page.getByTestId('appliance-count')).toContainText(`${IMPORTED_COUNT} из ${IMPORTED_COUNT}`)
 
   // --- Добавление в проект: модуль appliance с элевацией холодильника ---
   await page.getByTestId(`appliance-add-${modelId}`).click()
@@ -184,7 +188,7 @@ test('импорт с 5element.by: модель в каталоге, смета 
   await page.getByTestId('sidebar-tab-appliances').click()
   await page.getByTestId(`appliance-remove-${modelId}`).click()
   await expect(page.getByTestId(`appliance-card-${modelId}`)).toHaveCount(0)
-  await expect(page.getByTestId('appliance-count')).toContainText('12 из 12')
+  await expect(page.getByTestId('appliance-count')).toContainText(`${BUILTIN_COUNT} из ${BUILTIN_COUNT}`)
 
   await page.locator('.main-nav a[href="/export"]').click()
   await expect(page).toHaveURL(/\/export$/)
@@ -209,7 +213,7 @@ test('импорт с 21vek.by и негативные сценарии: нет 
 
   const modelId = 'import:21vek:301234'
   await expect(page.getByTestId(`appliance-imported-badge-${modelId}`)).toBeVisible()
-  await expect(page.getByTestId('appliance-count')).toContainText('13 из 13')
+  await expect(page.getByTestId('appliance-count')).toContainText(`${IMPORTED_COUNT} из ${IMPORTED_COUNT}`)
 
   const card = page.getByTestId(`appliance-card-${modelId}`)
   await expect(card).toContainText('Духовой шкаф Gorenje B822SS03 X')
@@ -234,7 +238,7 @@ test('импорт с 21vek.by и негативные сценарии: нет 
   await page.getByTestId('import-url-btn').click()
   await expect(page.getByTestId('import-error')).toContainText('schema.org Product')
   // Ошибка импорта не ломает каталог.
-  await expect(page.getByTestId('appliance-count')).toContainText('13 из 13')
+  await expect(page.getByTestId('appliance-count')).toContainText(`${IMPORTED_COUNT} из ${IMPORTED_COUNT}`)
 
   // --- Негатив: неподдерживаемый хост ---
   await page.getByTestId('import-url-input').fill(URL_UNSUPPORTED)
