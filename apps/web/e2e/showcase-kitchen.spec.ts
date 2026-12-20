@@ -1,7 +1,5 @@
-import { mkdirSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { addAppliances, addModulesFromPalette, placeAll, screenshot, startNewProject, type Placement } from './helpers/kitchen'
 
 /**
  * Витринная кухня: все ключевые типы модулей в одном проекте.
@@ -13,24 +11,8 @@ import { expect, type Page, test } from '@playwright/test'
  * При SHOWCASE_SCREENSHOTS=1 сохраняет скриншоты в docs/showcase/.
  */
 
-const SHOT_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '../../../docs/showcase',
-)
-const SAVE_SHOTS = process.env.SHOWCASE_SCREENSHOTS === '1'
-
-interface Placement {
-  palette: string
-  x: number
-  /** Не задаём — тогда высота модуля остаётся как добавил палитра/каталог. */
-  y?: number
-  z: number
-  rotY?: number
-  width?: number
-}
-
 /** Техника из каталога: id модели и позиция (высота берётся из элевации). */
-const APPLIANCES: Array<{ id: string, x: number, z: number, rotY?: number }> = [
+const APPLIANCES = [
   // Мойка над напольным шкафом (x=300), борт под столешницей.
   { id: 'franke-amf-7845-1b', x: 300, z: -1250 },
   // Варочная панель над левым рядом (фронты в +X).
@@ -66,26 +48,6 @@ const MODULES: Placement[] = [
   { palette: 'shelf', x: -1450, y: 1450, z: 300, rotY: 90 },
 ]
 
-async function setModule(page: Page, index: number, p: Placement) {
-  await page.getByTestId('sidebar-tab-tree').click()
-  await page.locator('.tree-item').nth(index).click()
-  await page.getByTestId('sidebar-tab-properties').click()
-  await page.getByTestId('prop-x').fill(String(p.x))
-  await page.getByTestId('prop-z').fill(String(p.z))
-  if (p.y !== undefined)
-    await page.getByTestId('prop-y').fill(String(p.y))
-  await page.getByTestId('prop-roty').fill(String(p.rotY ?? 0))
-  if (p.width !== undefined)
-    await page.getByTestId('prop-width').fill(String(p.width))
-}
-
-async function screenshot(page: Page, name: string) {
-  if (!SAVE_SHOTS)
-    return
-  mkdirSync(SHOT_DIR, { recursive: true })
-  await page.screenshot({ path: path.join(SHOT_DIR, name) })
-}
-
 test('витринная кухня: разные модули, раскрой, смета и скриншоты', async ({ page }) => {
   test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -93,30 +55,18 @@ test('витринная кухня: разные модули, раскрой, 
   const pageErrors: string[] = []
   page.on('pageerror', err => pageErrors.push(String(err)))
 
-  await page.goto('/')
-  await expect(page.locator('.app-header')).toBeVisible()
-  await page.getByTestId('new-project').click()
+  await startNewProject(page)
 
-  // --- Добавление всех модулей через палитру ---
-  await page.getByTestId('sidebar-tab-modules').click()
-  for (const mod of MODULES)
-    await page.getByTestId(`palette-add-${mod.palette}`).click()
-
-  // --- Техника: мойка и варочная панель из каталога ---
-  await page.getByTestId('sidebar-tab-appliances').click()
-  for (const a of APPLIANCES)
-    await page.getByTestId(`appliance-add-${a.id}`).click()
+  // --- Добавление всех модулей через палитру и техники из каталога ---
+  await addModulesFromPalette(page, MODULES)
+  await addAppliances(page, APPLIANCES)
 
   // --- Расстановка во вкладке «Свойства» ---
-  const all = [
-    ...MODULES.map(m => ({ x: m.x, y: m.y, z: m.z, rotY: m.rotY, width: m.width })),
-    ...APPLIANCES.map(a => ({ x: a.x, y: undefined as number | undefined, z: a.z, rotY: a.rotY, width: undefined })),
-  ]
-  for (let i = 0; i < all.length; i++)
-    await setModule(page, i, all[i]!)
+  const total = MODULES.length + APPLIANCES.length
+  await placeAll(page, MODULES, APPLIANCES)
 
   await page.getByTestId('sidebar-tab-tree').click()
-  await expect(page.locator('.tree-item')).toHaveCount(all.length)
+  await expect(page.locator('.tree-item')).toHaveCount(total)
   const treeText = (await page.locator('.tree').textContent()) ?? ''
   for (const label of ['Угловой скошенный', 'Тумба с ящиками', 'Карго', 'Угловой'])
     expect(treeText).toContain(label)
