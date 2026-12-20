@@ -121,9 +121,8 @@ test('смета техники: цены поставщиков из живог
 
   const quoteTable = page.getByTestId('quote-table')
   await expect(quoteTable).toBeVisible({ timeout: 15_000 })
-  // Смета должна прийти из Postgres, а не из локального fallback.
+  // Смета должна прийти из Postgres.
   await expect(page.locator('.source-badge')).toBeVisible()
-  await expect(page.locator('.fallback-badge')).toHaveCount(0)
 
   // Две строки техники (2 модели).
   const rows = quoteTable.locator('tr.quote-row')

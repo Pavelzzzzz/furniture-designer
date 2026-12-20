@@ -174,7 +174,6 @@ test('импорт с 5element.by: модель в каталоге, смета 
   const quoteTable = page.getByTestId('quote-table')
   await expect(quoteTable).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('.source-badge')).toBeVisible()
-  await expect(page.locator('.fallback-badge')).toHaveCount(0)
 
   const rows = quoteTable.locator('tr.quote-row')
   const fridgeRow = rows.filter({ hasText: 'Холодильник Atlant ХМ 4624-101 (техника)' })

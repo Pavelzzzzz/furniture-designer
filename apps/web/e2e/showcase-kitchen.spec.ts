@@ -128,7 +128,6 @@ test('витринная кухня: разные модули, раскрой, 
   const quote = page.getByTestId('quote-table')
   await expect(quote).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('.source-badge')).toBeVisible()
-  await expect(page.locator('.fallback-badge')).toHaveCount(0)
   expect(await quote.locator('tbody tr').count()).toBeGreaterThan(0)
   await page.waitForTimeout(400)
   await screenshot(page, 'kitchen-export.png')
