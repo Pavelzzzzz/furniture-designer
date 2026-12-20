@@ -95,6 +95,42 @@ impl FromRequestParts<Arc<AppState>> for AuthUser {
     }
 }
 
+/// True when the persisted admin flag is set or the email is listed in
+/// ADMIN_EMAILS (bootstrap admins pass even before the flag is synced on sign-in).
+pub fn effective_is_admin(state: &AppState, is_admin: bool, email: &str) -> bool {
+    let email = email.to_lowercase();
+    is_admin || state.config.admin_emails.contains(&email)
+}
+
+/// Authenticated user with admin rights (`users.is_admin` or ADMIN_EMAILS).
+#[derive(Debug, Clone, Copy)]
+pub struct AdminUser;
+
+#[axum::async_trait]
+impl FromRequestParts<Arc<AppState>> for AdminUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        let user = AuthUser::from_request_parts(parts, state).await?;
+        let row: Option<(bool, String)> =
+            sqlx::query_as("SELECT is_admin, lower(email) FROM users WHERE id = $1")
+                .bind(user.id)
+                .fetch_optional(state.db.pool())
+                .await
+                .map_err(|e| AppError::Internal(e.to_string()))?;
+        let Some((is_admin, email)) = row else {
+            return Err(AppError::Unauthorized);
+        };
+        if !effective_is_admin(state, is_admin, &email) {
+            return Err(AppError::Forbidden("Admin access required".into()));
+        }
+        Ok(AdminUser)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

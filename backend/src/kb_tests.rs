@@ -1,0 +1,272 @@
+//! DB-backed end-to-end tests of the knowledge-base HTTP API.
+//!
+//! They run against `TEST_DATABASE_URL` (or `DATABASE_URL`) and are skipped
+//! when neither is set. Every test uses unique ids and cleans up after
+//! itself, so tests can run in parallel against a shared database.
+
+use std::sync::Arc;
+
+use axum::{
+    body::Body,
+    http::{header, Method, Request, StatusCode},
+    Router,
+};
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+use crate::{config::Config, db::Db, email::Mailer, rate_limit::RateLimiter, AppState};
+
+struct TestApp {
+    router: Router,
+    state: Arc<AppState>,
+}
+
+async fn test_app() -> Option<TestApp> {
+    let url = std::env::var("TEST_DATABASE_URL")
+        .or_else(|_| std::env::var("DATABASE_URL"))
+        .ok()?;
+    let db = Db::connect(&url)
+        .await
+        .expect("test database connect + migrations");
+    let state = Arc::new(AppState {
+        db,
+        config: Config {
+            database_url: url,
+            bind_addr: "127.0.0.1:0".into(),
+            jwt_secret: "test-jwt-secret-0123456789abcdef0123456789".into(),
+            cors_origins: vec![],
+            public_base_url: None,
+            smtp: None,
+            google_oauth: None,
+            expose_auth_codes: true,
+            admin_emails: vec![],
+        },
+        mailer: Mailer::Console,
+        http: reqwest::Client::new(),
+        code_rate: RateLimiter::new(100, std::time::Duration::from_secs(60)),
+        verify_rate: RateLimiter::new(100, std::time::Duration::from_secs(60)),
+    });
+    let router = crate::build_router(state.clone());
+    Some(TestApp { router, state })
+}
+
+impl TestApp {
+    async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<Value>,
+        token: Option<&str>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder().method(method).uri(path);
+        if body.is_some() {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+        }
+        if let Some(token) = token {
+            builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let request = builder
+            .body(
+                body.map(|b| Body::from(b.to_string()))
+                    .unwrap_or_else(Body::empty),
+            )
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, json)
+    }
+
+    async fn get(&self, path: &str, token: Option<&str>) -> (StatusCode, Value) {
+        self.request(Method::GET, path, None, token).await
+    }
+
+    async fn put(
+        &self,
+        path: &str,
+        body: Value,
+        token: Option<&str>,
+    ) -> (StatusCode, Value) {
+        self.request(Method::PUT, path, Some(body), token).await
+    }
+
+    async fn delete(&self, path: &str, token: Option<&str>) -> (StatusCode, Value) {
+        self.request(Method::DELETE, path, None, token).await
+    }
+
+    /// Grants admin rights directly via `users.is_admin` (the extractor reads it per request).
+    async fn grant_admin(&self, email: &str) {
+        sqlx::query("UPDATE users SET is_admin = TRUE WHERE email = $1")
+            .bind(email)
+            .execute(self.state.db.pool())
+            .await
+            .unwrap();
+    }
+
+    /// Registers a verified user and returns its JWT.
+    async fn register_user(&self, email: String) -> String {
+        let (status, body) = self
+            .request(
+                Method::POST,
+                "/api/auth/register",
+                Some(json!({ "email": email.clone(), "password": "oldpassword1" })),
+                None,
+            )
+            .await;
+        if status != StatusCode::CREATED {
+            panic!("register failed: {body}");
+        }
+        let code = body["dev_code"].as_str().unwrap().to_string();
+        let (status, body) = self
+            .request(
+                Method::POST,
+                "/api/auth/verify-email",
+                Some(json!({ "email": email.clone(), "code": code })),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "verify failed: {body}");
+        body["token"].as_str().unwrap().to_string()
+    }
+
+}
+
+fn unique_email(tag: &str) -> String {
+    format!("kb-{tag}-{}@example.com", uuid::Uuid::new_v4())
+}
+
+fn sample_material() -> Value {
+    json!({
+        "section": "ldsp",
+        "type": "ldsp",
+        "name": "Тестовый материал",
+        "thickness_mm": 16.0,
+        "color": "#ffffff",
+        "price_per_sheet": 42.5,
+        "currency": "BYN",
+        "sheet_width_mm": 2800,
+        "sheet_height_mm": 2070,
+        "vendor": "Lamarty",
+        "supplier_id": "lamarty",
+        "decor_code": "T-100"
+    })
+}
+
+#[tokio::test]
+async fn public_catalogs_are_readable() {
+    let Some(app) = test_app().await else { return };
+    for path in [
+        "/api/kb/materials",
+        "/api/kb/appliances",
+        "/api/kb/hardware",
+        "/api/kb/presets",
+    ] {
+        let (status, body) = app.get(path, None).await;
+        assert_eq!(status, StatusCode::OK, "{path} failed: {body}");
+        assert!(body.is_array(), "{path} must return an array");
+        assert!(!body.as_array().unwrap().is_empty(), "{path} seeded empty");
+    }
+}
+
+#[tokio::test]
+async fn kb_write_requires_admin() {
+    let Some(app) = test_app().await else { return };
+    // Anonymous write is rejected.
+    let (status, _) = app.put("/api/kb/materials/test-x", sample_material(), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // A regular verified user gets 403.
+    let email = unique_email("plain");
+    let token = app.register_user(email.clone()).await;
+    let (status, body) = app
+        .put("/api/kb/materials/test-x", sample_material(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "non-admin write: {body}");
+}
+
+#[tokio::test]
+async fn admin_can_upsert_and_delete_material() {
+    let Some(app) = test_app().await else { return };
+    let email = unique_email("admin");
+    let token = app.register_user(email.clone()).await;
+    app.grant_admin(&email).await;
+    let id = format!("kb-test-mat-{}", uuid::Uuid::new_v4());
+
+    let (status, body) = app
+        .put(&format!("/api/kb/materials/{id}"), sample_material(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "upsert failed: {body}");
+    assert_eq!(body["id"], id);
+
+    // Upsert overwrites the same row.
+    let mut updated = sample_material();
+    updated["name"] = json!("Обновлённый материал");
+    let (status, body) = app
+        .put(&format!("/api/kb/materials/{id}"), updated, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "re-upsert failed: {body}");
+    assert_eq!(body["name"], "Обновлённый материал");
+
+    let (status, _) = app.delete(&format!("/api/kb/materials/{id}"), Some(&token)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Deleting twice is 404.
+    let (status, _) = app.delete(&format!("/api/kb/materials/{id}"), Some(&token)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn kb_validates_enum_fields() {
+    let Some(app) = test_app().await else { return };
+    let email = unique_email("enum");
+    let token = app.register_user(email.clone()).await;
+    app.grant_admin(&email).await;
+
+    let mut bad = sample_material();
+    bad["section"] = json!("nonsense");
+    let (status, body) = app
+        .put("/api/kb/materials/test-enum", bad, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "bad section: {body}");
+
+    // Appliances reject non-positive dimensions.
+    let mut appliance = json!({
+        "category": "fridge", "brand": "ATLANT", "model": "X1", "name": "Тест",
+        "width_mm": 0, "height_mm": 850, "depth_mm": 600, "finish": "white"
+    });
+    let (status, _) = app
+        .put("/api/kb/appliances/test-enum-ap", appliance.clone(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    appliance["width_mm"] = json!(600);
+    appliance["offers"] = json!([{"storeId": "5element"}]);
+    let (status, body) = app
+        .put("/api/kb/appliances/test-enum-ap", appliance, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "appliance upsert: {body}");
+    // Clean up the row left behind by the successful upsert.
+    app.delete("/api/kb/appliances/test-enum-ap", Some(&token)).await;
+
+    // Hardware rejects unknown brands.
+    let hardware = json!({
+        "name": "Петля", "category": "hinge", "brand": "nope", "specs": {}
+    });
+    let (status, _) = app
+        .put("/api/kb/hardware/test-enum-hw", hardware, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Presets reject non-object parameters.
+    let preset = json!({
+        "label": "Тест", "icon": "📦",
+        "width_mm": 800, "height_mm": 2400, "depth_mm": 600,
+        "parameters": []
+    });
+    let (status, _) = app
+        .put("/api/kb/presets/test-enum-preset", preset, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

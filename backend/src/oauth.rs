@@ -132,7 +132,7 @@ pub async fn upsert_oauth_user(
     email: &str,
 ) -> sqlx::Result<UserDto> {
     let existing: Option<UserDto> = sqlx::query_as(
-        "SELECT id, email, created_at FROM users WHERE oauth_provider = $1 AND oauth_id = $2",
+        "SELECT id, email, created_at, is_admin FROM users WHERE oauth_provider = $1 AND oauth_id = $2",
     )
     .bind(provider)
     .bind(oauth_id)
@@ -145,7 +145,7 @@ pub async fn upsert_oauth_user(
     let linked: Option<UserDto> = sqlx::query_as(
         r#"UPDATE users SET oauth_provider = $1, oauth_id = $2, email_verified = TRUE
            WHERE lower(email) = $3 AND (oauth_provider IS NULL OR oauth_provider = $1)
-           RETURNING id, email, created_at"#,
+           RETURNING id, email, created_at, is_admin"#,
     )
     .bind(provider)
     .bind(oauth_id)
@@ -160,7 +160,7 @@ pub async fn upsert_oauth_user(
         r#"INSERT INTO users (email, password_hash, email_verified, oauth_provider, oauth_id)
            VALUES ($1, NULL, TRUE, $2, $3)
            ON CONFLICT (lower(email)) DO NOTHING
-           RETURNING id, email, created_at"#,
+           RETURNING id, email, created_at, is_admin"#,
     )
     .bind(email)
     .bind(provider)
@@ -175,7 +175,7 @@ pub async fn upsert_oauth_user(
     sqlx::query_as(
         r#"UPDATE users SET oauth_provider = $1, oauth_id = $2, email_verified = TRUE
            WHERE lower(email) = $3
-           RETURNING id, email, created_at"#,
+           RETURNING id, email, created_at, is_admin"#,
     )
     .bind(provider)
     .bind(oauth_id)

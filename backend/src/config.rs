@@ -34,6 +34,10 @@ pub struct Config {
     pub google_oauth: Option<GoogleOAuthConfig>,
     /// Development/e2e only: include freshly generated codes in API responses.
     pub expose_auth_codes: bool,
+    /// Bootstrap admin emails (comma-separated ADMIN_EMAILS, lowercased).
+    /// These users get `users.is_admin = TRUE` on sign-in and always pass the
+    /// admin check even before the flag is persisted.
+    pub admin_emails: Vec<String>,
 }
 
 impl Config {
@@ -114,6 +118,14 @@ impl Config {
             Some("1") | Some("true") | Some("yes")
         );
 
+        let admin_emails = get("ADMIN_EMAILS")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|e| !e.is_empty())
+            .map(|e| e.to_lowercase())
+            .collect();
+
         Ok(Self {
             database_url: get("DATABASE_URL").context("DATABASE_URL not set")?,
             bind_addr: get("BIND_ADDR").unwrap_or_else(|| "0.0.0.0:3000".into()),
@@ -123,6 +135,7 @@ impl Config {
             smtp,
             google_oauth,
             expose_auth_codes,
+            admin_emails,
         })
     }
 }
@@ -227,6 +240,24 @@ mod tests {
             cfg.google_oauth.unwrap().redirect_uri,
             "http://localhost:4173/cb"
         );
+    }
+
+    #[test]
+    fn parses_admin_emails_lowercase_and_trimmed() {
+        let mut env = base();
+        env.push(("ADMIN_EMAILS", " Admin@Example.by , second@example.com ,, "));
+        let cfg = Config::from_lookup(lookup(&env)).unwrap();
+        assert_eq!(
+            cfg.admin_emails,
+            vec![
+                "admin@example.by".to_string(),
+                "second@example.com".to_string()
+            ]
+        );
+
+        // Absent ADMIN_EMAILS means no bootstrap admins.
+        let cfg = Config::from_lookup(lookup(&base())).unwrap();
+        assert!(cfg.admin_emails.is_empty());
     }
 
     #[test]

@@ -39,6 +39,15 @@ pub struct UserDto {
     pub id: Uuid,
     pub email: String,
     pub created_at: DateTime<Utc>,
+    /// Admin rights for the knowledge-base CRUD API and admin UI.
+    pub is_admin: bool,
+}
+
+/// Returns a copy of `user` with the effective admin flag applied (persisted
+/// flag OR membership in ADMIN_EMAILS), so responses never lag behind config.
+fn with_effective_admin(state: &AppState, mut user: UserDto) -> UserDto {
+    user.is_admin = auth::effective_is_admin(state, user.is_admin, &user.email);
+    user
 }
 
 #[derive(Debug, Serialize)]
@@ -110,6 +119,22 @@ fn issue_token(state: &AppState, user_id: Uuid) -> AppResult<String> {
         .map_err(|e| AppError::Internal(e.to_string()))
 }
 
+/// Persists the admin flag for bootstrap admins from ADMIN_EMAILS on sign-in.
+async fn sync_admin_flag(state: &AppState, user_id: Uuid) -> sqlx::Result<()> {
+    if state.config.admin_emails.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        r#"UPDATE users SET is_admin = TRUE
+           WHERE id = $1 AND lower(email) = ANY($2)"#,
+    )
+    .bind(user_id)
+    .bind(&state.config.admin_emails)
+    .execute(state.db.pool())
+    .await?;
+    Ok(())
+}
+
 pub async fn register(
     State(state): State<Arc<AppState>>,
     Json(body): Json<AuthRequest>,
@@ -166,7 +191,7 @@ pub async fn verify_email(
 
     let user: Option<UserDto> = sqlx::query_as(
         r#"UPDATE users SET email_verified = TRUE WHERE lower(email) = $1
-           RETURNING id, email, created_at"#,
+           RETURNING id, email, created_at, is_admin"#,
     )
     .bind(&email)
     .fetch_optional(state.db.pool())
@@ -175,8 +200,12 @@ pub async fn verify_email(
         return Err(AppError::BadRequest("Invalid or expired code".into()));
     };
 
+    sync_admin_flag(&state, user.id).await?;
     let token = issue_token(&state, user.id)?;
-    Ok(Json(AuthResponse { token, user }))
+    Ok(Json(AuthResponse {
+        token,
+        user: with_effective_admin(&state, user),
+    }))
 }
 
 /// Re-sends the email verification code. Unknown/already verified emails get
@@ -222,6 +251,7 @@ struct LoginUser {
     password_hash: Option<String>,
     created_at: DateTime<Utc>,
     email_verified: bool,
+    is_admin: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -287,7 +317,7 @@ pub async fn reset_password(
     let user: Option<UserDto> = sqlx::query_as(
         r#"UPDATE users SET password_hash = $2, email_verified = TRUE
            WHERE lower(email) = $1
-           RETURNING id, email, created_at"#,
+           RETURNING id, email, created_at, is_admin"#,
     )
     .bind(&email)
     .bind(&password_hash)
@@ -303,8 +333,12 @@ pub async fn reset_password(
         .execute(state.db.pool())
         .await?;
 
+    sync_admin_flag(&state, user.id).await?;
     let token = issue_token(&state, user.id)?;
-    Ok(Json(AuthResponse { token, user }))
+    Ok(Json(AuthResponse {
+        token,
+        user: with_effective_admin(&state, user),
+    }))
 }
 
 pub async fn login(
@@ -314,7 +348,7 @@ pub async fn login(
     let email = normalize_email(&body.email)?;
 
     let row: Option<LoginUser> = sqlx::query_as(
-        r#"SELECT id, email, password_hash, created_at, email_verified
+        r#"SELECT id, email, password_hash, created_at, email_verified, is_admin
            FROM users WHERE lower(email) = $1"#,
     )
     .bind(&email)
@@ -335,13 +369,16 @@ pub async fn login(
         return Err(AppError::Forbidden("Email not verified".into()));
     }
 
+    sync_admin_flag(&state, row.id).await?;
     let token = issue_token(&state, row.id)?;
+    let is_admin = auth::effective_is_admin(&state, row.is_admin, &row.email);
     Ok(Json(AuthResponse {
         token,
         user: UserDto {
             id: row.id,
             email: row.email,
             created_at: row.created_at,
+            is_admin,
         },
     }))
 }
@@ -443,10 +480,11 @@ pub async fn oauth_google_callback(
 }
 
 pub async fn me(State(state): State<Arc<AppState>>, user: AuthUser) -> AppResult<Json<UserDto>> {
-    let user: UserDto = sqlx::query_as(r#"SELECT id, email, created_at FROM users WHERE id = $1"#)
-        .bind(user.id)
-        .fetch_optional(state.db.pool())
-        .await?
-        .ok_or(AppError::Unauthorized)?;
-    Ok(Json(user))
+    let user: UserDto =
+        sqlx::query_as(r#"SELECT id, email, created_at, is_admin FROM users WHERE id = $1"#)
+            .bind(user.id)
+            .fetch_optional(state.db.pool())
+            .await?
+            .ok_or(AppError::Unauthorized)?;
+    Ok(Json(with_effective_admin(&state, user)))
 }
