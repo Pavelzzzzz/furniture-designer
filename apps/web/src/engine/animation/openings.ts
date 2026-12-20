@@ -1,5 +1,6 @@
 import type { VisualBox } from '@/engine/cabinet/visuals'
 import type { Module } from '@/stores/project'
+import { doorTypeOf } from '@/engine/cabinet/presets'
 import { buildModuleVisuals } from '@/engine/cabinet/visuals'
 import { paramNum } from '@/utils/params'
 
@@ -155,6 +156,22 @@ export function collectModuleOpenings(mod: OpeningModule): OpeningSpec[] {
   }
 
   if (HINGE_CABINET_TYPES.has(mod.type)) {
+    if (doorTypeOf(mod.parameters) === 'sliding') {
+      // Раздвижные фасады шкафа: движется передняя (ближняя к зрителю)
+      // створка вместе со своей ручкой; задняя остаётся на месте.
+      const moving = fronts.reduce(
+        (best, i) => (boxes[i]!.z > boxes[best]!.z ? i : best),
+        fronts[0]!,
+      )
+      return [{
+        ...base,
+        key: `${mod.id}#0`,
+        kind: 'sliding',
+        label: 'Раздвижная дверь',
+        boxIndexes: withFollowingHandle(boxes, moving),
+        travelMm: slidingTravel(mod),
+      }]
+    }
     const doorCount = fronts.length
     return fronts.map((panel, door) => {
       // У парных дверей ручки сходятся в центре: 0-я слева (петля слева),

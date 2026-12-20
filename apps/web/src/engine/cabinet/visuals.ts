@@ -1,5 +1,6 @@
 import type { Module } from '@/stores/project'
 import { paramNum } from '@/utils/params'
+import { doorTypeOf } from './presets'
 
 /** Semantic material role of a rendered box. */
 export type VisualRole =
@@ -69,11 +70,17 @@ function cabinetBoxes(mod: VisualModule): VisualBox[] {
   const backT = Math.min(Math.max(paramNum(params.backThickness, 3), 0), d / 8)
   const doorCount = Math.max(0, Math.round(paramNum(params.doorCount, 0)))
   const shelfCount = Math.max(0, Math.round(paramNum(params.shelfCount, 0)))
+  const sliding = doorCount > 0 && doorTypeOf(params) === 'sliding'
 
-  // Doors occupy the front part of the bounding box.
-  const doorT = doorCount > 0 ? Math.min(18, d / 4) : 0
-  const carcassD = d - doorT
-  const carcassZ = -doorT / 2
+  // Фасады занимают переднюю часть габарита: петлевые — один слой,
+  // раздвижные — два трека (передняя и задняя створки с зазором).
+  const doorT = sliding
+    ? Math.min(18, d / 6)
+    : doorCount > 0 ? Math.min(18, d / 4) : 0
+  const trackGap = sliding ? Math.min(6, d / 24) : 0
+  const frontZone = sliding ? 2 * doorT + trackGap : doorT
+  const carcassD = Math.max(d - frontZone, 1)
+  const carcassZ = -frontZone / 2
   const innerW = Math.max(w - 2 * t, 1)
   const innerH = Math.max(h - 2 * t, 1)
   const boxes: VisualBox[] = []
@@ -98,8 +105,30 @@ function cabinetBoxes(mod: VisualModule): VisualBox[] {
     }
   }
 
-  // Front doors + handles on the free edge
-  if (doorCount > 0) {
+  // Front doors + handles on the free edge. Раздвижные створки идут по двум
+  // трекам с перекрытием внахлёст; каждая створка — часть корпуса шкафа.
+  if (sliding) {
+    const overlap = Math.min(40, w / 8)
+    const leafW = Math.max((w + overlap * (doorCount - 1)) / doorCount, 1)
+    const spacing = leafW - overlap
+    const frontZ = d / 2 - doorT / 2
+    const backZ = d / 2 - doorT - trackGap - doorT / 2
+    const handleW = Math.max(Math.min(12, leafW / 5), 4)
+    const handleH = Math.max(Math.min(140, h * 0.08), 20)
+    const handleD = Math.max(Math.min(16, d / 30), 4)
+    for (let i = 0; i < doorCount; i++) {
+      const cx = -w / 2 + leafW / 2 + i * spacing
+      const onFront = i % 2 === 0
+      const z = onFront ? frontZ : backZ
+      boxes.push(box('front', cx, 0, z, leafW, h, doorT))
+      // Ручка — сразу за своим полотном; сторона чередуется к центру пары.
+      const side = onFront ? 1 : -1
+      const hx = cx + side * Math.max(leafW / 2 - Math.min(50, leafW / 4), 0)
+      boxes.push(
+        box('handle', hx, 0, z + doorT / 2 + handleD / 2, handleW, handleH, handleD),
+      )
+    }
+  } else if (doorCount > 0) {
     const gap = 2
     const doorW = Math.max((w - gap * (doorCount - 1)) / doorCount, 1)
     const doorZ = d / 2 - doorT / 2
@@ -730,6 +759,7 @@ export function visualKey(mod: VisualModule): string {
     paramNum(p.backThickness, 3),
     paramNum(p.shelfCount, 0),
     paramNum(p.doorCount, 0),
+    paramStr(p.doorType, 'hinged'),
     paramNum(p.drawerCount, 0),
     paramNum(p.chamfer, 0),
     paramStr(p.category, ''),

@@ -1,4 +1,5 @@
 import type { Module } from '@/stores/project'
+import { doorTypeOf } from '@/engine/cabinet/presets'
 import { paramNum } from '@/utils/params'
 
 /**
@@ -118,8 +119,10 @@ export function moduleFastenerPlan(mod: Module): ModuleFasteners {
     plan.wallAnchors = wallAnchorsFor(mod.dimensions.width)
 
   const doors = Math.max(0, paramNum(mod.parameters.doorCount, 0))
-  if (doors > 0 || mod.type === 'door_swing')
-    plan.hinges = doors * hingesForDoorHeight(mod.dimensions.height)
+  const doorLeaves = mod.type === 'door_swing' ? Math.max(doors, 1) : doors
+  // Раздвижные фасады ездят по трекам без петель — фурнитура считаться не должна.
+  if (doorLeaves > 0 && doorTypeOf(mod.parameters) !== 'sliding')
+    plan.hinges = doorLeaves * hingesForDoorHeight(mod.dimensions.height)
 
   if (mod.type === 'drawer_unit')
     plan.slides = Math.max(1, Math.round(paramNum(mod.parameters.drawerCount, 3)))

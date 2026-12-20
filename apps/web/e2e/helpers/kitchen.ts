@@ -23,6 +23,8 @@ export interface Placement {
   z: number
   rotY?: number
   width?: number
+  /** Тип фасадов корпусного шкафа: распашные (по умолчанию) или раздвижные. */
+  doorType?: 'hinged' | 'sliding'
 }
 
 /** Техника из каталога: id модели и позиция (высота берётся из элевации). */
@@ -66,6 +68,8 @@ export async function placeModule(page: Page, index: number, p: Placement): Prom
   await page.getByTestId('prop-roty').fill(String(p.rotY ?? 0))
   if (p.width !== undefined)
     await page.getByTestId('prop-width').fill(String(p.width))
+  if (p.doorType !== undefined)
+    await page.getByTestId('prop-doortype').selectOption(p.doorType)
 }
 
 /** Расстановка всех модулей палитры, затем техники (порядок в дереве). */
@@ -75,7 +79,7 @@ export async function placeAll(
   appliances: AppliancePlacement[] = [],
 ): Promise<void> {
   const all = [
-    ...placements.map(m => ({ x: m.x, y: m.y, z: m.z, rotY: m.rotY, width: m.width })),
+    ...placements.map(m => ({ x: m.x, y: m.y, z: m.z, rotY: m.rotY, width: m.width, doorType: m.doorType })),
     ...appliances.map(a => ({ x: a.x, y: a.y, z: a.z, rotY: a.rotY, width: undefined })),
   ]
   for (let i = 0; i < all.length; i++)

@@ -64,6 +64,23 @@ describe('collectModuleOpenings', () => {
     expect(boxes.some((b, i) => b.role === 'front' && b.z < 0 && !moving.includes(i))).toBe(true)
   })
 
+  it('slides the front leaf of a cabinet with sliding doors', () => {
+    const mod = makeModule({
+      parameters: { doorCount: 2, doorType: 'sliding', shelfCount: 0, thickness: 16 },
+    })
+    const spec = collectModuleOpenings(mod)
+    expect(spec).toHaveLength(1)
+    expect(spec[0]!.kind).toBe('sliding')
+    expect(spec[0]!.label).toBe('Раздвижная дверь')
+    const boxes = buildModuleVisuals(mod)
+    const moving = spec[0]!.boxIndexes
+    expect(moving.map(i => boxes[i]!.role)).toEqual(['front', 'handle'])
+    const posed = applyOpening(boxes, spec[0]!, 1)
+    expect(posed[moving[0]!]!.x).toBeCloseTo(boxes[moving[0]!]!.x + spec[0]!.travelMm!, 6)
+    const backLeaf = boxes.findIndex((b, i) => b.role === 'front' && !moving.includes(i))
+    expect(posed[backLeaf]!.x).toBeCloseTo(boxes[backLeaf]!.x, 6)
+  })
+
   it('pulls the whole drawer box forward', () => {
     const drawer = makeModule({ type: 'drawer', dimensions: { width: 600, height: 200, depth: 500 }, parameters: {} })
     const spec = collectModuleOpenings(drawer)

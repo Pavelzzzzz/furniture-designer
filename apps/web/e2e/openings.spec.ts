@@ -3,9 +3,10 @@ import { expect, type Page, test } from '@playwright/test'
 /**
  * Фаза 5 — анимация открытия, коллизии и эргономика.
  *
- * Сценарий 1: подвижные элементы (петлевые двери, ящик, раздвижная створка)
- * появляются в панели «Анимация»; «Открыть всё»/«Закрыть всё» гоняют живые
- * доли открытия через пружинную физику до 100% и обратно.
+ * Сценарий 1: подвижные элементы (петлевые двери шкафа, ящики тумбы,
+ * раздвижные двери шкафа) появляются в панели «Анимация»; «Открыть всё»/
+ * «Закрыть всё» гоняют живые доли открытия через пружинную физику до 100%
+ * и обратно.
  *
  * Сценарий 2: два встречных напольных ряда с зазором 600 мм даёт предупреждение
  * эргономики о проходе (норма ≥ 900 мм).
@@ -23,31 +24,37 @@ test('анимация: открытие и закрытие подвижных 
 
   await newProject(page)
 
-  // Подвижные элементы: 2 петлевые двери, ящик, раздвижная створка.
+  // Подвижные элементы: 2 петлевые двери напольного шкафа, 3 ящика тумбы
+  // и раздвижная дверь высокого шкафа (параметр prop-doortype).
   await page.getByTestId('sidebar-tab-modules').click()
   await page.getByTestId('palette-add-base_cabinet').click()
-  await page.getByTestId('palette-add-drawer').click()
-  await page.getByTestId('palette-add-door_sliding').click()
+  await page.getByTestId('palette-add-drawer_unit').click()
+  await page.getByTestId('palette-add-cabinet').click()
+
+  await page.getByTestId('sidebar-tab-tree').click()
+  await page.locator('.tree-item').nth(2).click()
+  await page.getByTestId('sidebar-tab-properties').click()
+  await page.getByTestId('prop-doortype').selectOption('sliding')
 
   await page.getByTestId('sidebar-tab-animation').click()
 
-  // Слайдеры появились: 2 двери + 1 ящик + 1 створка = 4 элемента.
+  // Слайдеры появились: 2 двери + 3 ящика + 1 раздвижная дверь = 6 элементов.
   const sliders = page.locator('input[data-testid^="opening-slider-"]')
-  await expect(sliders).toHaveCount(4)
+  await expect(sliders).toHaveCount(6)
   await expect(page.getByTestId('openings-empty')).toHaveCount(0)
 
   // Открыть всё: пружина доводит живые доли до 100%.
   await page.getByTestId('openings-open-all').click()
   const lives = page.locator('span[data-testid^="opening-live-"]')
-  await expect(lives).toHaveCount(4)
+  await expect(lives).toHaveCount(6)
   // Под нагрузкой rAF может падать до 1–2 FPS, а dt в пружинной симуляции
   // зажата clamp'ом 0.1 с/кадр — анимация идёт медленнее реального времени.
-  for (let i = 0; i < 4; i++)
+  for (let i = 0; i < 6; i++)
     await expect(lives.nth(i)).toContainText('100%', { timeout: 30_000 })
 
   // Закрыть всё: доли возвращаются к 0%.
   await page.getByTestId('openings-close-all').click()
-  for (let i = 0; i < 4; i++)
+  for (let i = 0; i < 6; i++)
     await expect(lives.nth(i)).toContainText('0%', { timeout: 30_000 })
 
   expect(pageErrors, pageErrors.join('\n')).toEqual([])

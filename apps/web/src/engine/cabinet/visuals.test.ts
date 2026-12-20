@@ -28,12 +28,9 @@ describe('module presets', () => {
         'wall_cabinet',
         'corner_cabinet',
         'corner_angled',
-        'drawer',
         'drawer_unit',
         'cargo',
         'shelf',
-        'door_swing',
-        'door_sliding',
         'custom',
         'appliance',
       ]),
@@ -49,11 +46,6 @@ describe('module presets', () => {
 
   it('gives each type a shape matching its role', () => {
     expect(modulePreset('shelf').dimensions.height).toBeLessThanOrEqual(50)
-    expect(modulePreset('door_swing').dimensions.depth).toBeLessThanOrEqual(30)
-    expect(modulePreset('door_sliding').dimensions.depth).toBeLessThanOrEqual(
-      60,
-    )
-    expect(modulePreset('drawer').dimensions.height).toBeLessThan(400)
     expect(modulePreset('cabinet').dimensions.height).toBeGreaterThanOrEqual(
       2000,
     )
@@ -134,12 +126,11 @@ describe('buildModuleVisuals', () => {
     })
   })
 
-  it('renders a drawer with a front, an open box and a handle', () => {
-    const preset = modulePreset('drawer')
+  it('renders a legacy drawer module with a front, an open box and a handle', () => {
     const mod = makeModule({
       type: 'drawer',
-      dimensions: preset.dimensions,
-      parameters: preset.parameters,
+      dimensions: { width: 600, height: 200, depth: 500 },
+      parameters: { thickness: 16, backThickness: 3, shelfCount: 0, doorCount: 0 },
     })
     const boxes = buildModuleVisuals(mod)
     expect(boxes.filter(b => b.role === 'front')).toHaveLength(1)
@@ -149,12 +140,11 @@ describe('buildModuleVisuals', () => {
     ).toBeGreaterThanOrEqual(4)
   })
 
-  it('renders a swing door as a thin panel with a handle', () => {
-    const preset = modulePreset('door_swing')
+  it('renders a legacy swing door module as a thin panel with a handle', () => {
     const mod = makeModule({
       type: 'door_swing',
-      dimensions: preset.dimensions,
-      parameters: preset.parameters,
+      dimensions: { width: 600, height: 2000, depth: 20 },
+      parameters: { thickness: 18, backThickness: 0, shelfCount: 0, doorCount: 0 },
     })
     const boxes = buildModuleVisuals(mod)
     expect(boxes.find(b => b.role === 'front')).toMatchObject({
@@ -165,19 +155,45 @@ describe('buildModuleVisuals', () => {
     expect(boxes.some(b => b.role === 'handle')).toBe(true)
   })
 
-  it('renders a sliding door as two overlapping leaves on separate tracks', () => {
-    const preset = modulePreset('door_sliding')
+  it('renders a legacy sliding door module as two overlapping leaves on separate tracks', () => {
     const mod = makeModule({
       type: 'door_sliding',
-      dimensions: preset.dimensions,
-      parameters: preset.parameters,
+      dimensions: { width: 1200, height: 2400, depth: 40 },
+      parameters: { thickness: 18, backThickness: 0, shelfCount: 0, doorCount: 0 },
     })
     const boxes = buildModuleVisuals(mod)
     const leaves = boxes.filter(b => b.role === 'front')
     expect(leaves).toHaveLength(2)
-    expect(leaves[0]!.depth).toBeLessThanOrEqual(preset.dimensions.depth / 2)
+    expect(leaves[0]!.depth).toBeLessThanOrEqual(40 / 2)
     expect(leaves[0]!.z).not.toBe(leaves[1]!.z)
     expect(boxes.some(b => b.role === 'handle')).toBe(true)
+  })
+
+  it('renders sliding fronts as part of a cabinet body', () => {
+    const mod = makeModule({
+      type: 'base_cabinet',
+      dimensions: { width: 800, height: 850, depth: 600 },
+      parameters: {
+        thickness: 16,
+        backThickness: 3,
+        shelfCount: 1,
+        doorCount: 2,
+        doorType: 'sliding',
+      },
+    })
+    const boxes = buildModuleVisuals(mod)
+    const fronts = boxes.filter(b => b.role === 'front')
+    expect(fronts).toHaveLength(2)
+    // Две створки на разных треках с перекрытием; ручка сразу за полотном.
+    expect(fronts[0]!.z).not.toBe(fronts[1]!.z)
+    expect(fronts[0]!.width).toBeGreaterThan(800 / 2)
+    boxes.forEach((b, i) => {
+      if (b.role === 'front')
+        expect(boxes[i + 1]?.role).toBe('handle')
+    })
+    // Корпус и полка остаются позади раздвижной зоны.
+    expect(boxes.filter(b => b.role === 'body').length).toBeGreaterThanOrEqual(5)
+    expect(fronts[0]!.z).toBeGreaterThan(0)
   })
 
   it('renders each appliance category with its own geometry', () => {
@@ -395,6 +411,16 @@ describe('visualKey', () => {
     expect(visualKey(base)).not.toBe(
       visualKey(makeModule({ parameters: { thickness: 16, shelfCount: 2 } })),
     )
+  })
+
+  it('changes when doorType changes between hinged and sliding', () => {
+    const hinged = makeModule({
+      parameters: { thickness: 16, shelfCount: 0, doorCount: 2, doorType: 'hinged' },
+    })
+    const sliding = makeModule({
+      parameters: { thickness: 16, shelfCount: 0, doorCount: 2, doorType: 'sliding' },
+    })
+    expect(visualKey(hinged)).not.toBe(visualKey(sliding))
   })
 
   it('changes when custom module panels change', () => {

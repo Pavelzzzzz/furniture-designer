@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test'
  * Фаза 3 — эталонный сценарий: П-образная кухня максимальной сложности.
  *
  * Собирается через UI с нового (пустого) проекта:
- *  - 16 модулей добавляются кнопками палитры;
+ *  - 14 модулей добавляются кнопками палитры;
  *  - позиция и поворот задаются во вкладке «Свойства» (X/Y/Z, Поворот Y);
  *  - «Рассчитать детали» строит раскрой и присадку;
  *  - /nesting показывает карты листов и присадки;
@@ -15,7 +15,7 @@ import { expect, type Page, test } from '@playwright/test'
  *   задняя стенка  z≈0..600:  угол | напольный ×3 | высокий шкаф
  *   левая стенка   x≈0..600:  напольный ×2 (поворот 90°)
  *   правая стенка  x≈3200..3800: напольный ×2 (поворот 270°) + угол
- *   навесные ×2 над столешницей, шуфляный модуль, полка, 2 дверных полотна.
+ *   навесные ×2 над столешницей, тумба с ящиками, полка.
  */
 
 interface Placement {
@@ -31,14 +31,12 @@ const MODULES: { palette: string, count: number }[] = [
   { palette: 'base_cabinet', count: 7 }, // 2–8. напольные (3 задн., 2 лево, 2 право)
   { palette: 'cabinet', count: 1 }, // 9. высокий шкаф
   { palette: 'wall_cabinet', count: 2 }, // 10–11. навесные
-  { palette: 'drawer', count: 1 }, // 12. шуфляный модуль
+  { palette: 'drawer_unit', count: 1 }, // 12. тумба с ящиками
   { palette: 'shelf', count: 1 }, // 13. полка
-  { palette: 'door_swing', count: 1 }, // 14. распашная дверь
-  { palette: 'door_sliding', count: 1 }, // 15. раздвижная дверь
-  { palette: 'corner_cabinet', count: 1 }, // 16. угол передний правый
+  { palette: 'corner_cabinet', count: 1 }, // 14. угол передний правый
 ]
 
-/** Позиции 16 модулей в порядке вставки (центр модуля, мм). */
+/** Позиции 14 модулей в порядке вставки (центр модуля, мм). */
 const PLACEMENTS: Placement[] = [
   // 1. Угол задний левый (800×800 в плане): x 0–800, z 0–800
   { x: 400, z: 400 },
@@ -57,14 +55,11 @@ const PLACEMENTS: Placement[] = [
   // 10–11. Навесные над столешницей (элевация 1400, глубина 300)
   { x: 1600, y: 1400, z: 150 },
   { x: 2400, y: 1400, z: 150 },
-  // 12. Шуфляный модуль на столешнице заднего ряда
+  // 12. Тумба с ящиками на столешнице заднего ряда
   { x: 2800, y: 850, z: 300 },
   // 13. Полка на левой стенке
   { x: 300, y: 1300, z: 1600, rotY: 90 },
-  // 14–15. Дверные полотна у открытого (переднего) края
-  { x: 1200, z: 2900 },
-  { x: 2200, z: 2900 },
-  // 16. Угол передний правый
+  // 14. Угол передний правый
   { x: 3400, z: 2800 },
 ]
 
@@ -105,7 +100,7 @@ test('П-образная кухня: сборка через UI, расчёт �
   await expect(page.locator('.app-header')).toBeVisible()
   await page.getByTestId('new-project').click()
 
-  // --- Добавление 16 модулей через палитру ---
+  // --- Добавление 14 модулей через палитру ---
   await page.getByTestId('sidebar-tab-modules').click()
   await addAllModules(page)
   await page.getByTestId('sidebar-tab-tree').click()
@@ -118,7 +113,7 @@ test('П-образная кухня: сборка через UI, расчёт �
   // --- Расчёт деталей ---
   await page.getByTestId('sidebar-tab-tree').click()
   await page.getByTestId('generate-parts').click()
-  await expect(page.locator('.tree-item')).toHaveCount(16)
+  await expect(page.locator('.tree-item')).toHaveCount(14)
 
   // --- Карты производства: раскрой ---
   await page.locator('.main-nav a[href="/nesting"]').click()

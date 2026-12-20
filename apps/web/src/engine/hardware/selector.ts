@@ -1,4 +1,5 @@
 import type { HardwareItem, Module } from '@/stores/project'
+import { doorTypeOf } from '@/engine/cabinet/presets'
 import { moduleFastenerPlan } from '@/engine/structural'
 import { paramNum } from '@/utils/params'
 
@@ -11,8 +12,11 @@ export function selectHardwareForModule(
 ): Array<{ item: HardwareItem, quantity: number }> {
   const result: Array<{ item: HardwareItem, quantity: number }> = []
 
-  // Hinges for doors
-  if (module.type === 'door_swing' || paramNum(module.parameters.doorCount) > 0) {
+  // Hinges for doors (раздвижные фасады идут по трекам, петель не требуют)
+  if (
+    doorTypeOf(module.parameters) !== 'sliding'
+    && (module.type === 'door_swing' || paramNum(module.parameters.doorCount) > 0)
+  ) {
     const doorCount = paramNum(module.parameters.doorCount, 1)
     const [firstHinge] = catalog.filter(h => h.category === 'hinge' && h.compatibleWith.includes('door_swing'))
     if (firstHinge) {

@@ -72,6 +72,18 @@ describe('moduleFastenerPlan', () => {
     expect(tall.hinges).toBe(3)
   })
 
+  it('counts no hinges for sliding cabinet fronts', () => {
+    const sliding = moduleFastenerPlan(makeModule({
+      parameters: { doorCount: 2, doorType: 'sliding', thickness: 16, shelfCount: 0 },
+    }))
+    expect(sliding.hinges).toBe(0)
+    expect(sliding.confirmats).toBeGreaterThan(0)
+    const hinged = moduleFastenerPlan(makeModule({
+      parameters: { doorCount: 2, doorType: 'hinged', thickness: 16, shelfCount: 0 },
+    }))
+    expect(hinged.hinges).toBe(4)
+  })
+
   it('counts slides for drawer units and cargo', () => {
     const unit = moduleFastenerPlan(makeModule({ type: 'drawer_unit', parameters: { drawerCount: 4, thickness: 16, shelfCount: 0 } }))
     expect(unit.slides).toBe(4)

@@ -2,6 +2,25 @@ import type { Module } from '@/stores/project'
 
 export type ModuleType = Module['type']
 
+/** Тип фасадов корпусного шкафа: петлевые распашные или раздвижные. */
+export type DoorType = 'hinged' | 'sliding'
+
+/**
+ * Корпусные типы, у которых фасады задаются параметрами doorCount/doorType:
+ * распашная или раздвижная дверь — часть шкафа, а не отдельный модуль.
+ */
+export const DOOR_TYPE_CABINET_TYPES: ReadonlySet<string> = new Set([
+  'cabinet',
+  'base_cabinet',
+  'wall_cabinet',
+  'corner_cabinet',
+])
+
+/** Тип фасадов по параметрам модуля; по умолчанию — распашные петлевые. */
+export function doorTypeOf(parameters: Record<string, unknown>): DoorType {
+  return parameters.doorType === 'sliding' ? 'sliding' : 'hinged'
+}
+
 export interface ModuleDimensions {
   width: number
   height: number
@@ -91,19 +110,6 @@ export const MODULE_PRESETS: readonly ModulePreset[] = [
     },
   },
   {
-    type: 'drawer',
-    label: 'Ящик',
-    icon: '🗃️',
-    dimensions: { width: 600, height: 200, depth: 500 },
-    elevation: 0,
-    parameters: {
-      thickness: 16,
-      backThickness: 3,
-      shelfCount: 0,
-      doorCount: 0,
-    },
-  },
-  {
     type: 'drawer_unit',
     label: 'Тумба с ящиками',
     icon: '🧰',
@@ -135,32 +141,6 @@ export const MODULE_PRESETS: readonly ModulePreset[] = [
     label: 'Полка',
     icon: '📏',
     dimensions: { width: 800, height: 18, depth: 300 },
-    elevation: 0,
-    parameters: {
-      thickness: 18,
-      backThickness: 0,
-      shelfCount: 0,
-      doorCount: 0,
-    },
-  },
-  {
-    type: 'door_swing',
-    label: 'Дверь распашная',
-    icon: '🚪',
-    dimensions: { width: 600, height: 2000, depth: 20 },
-    elevation: 0,
-    parameters: {
-      thickness: 18,
-      backThickness: 0,
-      shelfCount: 0,
-      doorCount: 0,
-    },
-  },
-  {
-    type: 'door_sliding',
-    label: 'Дверь раздвижная',
-    icon: '🚪',
-    dimensions: { width: 1200, height: 2400, depth: 40 },
     elevation: 0,
     parameters: {
       thickness: 18,

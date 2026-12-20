@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { applianceCategoryMeta } from '@/engine/appliances/catalog'
+import {
+  DOOR_TYPE_CABINET_TYPES,
+  doorTypeOf,
+} from '@/engine/cabinet/presets'
 import { formatPrice } from '@/engine/pricing/currency'
 import { useProjectStore } from '@/stores/project'
 
@@ -11,6 +15,15 @@ const currentModule = computed(() =>
 )
 
 const isAppliance = computed(() => currentModule.value?.type === 'appliance')
+
+const canChooseDoorType = computed(() =>
+  !!currentModule.value
+  && DOOR_TYPE_CABINET_TYPES.has(currentModule.value.type),
+)
+
+const currentDoorType = computed(() =>
+  currentModule.value ? doorTypeOf(currentModule.value.parameters) : 'hinged',
+)
 
 const applianceInfo = computed(() => {
   const mod = currentModule.value
@@ -235,6 +248,29 @@ function updateRotationY(value: number) {
                   updateParam('doorCount', +(e.target as HTMLInputElement).value)
               "
             >
+          </div>
+
+          <div v-if="canChooseDoorType" class="form-group">
+            <label class="form-label">Тип дверей</label>
+            <select
+              class="form-input"
+              :value="currentDoorType"
+              data-testid="prop-doortype"
+              @change="
+                (e) =>
+                  updateParam(
+                    'doorType',
+                    (e.target as HTMLSelectElement).value,
+                  )
+              "
+            >
+              <option value="hinged">
+                Распашные (петли)
+              </option>
+              <option value="sliding">
+                Раздвижные (треки)
+              </option>
+            </select>
           </div>
         </template>
 

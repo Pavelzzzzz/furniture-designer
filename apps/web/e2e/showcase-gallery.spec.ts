@@ -103,13 +103,11 @@ const SCENARIOS: Array<{ name: string, shot: string, modules: Placement[], appli
   {
     name: 'Шкаф с раздвижными дверями',
     shot: 'gallery-sliding-wardrobe.png',
-    // Ряд тумб и высоких шкафов + полотно раздвижной двери перед секцией.
+    // Ряд тумб, высоких шкафов (правый — с раздвижными фасадами) и карго.
     modules: [
       { palette: 'drawer_unit', x: -800, z: -1400, width: 800 },
       { palette: 'cabinet', x: 0, z: -1400 },
-      { palette: 'cabinet', x: 800, z: -1400 },
-      // Раздвижное полотно перед правой секцией (габарит 1200×2400).
-      { palette: 'door_sliding', x: 800, z: -1050 },
+      { palette: 'cabinet', x: 800, z: -1400, doorType: 'sliding' },
       // Карго справа от ряда.
       { palette: 'cargo', x: 1325, z: -1400 },
     ],
