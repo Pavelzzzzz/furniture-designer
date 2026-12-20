@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { Module } from '@/stores/project'
 import type { ShelfCheck } from '@/engine/structural'
+import type { Module } from '@/stores/project'
+import { computed } from 'vue'
 import { shelfCheckForModule, structuralIssuesForProject } from '@/engine/structural'
 import { useProjectStore } from '@/stores/project'
 
@@ -14,7 +14,7 @@ const issues = computed(() => structuralIssuesForProject(projectStore.modules))
 const shelves = computed(() =>
   projectStore.modules
     .map(mod => ({ mod, check: shelfCheckForModule(mod) }))
-    .filter((entry): entry is { mod: Module; check: ShelfCheck } => entry.check !== null),
+    .filter((entry): entry is { mod: Module, check: ShelfCheck } => entry.check !== null),
 )
 
 function setShelfLoad(modId: string, value: number): void {

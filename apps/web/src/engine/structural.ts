@@ -63,15 +63,17 @@ export const SHELF_BASE_LOAD = 30
  * L = L₀·(q₀/q)^¼ — жёсткость растёт как куб толщины, нагрузка линейна.
  */
 export function maxShelfSpan(thicknessMm: number): number {
-  if (thicknessMm >= 25) return 1100
-  if (thicknessMm >= 18) return 1000
+  if (thicknessMm >= 25)
+    return 1100
+  if (thicknessMm >= 18)
+    return 1000
   return 900 // 16 мм и тоньше — с запасом для посуды ~30 кг/м
 }
 
 /** Допустимый пролёт полки с учётом фактической нагрузки (кг/м). */
 export function maxShelfSpanForLoad(thicknessMm: number, loadKgPerMeter: number): number {
   const q = Math.max(loadKgPerMeter, 1)
-  return Math.round(maxShelfSpan(thicknessMm) * Math.pow(SHELF_BASE_LOAD / q, 0.25))
+  return Math.round(maxShelfSpan(thicknessMm) * (SHELF_BASE_LOAD / q) ** 0.25)
 }
 
 /** Конфирматов на одно соединение «боковина ↔ крышка/дно» по глубине корпуса. */
@@ -126,9 +128,10 @@ export function moduleFastenerPlan(mod: Module): ModuleFasteners {
 
   if (mod.type === 'drawer_unit')
     plan.slides = Math.max(1, Math.round(paramNum(mod.parameters.drawerCount, 3)))
-  if (mod.type === 'cargo')
+  if (mod.type === 'cargo') {
     plan.slides = Math.max(1, Math.round(paramNum(mod.parameters.shelfCount, 4)) // корзина на направляющих
-      || 1)
+    || 1)
+  }
 
   return plan
 }

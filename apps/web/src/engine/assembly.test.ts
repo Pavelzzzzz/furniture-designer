@@ -1,7 +1,7 @@
 import type { Module } from '@/stores/project'
 import { describe, expect, it } from 'vitest'
-import { defaultCustomPanels } from './cabinet/custom'
 import { assemblySvg } from './assembly'
+import { defaultCustomPanels } from './cabinet/custom'
 
 function makeModule(overrides: Partial<Module> = {}): Module {
   return {

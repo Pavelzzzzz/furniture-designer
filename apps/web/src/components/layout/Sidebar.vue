@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useUIStore } from '@/stores/ui'
 import AnimationPanel from './AnimationPanel.vue'
-import ConstructorPanel from './ConstructorPanel.vue'
 import AppliancePanel from './AppliancePanel.vue'
+import ConstructorPanel from './ConstructorPanel.vue'
 import ErgonomicsPanel from './ErgonomicsPanel.vue'
 import HardwarePanel from './HardwarePanel.vue'
 import MaterialPanel from './MaterialPanel.vue'

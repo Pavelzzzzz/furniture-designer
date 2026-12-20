@@ -18,13 +18,25 @@ function makeModule(overrides: Partial<Module> = {}): Module {
 
 const catalog: HardwareItem[] = [
   {
-    id: 'conf', name: 'Конфирмат 7×50мм', category: 'connector', brand: 'generic',
-    article: 'CONF-7x50', specs: {}, price: 2, priceCurrency: 'BYN',
+    id: 'conf',
+    name: 'Конфирмат 7×50мм',
+    category: 'connector',
+    brand: 'generic',
+    article: 'CONF-7x50',
+    specs: {},
+    price: 2,
+    priceCurrency: 'BYN',
     compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'],
   },
   {
-    id: 'ecc', name: 'Экцентрик 15мм', category: 'connector', brand: 'generic',
-    article: 'ECC-15', specs: {}, price: 3, priceCurrency: 'BYN',
+    id: 'ecc',
+    name: 'Экцентрик 15мм',
+    category: 'connector',
+    brand: 'generic',
+    article: 'ECC-15',
+    specs: {},
+    price: 3,
+    priceCurrency: 'BYN',
     compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'],
   },
 ]

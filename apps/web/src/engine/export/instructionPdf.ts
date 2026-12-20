@@ -78,8 +78,8 @@ async function renderPage(page: InstructionPage, projectName: string): Promise<B
 
 /** Собрать и скачать PDF-инструкцию сборки всего проекта. */
 export async function exportInstructionPdf(modules: Module[], projectName: string): Promise<void> {
-  const { jsPDF } = await import('jspdf')
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4' })
+  const { jsPDF: JsPdf } = await import('jspdf')
+  const pdf = new JsPdf({ unit: 'mm', format: 'a4' })
 
   for (const [i, page] of buildInstructionPages(modules).entries()) {
     if (i > 0)
@@ -94,5 +94,5 @@ export async function exportInstructionPdf(modules: Module[], projectName: strin
     pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297)
   }
 
-  pdf.save(`instruction-${projectName.replace(/[^\wа-яА-ЯёЁ\- ]+/gi, '').trim() || 'project'}.pdf`)
+  pdf.save(`instruction-${projectName.replace(/[^\p{L}\p{N}_\s-]+/gu, '').trim() || 'project'}.pdf`)
 }

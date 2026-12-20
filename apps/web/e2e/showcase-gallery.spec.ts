@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addAppliances, addModulesFromPalette, placeAll, screenshot, startNewProject, type AppliancePlacement, type Placement } from './helpers/kitchen'
+import { addAppliances, addModulesFromPalette, type AppliancePlacement, placeAll, type Placement, screenshot, startNewProject } from './helpers/kitchen'
 
 /**
  * Галерея сценариев: кухни (линейная, остров, колонна с техникой) и

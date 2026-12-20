@@ -60,12 +60,10 @@ export function panelToPart(p: PanelDef, materialId: string): Part {
   if (axis === 'x') { // боковина: плоскость ZY
     width = p.sz
     height = p.sy
-  }
-  else if (axis === 'y') { // полка/дно/крышка: плоскость XZ
+  } else if (axis === 'y') { // полка/дно/крышка: плоскость XZ
     width = p.sx
     height = p.sz
-  }
-  else { // задняя стенка/фасад: плоскость XY
+  } else { // задняя стенка/фасад: плоскость XY
     width = p.sx
     height = p.sy
   }

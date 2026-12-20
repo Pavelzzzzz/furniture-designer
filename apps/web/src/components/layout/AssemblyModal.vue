@@ -15,7 +15,7 @@ const mod = computed(() =>
 const svg = computed(() => (mod.value ? assemblySvg(mod.value) : ''))
 
 function slug(name: string): string {
-  return name.replace(/[^\wа-яА-ЯёЁ\- ]+/gi, '').trim().replace(/\s+/g, '_') || 'module'
+  return name.replace(/[^\p{L}\p{N}_\s-]+/gu, '').trim().replace(/\s+/g, '_') || 'module'
 }
 
 function exportSvgFile() {

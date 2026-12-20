@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addAppliances, addModulesFromPalette, placeAll, screenshot, startNewProject, type Placement } from './helpers/kitchen'
+import { addAppliances, addModulesFromPalette, placeAll, type Placement, screenshot, startNewProject } from './helpers/kitchen'
 
 /**
  * Витринная кухня: все ключевые типы модулей в одном проекте.

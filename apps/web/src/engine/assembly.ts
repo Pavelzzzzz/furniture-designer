@@ -16,14 +16,18 @@ export interface AssemblySvgOptions {
   margin?: number
 }
 
-interface Box3 { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }
+interface Box3 { x0: number, y0: number, z0: number, x1: number, y1: number, z1: number }
 
 /** Изометрия: +x — вправо-вниз, +y — влево-вниз (к зрителю), +z — вверх. */
 const C = Math.cos(Math.PI / 6)
 const S = Math.sin(Math.PI / 6)
 
-function px(x: number, y: number): number { return (x - y) * C }
-function py(x: number, y: number, z: number): number { return (x + y) * S - z }
+function px(x: number, y: number): number {
+  return (x - y) * C
+}
+function py(x: number, y: number, z: number): number {
+  return (x + y) * S - z
+}
 
 interface Panel {
   box: Box3
@@ -33,20 +37,37 @@ interface Panel {
 /** Панели модуля 'custom': PanelDef (y=высота, z=глубина) → короба схемы. */
 function customPanels(mod: Module, explode: number): Panel[] {
   const defs = mod.panels ?? []
-  if (!defs.length) return []
+  if (!defs.length)
+    return []
   // Центр габаритного короба — от него панели расходятся при разнесении.
-  let cx = 0; let cy = 0; let cz = 0
-  for (const p of defs) { cx += p.x + p.sx / 2; cy += p.y + p.sy / 2; cz += p.z + p.sz / 2 }
-  cx /= defs.length; cy /= defs.length; cz /= defs.length
+  let cx = 0
+  let cy = 0
+  let cz = 0
+  for (const p of defs) {
+    cx += p.x + p.sx / 2
+    cy += p.y + p.sy / 2
+    cz += p.z + p.sz / 2
+  }
+  cx /= defs.length
+  cy /= defs.length
+  cz /= defs.length
 
-  return defs.map(p => {
+  return defs.map((p) => {
     // Мировые оси схемы: X=ширина, Y=глубина (p.z), Z=высота (p.y).
-    const wx0 = p.x; const wy0 = p.z; const wz0 = p.y
-    const wx1 = p.x + p.sx; const wy1 = p.z + p.sz; const wz1 = p.y + p.sy
+    const wx0 = p.x
+    const wy0 = p.z
+    const wz0 = p.y
+    const wx1 = p.x + p.sx
+    const wy1 = p.z + p.sz
+    const wz1 = p.y + p.sy
     // Направление выноса — от центра короба к центру панели.
-    let dx = (wx0 + wx1) / 2 - cx; let dy = (wy0 + wy1) / 2 - cy; let dz = (wz0 + wz1) / 2 - cz
+    let dx = (wx0 + wx1) / 2 - cx
+    let dy = (wy0 + wy1) / 2 - cy
+    let dz = (wz0 + wz1) / 2 - cz
     const len = Math.hypot(dx, dy, dz) || 1
-    dx = (dx / len) * explode; dy = (dy / len) * explode; dz = (dz / len) * explode
+    dx = (dx / len) * explode
+    dy = (dy / len) * explode
+    dz = (dz / len) * explode
     return {
       name: p.name || 'Панель',
       box: { x0: wx0 + dx, y0: wy0 + dy, z0: wz0 + dz, x1: wx1 + dx, y1: wy1 + dy, z1: wz1 + dz },
@@ -64,8 +85,7 @@ function explodedPanels(mod: Module, explode: number): Panel[] {
   const E = explode
 
   /** Короб со смещением на dir. */
-  const at = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number,
-    dx: number, dy: number, dz: number, name: string): Panel => ({
+  const at = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, dx: number, dy: number, dz: number, name: string): Panel => ({
     name,
     box: { x0: x0 + dx, y0: y0 + dy, z0: z0 + dz, x1: x1 + dx, y1: y1 + dy, z1: z1 + dz },
   })
@@ -122,12 +142,17 @@ export function assemblySvg(mod: Module, opts: AssemblySvgOptions = {}): string 
   const plan = moduleFastenerPlan(mod)
 
   // Границы по всем вершинам разнесённых панелей.
-  let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
   for (const p of panels) {
     for (const face of visibleFaces(p.box)) {
       for (const [x, y] of face) {
-        minX = Math.min(minX, x); maxX = Math.max(maxX, x)
-        minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+        minX = Math.min(minX, x)
+        maxX = Math.max(maxX, x)
+        minY = Math.min(minY, y)
+        maxY = Math.max(maxY, y)
       }
     }
   }
