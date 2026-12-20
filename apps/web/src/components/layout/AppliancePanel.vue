@@ -1,35 +1,36 @@
 <script setup lang="ts">
 import type { ApplianceCategory, ApplianceModel } from '@/engine/appliances/catalog'
 import { computed, ref } from 'vue'
-import {
-  APPLIANCE_CATALOG,
-  APPLIANCE_CATEGORIES,
-  applianceBestOffer,
-} from '@/engine/appliances/catalog'
+import { APPLIANCE_CATEGORIES, applianceBestOffer } from '@/engine/appliances/catalog'
 import { applianceToModule } from '@/engine/appliances/module'
 import { formatPrice } from '@/engine/pricing/currency'
 import { useApplianceStore } from '@/stores/appliances'
+import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
+const kbStore = useKbStore()
 const uiStore = useUIStore()
 const applianceStore = useApplianceStore()
 
 const activeCategory = ref<ApplianceCategory | 'all'>('all')
 const importUrl = ref('')
 
-// Явное слияние каталога и импорта: appliancesByCategory читает реестр,
-// но его массив не реактивен — для шаблона берём список из стора.
+// Явное слияние каталога из базы знаний и пользовательского импорта:
+// appliancesByCategory читает реестр, но его массив не реактивен —
+// для шаблона берём список из сторов.
+const catalogModels = computed(() => kbStore.engineAppliances)
+
 const models = computed(() => {
-  const all = [...APPLIANCE_CATALOG, ...applianceStore.imported]
+  const all = [...catalogModels.value, ...applianceStore.imported]
   if (activeCategory.value === 'all')
     return all
   return all.filter(m => m.category === activeCategory.value)
 })
 
 const totalCount = computed(
-  () => APPLIANCE_CATALOG.length + applianceStore.imported.length,
+  () => catalogModels.value.length + applianceStore.imported.length,
 )
 
 function isImported(m: ApplianceModel): boolean {

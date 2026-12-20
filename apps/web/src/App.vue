@@ -3,10 +3,12 @@ import { onMounted, onUnmounted } from 'vue'
 import ToastContainer from '@/components/feedback/ToastContainer.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AssemblyModal from '@/components/layout/AssemblyModal.vue'
+import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
+const kbStore = useKbStore()
 const uiStore = useUIStore()
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -75,7 +77,7 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
-  projectStore.loadFromStorage()
+  void kbStore.load()
   uiStore.initTheme()
   window.addEventListener('keydown', onKeyDown)
 })

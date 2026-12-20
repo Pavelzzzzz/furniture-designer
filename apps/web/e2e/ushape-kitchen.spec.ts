@@ -141,9 +141,8 @@ test('П-образная кухня: сборка через UI, расчёт �
 
   const quoteTable = page.getByTestId('quote-table')
   await expect(quoteTable).toBeVisible({ timeout: 15_000 })
-  // Цены должны приходить из Postgres, а не из локального fallback.
+  // Цены должны приходить из Postgres.
   await expect(page.locator('.source-badge')).toBeVisible()
-  await expect(page.locator('.fallback-badge')).toHaveCount(0)
   expect(await quoteTable.locator('tbody tr').count()).toBeGreaterThan(0)
 
   // --- Загрузка файлов производства ---

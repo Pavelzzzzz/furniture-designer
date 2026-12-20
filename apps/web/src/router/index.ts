@@ -6,6 +6,7 @@ const routes = [
   { path: '/hardware', name: 'hardware', component: () => import('@/views/HardwareView.vue') },
   { path: '/export', name: 'export', component: () => import('@/views/ExportView.vue') },
   { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
+  { path: '/admin', name: 'admin', component: () => import('@/views/AdminView.vue') },
 ]
 
 const router = createRouter({

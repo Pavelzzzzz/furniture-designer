@@ -17,6 +17,8 @@ mod config;
 mod db;
 mod email;
 mod error;
+#[cfg(test)]
+mod kb_tests;
 mod models;
 mod oauth;
 mod pricing;
@@ -108,6 +110,26 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/export/:format", post(routes::export::export))
         .route("/api/prices", get(routes::pricing::get_prices))
         .route("/api/quote", post(routes::pricing::quote))
+        .route("/api/kb/materials", get(routes::kb::list_materials))
+        .route("/api/kb/appliances", get(routes::kb::list_appliances))
+        .route("/api/kb/hardware", get(routes::kb::list_hardware))
+        .route("/api/kb/presets", get(routes::kb::list_presets))
+        .route(
+            "/api/kb/materials/:id",
+            axum::routing::put(routes::kb::upsert_material).delete(routes::kb::delete_material),
+        )
+        .route(
+            "/api/kb/appliances/:id",
+            axum::routing::put(routes::kb::upsert_appliance).delete(routes::kb::delete_appliance),
+        )
+        .route(
+            "/api/kb/hardware/:id",
+            axum::routing::put(routes::kb::upsert_hardware).delete(routes::kb::delete_hardware),
+        )
+        .route(
+            "/api/kb/presets/:type",
+            axum::routing::put(routes::kb::upsert_preset).delete(routes::kb::delete_preset),
+        )
         .route(
             "/api/import/appliance",
             post(routes::appliance_import::import_appliance),

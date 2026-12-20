@@ -9,6 +9,7 @@ import {
   sanitizeExchangeRates,
 } from '@/engine/pricing/currency'
 import { supplierCurrency } from '@/engine/pricing/suppliers'
+import { useCloudStore } from './cloud'
 
 export interface Material {
   id: string
@@ -217,8 +218,15 @@ export const useProjectStore = defineStore('project', () => {
   const HISTORY_LIMIT = 100
   // Consecutive commits with the same tag inside this window collapse into one undo step.
   const COALESCE_MS = 800
-  // Trailing debounce for persisting high-frequency mutations (drag gestures).
-  const PERSIST_DEBOUNCE_MS = 250
+
+  /**
+   * Autosave the project to the cloud (debounced; no-op without a session).
+   * Local-first persistence was removed: projects live in the backend, and an
+   * unauthenticated editor keeps its project in memory only.
+   */
+  function persist() {
+    useCloudStore().scheduleAutosave()
+  }
   const historyPast = ref<Module[][]>([])
   const historyFuture = ref<Module[][]>([])
   let lastHistoryTag = ''
@@ -275,7 +283,7 @@ export const useProjectStore = defineStore('project', () => {
     project.value.modules = historyPast.value.pop()!
     lastHistoryTag = '' // next commit starts a fresh step
     project.value.updatedAt = Date.now()
-    saveToStorage()
+    persist()
     return true
   }
 
@@ -286,7 +294,7 @@ export const useProjectStore = defineStore('project', () => {
     project.value.modules = historyFuture.value.pop()!
     lastHistoryTag = ''
     project.value.updatedAt = Date.now()
-    saveToStorage()
+    persist()
     return true
   }
 
@@ -453,17 +461,17 @@ export const useProjectStore = defineStore('project', () => {
     // Immutable replacement: watchers on the modules reference must fire.
     project.value.modules = [...project.value.modules, newModule]
     project.value.updatedAt = Date.now()
-    saveToStorage()
+    persist()
     return newModule.id
   }
 
-  /** Link (or unlink) the local project with its cloud copy; persisted with the project. */
+  /** Link (or unlink) the local project with its cloud copy. */
   function setCloudId(id: string | undefined) {
     if (id)
       project.value.cloudId = id
     else
       delete project.value.cloudId
-    saveToStorage()
+    // Cloud-driven mutation: no autosave here, it would loop with saveCurrentProject.
   }
 
   /** Replace the local project with data loaded from the cloud (manual sync). */
@@ -475,7 +483,6 @@ export const useProjectStore = defineStore('project', () => {
     loaded.updatedAt = Date.now()
     project.value = loaded
     resetHistory()
-    saveToStorage()
     return true
   }
 
@@ -488,7 +495,7 @@ export const useProjectStore = defineStore('project', () => {
     next[idx] = { ...project.value.modules[idx]!, ...updates }
     project.value.modules = next
     project.value.updatedAt = Date.now()
-    schedulePersist()
+    persist() // cloud autosave is debounced, so drag gestures coalesce there
   }
 
   /** Move a module in 3D space (mm). Rapid calls for one module coalesce into a single undo step. */
@@ -512,7 +519,7 @@ export const useProjectStore = defineStore('project', () => {
     commitHistory()
     deleteModuleRecursive(id)
     project.value.updatedAt = Date.now()
-    saveToStorage()
+    persist()
   }
 
   function deleteModuleRecursive(id: string) {
@@ -535,32 +542,8 @@ export const useProjectStore = defineStore('project', () => {
         || ''
     project.value.parts = generateAllParts(project.value.modules, materialId)
     project.value.updatedAt = Date.now()
-    saveToStorage()
+    persist()
     return project.value.parts.length
-  }
-
-  let persistTimer: ReturnType<typeof setTimeout> | null = null
-
-  /** Trailing debounce for high-frequency mutations (drag gestures). */
-  function schedulePersist() {
-    if (persistTimer)
-      clearTimeout(persistTimer)
-    persistTimer = setTimeout(() => {
-      persistTimer = null
-      saveToStorage()
-    }, PERSIST_DEBOUNCE_MS)
-  }
-
-  function saveToStorage() {
-    if (persistTimer) {
-      clearTimeout(persistTimer)
-      persistTimer = null
-    }
-    try {
-      localStorage.setItem('furniture-project', JSON.stringify(project.value))
-    } catch (e) {
-      console.error('Failed to persist project:', e)
-    }
   }
 
   /** Validate an arbitrary parsed JSON value and normalize it into a Project. */
@@ -610,28 +593,6 @@ export const useProjectStore = defineStore('project', () => {
     return project
   }
 
-  function loadFromStorage() {
-    const saved = localStorage.getItem('furniture-project')
-    if (saved) {
-      try {
-        const parsed = sanitizeProject(JSON.parse(saved))
-        if (parsed) {
-          project.value = parsed
-          resetHistory()
-        } else {
-          console.warn('Stored project failed validation; keeping defaults')
-        }
-      } catch {
-        // Ignore corrupted data
-      }
-    }
-    // Set default material if not set
-    const firstMaterial = project.value.materials[0]
-    if (!project.value.settings.defaultMaterialId && firstMaterial) {
-      project.value.settings.defaultMaterialId = firstMaterial.id
-    }
-  }
-
   function exportProject(): string {
     return JSON.stringify(project.value, null, 2)
   }
@@ -644,7 +605,7 @@ export const useProjectStore = defineStore('project', () => {
       project.value = imported
       project.value.updatedAt = Date.now()
       resetHistory()
-      saveToStorage()
+      persist()
       return true
     } catch {
       return false
@@ -673,7 +634,7 @@ export const useProjectStore = defineStore('project', () => {
       purchaseVariants: emptyVariants(),
     }
     resetHistory()
-    saveToStorage()
+    persist()
   }
 
   /** Convert a price stored in `from` (supplier currency) into the project currency. */
@@ -695,7 +656,7 @@ export const useProjectStore = defineStore('project', () => {
   function setProjectCurrency(code: CurrencyCode) {
     project.value.currency = sanitizeCurrency(code)
     project.value.updatedAt = Date.now()
-    saveToStorage()
+    persist()
   }
 
   /** Set an exchange rate (units of `code` per 1 BYN). BYN stays the base (1). */
@@ -709,7 +670,7 @@ export const useProjectStore = defineStore('project', () => {
       [code]: rate,
     })
     project.value.updatedAt = Date.now()
-    saveToStorage()
+    persist()
   }
 
   /** Set a local service rate (BYN) used by the offline quote fallback. */
@@ -721,7 +682,7 @@ export const useProjectStore = defineStore('project', () => {
       [service]: rate,
     }
     project.value.updatedAt = Date.now()
-    saveToStorage()
+    persist()
   }
 
   /** Choose a purchase variant (supplier) for a quote row; empty id = best. */
@@ -738,7 +699,7 @@ export const useProjectStore = defineStore('project', () => {
       delete map[rowKey]
     project.value.purchaseVariants = { ...variants, [group]: map }
     project.value.updatedAt = Date.now()
-    saveToStorage()
+    persist()
   }
 
   return {
@@ -766,8 +727,6 @@ export const useProjectStore = defineStore('project', () => {
     redo,
     setCurrentModule,
     generateParts,
-    saveToStorage,
-    loadFromStorage,
     exportProject,
     importProject,
     newProject,

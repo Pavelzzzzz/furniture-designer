@@ -4,10 +4,10 @@ import type {
   QuoteTotals,
 } from '@/engine/pricing/quote'
 /**
- * Фаза 1: стор сметы производства.
+ * Стор сметы производства.
  * - priceBook: прайс-бук поставщиков с бэкенда (GET /api/prices).
- * - quote: смета по проекту (POST /api/quote) с fallback на локальный расчёт,
- *   если бэкенд недоступен.
+ * - quote: смета по проекту с бэкенда (POST /api/quote); при недоступности
+ *   backend смета не подменяется локальным расчётом — остаётся error для UI.
  * Выбор поставщиков по строкам хранится в project.purchaseVariants (персистится).
  */
 import { defineStore } from 'pinia'
@@ -15,7 +15,6 @@ import { computed, ref } from 'vue'
 import { pricingApi } from '@/engine/cloud/pricingApi'
 import {
   buildQuoteRequest,
-  localQuote,
   quoteTotals,
 } from '@/engine/pricing/quote'
 import { useCloudStore } from '@/stores/cloud'
@@ -29,8 +28,6 @@ export const usePricingStore = defineStore('pricing', () => {
   const quote = ref<QuoteResponseDto | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
-  /** true, если текущая смета посчитана локально (бэкенд недоступен). */
-  const usingLocalFallback = ref(false)
 
   const totals = computed<QuoteTotals>(() =>
     quoteTotals(
@@ -54,27 +51,19 @@ export const usePricingStore = defineStore('pricing', () => {
     }
   }
 
-  /**
-   * Считает смету: сначала бэкенд (реальные цены поставщиков), при неудаче —
-   * локальный расчёт по ценам проекта и ставкам услуг из настроек.
-   */
-  async function requestQuote(): Promise<QuoteResponseDto> {
+  /** Считает смету на backend; при ошибке quote остаётся пустым, error — для UI. */
+  async function requestQuote(): Promise<QuoteResponseDto | null> {
     loading.value = true
     error.value = null
-    const project = projectStore.project
     try {
-      const req = buildQuoteRequest(project)
+      const req = buildQuoteRequest(projectStore.project)
       const res = await pricingApi.quote(cloudStore.apiBase, req)
       quote.value = res
-      usingLocalFallback.value = false
       return res
     } catch (e) {
-      // Бэкенд недоступен — офлайн-расчёт, смета остаётся корректной по форме.
-      const res = localQuote(project, project.settings.serviceRates)
-      quote.value = res
-      usingLocalFallback.value = true
+      quote.value = null
       error.value = e instanceof Error ? e.message : 'Ошибка расчёта'
-      return res
+      return null
     } finally {
       loading.value = false
     }
@@ -83,7 +72,6 @@ export const usePricingStore = defineStore('pricing', () => {
   function clearQuote() {
     quote.value = null
     error.value = null
-    usingLocalFallback.value = false
   }
 
   return {
@@ -91,7 +79,6 @@ export const usePricingStore = defineStore('pricing', () => {
     quote,
     loading,
     error,
-    usingLocalFallback,
     totals,
     loadPriceBook,
     requestQuote,

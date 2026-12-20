@@ -1,21 +1,31 @@
 <script setup lang="ts">
 import type { ModuleType } from '@/engine/cabinet/presets'
-import { APPLIANCE_CATALOG } from '@/engine/appliances/catalog'
+import { computed } from 'vue'
 import { applianceToModule } from '@/engine/appliances/module'
 import { defaultCustomPanels } from '@/engine/cabinet/custom'
-import { MODULE_PRESETS, modulePreset } from '@/engine/cabinet/presets'
+import { modulePreset } from '@/engine/cabinet/presets'
+import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
+const kbStore = useKbStore()
 const uiStore = useUIStore()
+
+/** Пресеты модулей из базы знаний (backend /api/kb/presets). */
+const palettePresets = computed(() => kbStore.enginePresets)
+
+function findPreset(type: ModuleType) {
+  // Fallback к статическому пресету — для неизвестных бэкендом типов.
+  return palettePresets.value.find(p => p.type === type) ?? modulePreset(type)
+}
 
 function addModule(type: ModuleType) {
   // Кнопка «Техника» в палитре добавляет модель по умолчанию из каталога
   // (духовой шкаф); полный каталог — на вкладке «Техника».
   if (type === 'appliance') {
-    const model = APPLIANCE_CATALOG.find(m => m.category === 'oven')
-      ?? APPLIANCE_CATALOG[0]
+    const model = kbStore.engineAppliances.find(m => m.category === 'oven')
+      ?? kbStore.engineAppliances[0]
     if (model) {
       const id = projectStore.addModule(
         applianceToModule(model, projectStore.modules),
@@ -25,7 +35,7 @@ function addModule(type: ModuleType) {
       return
     }
   }
-  const preset = modulePreset(type)
+  const preset = findPreset(type)
   const width = preset.dimensions.width
   // Свой модуль стартует со стандартного корпуса из панелей; дальше —
   // полностью свободная правка на вкладке «Конструктор».
@@ -65,7 +75,7 @@ function addModule(type: ModuleType) {
     </div>
     <div class="palette-grid">
       <button
-        v-for="p in MODULE_PRESETS"
+        v-for="p in palettePresets"
         :key="p.type"
         class="palette-btn"
         :data-testid="`palette-add-${p.type}`"

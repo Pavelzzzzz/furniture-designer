@@ -7,6 +7,9 @@ import { useProjectStore } from './project'
 
 const STORAGE_KEY = 'furniture-cloud'
 
+/** Trailing debounce for project autosave after authenticated edits. */
+const AUTOSAVE_DEBOUNCE_MS = 1000
+
 /** Friendly Russian messages for the API error strings users can hit. */
 const API_ERROR_MESSAGES: Record<string, string> = {
   'Invalid email': 'Некорректный email',
@@ -38,6 +41,7 @@ function loadPersisted(): PersistedCloud {
               email: p.user.email,
               created_at:
                 typeof p.user.created_at === 'string' ? p.user.created_at : '',
+              is_admin: p.user.is_admin === true,
             }
           : null
       return {
@@ -70,6 +74,8 @@ export const useCloudStore = defineStore('cloud', () => {
   const busy = ref(false)
   const error = ref<string | null>(null)
   const status = ref<string | null>(null)
+  /** Последняя ошибка фонового автосохранения (отдельно от ручной ошибки). */
+  const autosaveError = ref<string | null>(null)
   /** Email waiting for the verification code from registration. */
   const pendingEmail = ref<string | null>(null)
   /** Email waiting for the password reset code. */
@@ -79,6 +85,8 @@ export const useCloudStore = defineStore('cloud', () => {
   const providers = ref<CloudProviders>({ google: false })
 
   const isAuthenticated = computed(() => Boolean(token.value && user.value))
+  /** Администратор базы знаний: видит запись /api/kb/* и страницу «Админ». */
+  const isAdmin = computed(() => user.value?.is_admin === true)
 
   function persist() {
     try {
@@ -107,17 +115,24 @@ export const useCloudStore = defineStore('cloud', () => {
     status.value = null
   }
 
-  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
-    busy.value = true
-    error.value = null
-    status.value = null
+  /** `quiet` — фоновое автосохранение: не трогает busy/error/status. */
+  async function run<T>(fn: () => Promise<T>, quiet?: boolean): Promise<T | undefined> {
+    if (!quiet) {
+      busy.value = true
+      error.value = null
+      status.value = null
+    }
     try {
       return await fn()
     } catch (e) {
-      error.value = describeError(e)
+      if (quiet)
+        autosaveError.value = describeError(e)
+      else
+        error.value = describeError(e)
       return undefined
     } finally {
-      busy.value = false
+      if (!quiet)
+        busy.value = false
     }
   }
 
@@ -326,8 +341,8 @@ export const useCloudStore = defineStore('cloud', () => {
     return ok ?? false
   }
 
-  /** Create or update the current local project in the cloud (manual save). */
-  async function saveCurrentProject(): Promise<boolean> {
+  /** Create or update the current local project in the cloud. */
+  async function saveCurrentProject(opts: { silent?: boolean } = {}): Promise<boolean> {
     const projectStore = useProjectStore()
     if (!token.value) {
       error.value = 'Войдите, чтобы сохранить проект в облако'
@@ -357,12 +372,31 @@ export const useCloudStore = defineStore('cloud', () => {
       if (!saved)
         saved = await cloudApi.createProject(apiBase.value, token.value!, name, data)
 
+      autosaveError.value = null
       projectStore.setCloudId(saved.id)
       projects.value = await cloudApi.listProjects(apiBase.value, token.value!)
-      status.value = `Сохранено в облако: ${saved.name}`
+      if (!opts.silent)
+        status.value = `Сохранено в облако: ${saved.name}`
       return true
-    })
+    }, opts.silent)
     return ok ?? false
+  }
+
+  let autosaveTimer: ReturnType<typeof setTimeout> | null = null
+
+  /**
+   * Debounced autosave after project edits. No-op without a session — the
+   * editor works in-memory until the user logs in (see SPEC, backend-first).
+   */
+  function scheduleAutosave(): void {
+    if (!isAuthenticated.value)
+      return
+    if (autosaveTimer)
+      clearTimeout(autosaveTimer)
+    autosaveTimer = setTimeout(() => {
+      autosaveTimer = null
+      void saveCurrentProject({ silent: true })
+    }, AUTOSAVE_DEBOUNCE_MS)
   }
 
   /** Replace the local project with a cloud copy (manual load). */
@@ -405,11 +439,13 @@ export const useCloudStore = defineStore('cloud', () => {
     busy,
     error,
     status,
+    autosaveError,
     pendingEmail,
     resetEmail,
     devCode,
     providers,
     isAuthenticated,
+    isAdmin,
     setApiBase,
     clearMessages,
     cancelVerification,
@@ -428,6 +464,7 @@ export const useCloudStore = defineStore('cloud', () => {
     refreshSession,
     fetchProjects,
     saveCurrentProject,
+    scheduleAutosave,
     loadCloudProject,
     deleteCloudProject,
   }

@@ -1,3 +1,4 @@
+import type { KbAppliance } from '@/engine/cloud/kbApi'
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -8,6 +9,7 @@ import {
   applianceById,
 } from '@/engine/appliances/catalog'
 import { clearImportedModels } from '@/engine/appliances/imported'
+import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 import AppliancePanel from './AppliancePanel.vue'
@@ -30,14 +32,43 @@ function createStorageMock(): Storage {
   }
 }
 
+/** Фикстура kb-каталога из статического справочника движка (backend в юнит-тестах нет). */
+function fixtureKbAppliances(): KbAppliance[] {
+  return APPLIANCE_CATALOG.map((m, i) => ({
+    id: m.id,
+    category: m.category,
+    brand: m.brand,
+    model: m.model,
+    name: m.name,
+    width_mm: m.dimensions.width,
+    height_mm: m.dimensions.height,
+    depth_mm: m.dimensions.depth,
+    finish: m.finish,
+    energy_class: m.energyClass ?? null,
+    power_w: m.powerW ?? null,
+    features: [...m.features],
+    elevation_mm: 0,
+    offers: m.offers.map(o => ({
+      storeId: o.storeId,
+      storeName: o.storeName,
+      url: o.url,
+      price: o.price,
+      currency: 'BYN',
+    })),
+    sort_order: i,
+  }))
+}
+
 function mountPanel() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  useKbStore().appliances = fixtureKbAppliances()
   return mount(AppliancePanel, {
-    global: { plugins: [createPinia()] },
+    global: { plugins: [pinia] },
   })
 }
 
 beforeEach(() => {
-  setActivePinia(createPinia())
   globalThis.localStorage = createStorageMock()
   clearImportedModels()
   vi.unstubAllGlobals()

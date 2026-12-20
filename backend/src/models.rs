@@ -113,6 +113,81 @@ pub struct PriceBook {
     pub service_rates: Vec<ServiceRate>,
 }
 
+// === База знаний: каталоги материалов, техники, фурнитуры и пресетов ===
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct KbMaterial {
+    pub id: String,
+    /// ldsp | mdf | facade | edge | countertop
+    pub section: String,
+    pub name: String,
+    /// ldsp | mdf | acrylic | glass | edge | countertop
+    #[serde(rename = "type")]
+    #[sqlx(rename = "type")]
+    pub material_type: String,
+    pub thickness_mm: f64,
+    pub color: Option<String>,
+    pub price_per_sheet: Option<f64>,
+    pub currency: Option<String>,
+    pub sheet_width_mm: Option<i32>,
+    pub sheet_height_mm: Option<i32>,
+    pub vendor: Option<String>,
+    pub supplier_id: Option<String>,
+    pub decor_code: Option<String>,
+    pub sort_order: i32,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct KbAppliance {
+    pub id: String,
+    /// fridge | microwave | hob | oven | sink
+    pub category: String,
+    pub brand: String,
+    pub model: String,
+    pub name: String,
+    pub width_mm: i32,
+    pub height_mm: i32,
+    pub depth_mm: i32,
+    /// white | steel | black
+    pub finish: String,
+    pub energy_class: Option<String>,
+    pub power_w: Option<i32>,
+    pub features: Vec<String>,
+    pub elevation_mm: i32,
+    /// [{storeId, storeName, url, price, currency}]
+    pub offers: serde_json::Value,
+    pub sort_order: i32,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct KbHardware {
+    pub id: String,
+    pub name: String,
+    /// hinge | drawer_slide | lift_system | sliding_door | leg | connector | handle
+    pub category: String,
+    /// blum | hettich | gtv | boyard | generic
+    pub brand: String,
+    pub article: String,
+    pub specs: serde_json::Value,
+    pub price: Option<f64>,
+    pub currency: Option<String>,
+    pub compatible_with: Vec<String>,
+    pub sort_order: i32,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct KbModulePreset {
+    pub r#type: String,
+    pub label: String,
+    pub icon: String,
+    pub width_mm: i32,
+    pub height_mm: i32,
+    pub depth_mm: i32,
+    pub elevation_mm: i32,
+    pub parameters: serde_json::Value,
+    pub sort_order: i32,
+}
+
 // === Запрос/ответ сметы (POST /api/quote) ===
 
 #[derive(Debug, Deserialize)]

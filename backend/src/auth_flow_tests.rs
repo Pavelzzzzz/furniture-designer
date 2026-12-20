@@ -41,6 +41,7 @@ async fn test_app() -> Option<TestApp> {
             smtp: None,
             google_oauth: None,
             expose_auth_codes: true,
+            admin_emails: vec!["admin@example.com".to_string()],
         },
         mailer: Mailer::Console,
         http: reqwest::Client::new(),

@@ -1,13 +1,19 @@
 <script setup lang="ts">
+import { useCloudStore } from '@/stores/cloud'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
+const cloudStore = useCloudStore()
 const uiStore = useUIStore()
 
-function save() {
-  projectStore.saveToStorage()
-  uiStore.addToast('success', 'Проект сохранён')
+async function save() {
+  const ok = await cloudStore.saveCurrentProject()
+  if (ok) {
+    uiStore.addToast('success', 'Проект сохранён в облако')
+  } else {
+    uiStore.addToast('error', cloudStore.error ?? 'Не удалось сохранить проект')
+  }
 }
 
 function generate() {
