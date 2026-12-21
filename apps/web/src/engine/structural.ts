@@ -1,4 +1,5 @@
 import type { Module } from '@/stores/project'
+import { buildCounterRuns } from '@/engine/cabinet/counterRuns'
 import { doorTypeOf } from '@/engine/cabinet/presets'
 import { paramNum } from '@/utils/params'
 
@@ -185,9 +186,37 @@ function shelfSpanIssue(mod: Module): StructuralIssue | null {
   }
 }
 
+/**
+ * Рассогласование глубин в ряду единой столешницы: плита кладётся по
+ * максимальной глубине, и у более коротких модулей появляется свес —
+ * пользователь должен знать об этом до заказа.
+ */
+function counterDepthIssues(modules: Module[]): StructuralIssue[] {
+  const issues: StructuralIssue[] = []
+  for (const run of buildCounterRuns(modules)) {
+    if (!run.depthMismatch)
+      continue
+    const first = modules.find(m => m.id === run.moduleIds[0])
+    const depths = run.moduleIds
+      .map(id => modules.find(m => m.id === id)?.dimensions.depth)
+      .filter((d): d is number => d !== undefined)
+    issues.push({
+      code: 'counter_depth_mismatch',
+      severity: 'warning',
+      moduleId: run.moduleIds[0],
+      moduleName: first?.name,
+      message: `Ряд столешницы «${first?.name ?? run.moduleIds[0]}»: глубины модулей `
+        + `различаются (${depths.join(' / ')} мм). `
+        + 'Единая плита лёгла по максимальной глубине — у коротких модулей появится свес.',
+    })
+  }
+  return issues
+}
+
 /** Все структурные замечания проекта для вкладки «Конструктор». */
 export function structuralIssuesForProject(modules: Module[]): StructuralIssue[] {
   const issues: StructuralIssue[] = []
+  issues.push(...counterDepthIssues(modules))
   for (const mod of modules) {
     const span = shelfSpanIssue(mod)
     if (span)
