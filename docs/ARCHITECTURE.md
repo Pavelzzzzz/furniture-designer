@@ -65,7 +65,8 @@ flowchart LR
 
 - **`apps/web`** — Vue 3 + TypeScript + Vite, Pinia, Vue Router, fabric.js 6
   (2D-виды), Three.js 0.169 (3D-сцена; TresJS остаётся в зависимостях, но
-  `Canvas3D.vue` работает напрямую с Three.js), `vite-plugin-pwa`, jsPDF, `dxf-writer`.
+  `Canvas3D.vue` работает напрямую с Three.js), `vite-plugin-pwa`, jsPDF;
+  экспорт CSV/DXF — собственные модули `engine/export` (без внешних библиотек).
 - **`backend/`** — Rust (edition 2021), axum 0.7, sqlx 0.8 (PostgreSQL),
   jsonwebtoken (HS256), argon2, reqwest (rustls), lettre (rustls).
 - **`deploy/`** — манифест k3s, скрипты деплоя, systemd-юниты, шаблон `.env`.

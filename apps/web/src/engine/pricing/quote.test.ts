@@ -123,6 +123,42 @@ describe('buildQuoteRequest', () => {
       { category: 'appliance:bosch-hbf014br0m', quantity: 1 },
     ])
   })
+
+  it('uses the injected hardware catalog (БЗ) instead of project.hardware', () => {
+    const module: Module = {
+      id: 'd1',
+      type: 'door_swing',
+      name: 'Шкаф с фасадом',
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      dimensions: { width: 600, height: 1800, depth: 560 },
+      parameters: { doorCount: 2 },
+      children: [],
+    }
+    const project = projectFixture([], [module])
+    const kbCatalog = [
+      {
+        id: 'blum-71t3550',
+        name: 'Петля Blum CLIP top 110°',
+        category: 'hinge' as const,
+        brand: 'blum' as const,
+        article: '71T3550',
+        specs: {},
+        compatibleWith: ['door_swing'],
+      },
+    ]
+
+    // Без каталога (пустой project.hardware) петель в смете нет.
+    const without = buildQuoteRequest(project)
+    expect(without.hardware.every(h => h.category !== 'hinge')).toBe(true)
+
+    // С каталогом БЗ петли появляются: 2 фасада × 2 петли = 4.
+    const withKb = buildQuoteRequest(project, kbCatalog)
+    expect(without.hardware).not.toEqual(withKb.hardware)
+    expect(withKb.hardware).toContainEqual(
+      expect.objectContaining({ category: 'hinge', quantity: 4 }),
+    )
+  })
 })
 
 describe('localQuote', () => {

@@ -40,11 +40,12 @@ beforeEach(() => {
 })
 
 describe('project store', () => {
-  it('starts with default materials and hardware', () => {
+  it('starts with default materials and empty hardware (источник фурнитуры — БД)', () => {
     const store = useProjectStore()
     expect(store.project.modules).toHaveLength(0)
     expect(store.project.materials.length).toBeGreaterThan(0)
-    expect(store.project.hardware.length).toBeGreaterThan(0)
+    // Фурнитура больше не хардкодится в проекте: каталог приходит из базы знаний.
+    expect(store.project.hardware).toEqual([])
   })
 
   it('addModule assigns an id and appends', () => {
