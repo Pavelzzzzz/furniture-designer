@@ -23,6 +23,35 @@ function makeModule(overrides: Partial<Module> = {}): Module {
   }
 }
 
+describe('counter depth consistency', () => {
+  it('предупреждает о рассогласованных глубинах в ряду единой столешницы', () => {
+    const issues = structuralIssuesForProject([
+      makeModule({ id: 'a', position: { x: 300, y: 0, z: 0 } }),
+      makeModule({ id: 'b', position: { x: 900, y: 0, z: 0 }, dimensions: { width: 600, height: 720, depth: 450 } }),
+    ])
+    const issue = issues.find(i => i.code === 'counter_depth_mismatch')
+    expect(issue).toBeDefined()
+    expect(issue!.severity).toBe('warning')
+    expect(issue!.message).toContain('глубины')
+  })
+
+  it('не предупреждает при одинаковых глубинах', () => {
+    const issues = structuralIssuesForProject([
+      makeModule({ id: 'a', position: { x: 300, y: 0, z: 0 } }),
+      makeModule({ id: 'b', position: { x: 900, y: 0, z: 0 } }),
+    ])
+    expect(issues.some(i => i.code === 'counter_depth_mismatch')).toBe(false)
+  })
+
+  it('не предупреждает для разнесённых модулей', () => {
+    const issues = structuralIssuesForProject([
+      makeModule({ id: 'a', position: { x: 300, y: 0, z: 0 } }),
+      makeModule({ id: 'b', position: { x: 2400, y: 0, z: 0 }, dimensions: { width: 600, height: 720, depth: 450 } }),
+    ])
+    expect(issues.some(i => i.code === 'counter_depth_mismatch')).toBe(false)
+  })
+})
+
 describe('maxShelfSpan', () => {
   it('gives 900/1000/1100 mm for 16/18/25 mm ЛДСП at the base load', () => {
     expect(maxShelfSpan(16)).toBe(900)

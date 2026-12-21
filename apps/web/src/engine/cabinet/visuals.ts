@@ -655,7 +655,7 @@ function applianceBoxes(mod: VisualModule): VisualBox[] {
  * appliance is modelled by category (fridge/oven/hob/microwave/sink).
  */
 /** Типы напольных модулей, над которыми кладётся столешница. */
-const COUNTER_TYPES = new Set([
+export const COUNTER_TYPES = new Set([
   'base_cabinet',
   'corner_cabinet',
   'corner_angled',
@@ -664,16 +664,24 @@ const COUNTER_TYPES = new Set([
 ])
 
 /**
- * Сплоская плита столешницы поверх модуля: занимает верхнюю часть габарита
- * (внутри границ — тесты containment), по всей ширине и глубине, так что
- * соседние модули образуют непрерывную рабочую поверхность.
+ * Толщина плиты столешницы: ~38 мм (постформинг), но не больше 1/6 высоты
+ * модуля. Общая формула для per-module плиты и единой плиты ряда.
+ */
+export function counterSlabThickness(heightMm: number): number {
+  return Math.min(38, Math.max(12, heightMm / 6))
+}
+
+/**
+ * Сплоская плита столешницы поверх ОДНОГО модуля: занимает верхнюю часть
+ * габарита (внутри границ — тесты containment), по всей ширине и глубине.
+ * Рендерится только для модулей вне единого ряда (см. counterRuns.ts),
+ * иначе плита дублируется.
  */
 function counterSlabBox(mod: VisualModule): VisualBox {
   const w = safeDim(mod.dimensions.width, 800)
   const h = safeDim(mod.dimensions.height, 2400)
   const d = safeDim(mod.dimensions.depth, 600)
-  // Толщина ~38 мм (постформинг), но не больше 1/6 высоты модуля.
-  const t = Math.min(38, Math.max(12, h / 6))
+  const t = counterSlabThickness(h)
   return box('counter', 0, h / 2 - t / 2, 0, w, t, d)
 }
 
