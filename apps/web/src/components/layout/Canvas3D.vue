@@ -14,6 +14,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { applyOpening, collectModuleOpenings } from '@/engine/animation/openings'
 import { createSpring, stepSpring } from '@/engine/animation/spring'
+import { buildCounterRuns, type CounterRun } from '@/engine/cabinet/counterRuns'
 import { buildModuleVisuals, visualKey } from '@/engine/cabinet/visuals'
 import { defaultInteriorTheme, materialForRole, pbrParamsForRole } from '@/engine/render/photoreal'
 import { makeLdspTexture, makeParquetTexture, makeTileTexture } from '@/engine/render/textures'
@@ -62,6 +63,8 @@ const pointerNdc = new THREE.Vector2()
 const moduleObjects = new Map<string, THREE.Group>()
 /** Flat list of box meshes used as raycast targets; rebuilt on every sync. */
 const moduleMeshes: THREE.Mesh[] = []
+/** Единая плита столешницы на ряд модулей (ключ — id ряда). */
+const counterSlabs = new Map<string, THREE.Mesh>()
 
 /** Floor plane (y = 0) that drag gestures intersect against. */
 const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
@@ -359,6 +362,13 @@ function applyMode() {
     if (edges)
       edges.visible = !photoreal
   }
+  // Плиты рядов: материал зависит от режима — пересоздать целиком.
+  for (const mesh of counterSlabs.values()) {
+    scene.remove(mesh)
+    mesh.geometry?.dispose()
+    ;(mesh.material as THREE.Material | undefined)?.dispose()
+  }
+  counterSlabs.clear()
   syncModules()
 }
 
@@ -599,14 +609,19 @@ function disposeParts(group: THREE.Group) {
   group.userData.materials = []
 }
 
-/** Rebuild the module's panel meshes from its type, dimensions and parameters. */
-function buildParts(group: THREE.Group, mod: Module) {
+/**
+ * Rebuild the module's panel meshes from its type, dimensions and parameters.
+ * `skipCounter` — модуль входит в ряд единой столешницы: пер-модульная плита
+ * не рендерится, вместо неё рисуется контур ряда (см. rebuildCounterSlabs).
+ */
+function buildParts(group: THREE.Group, mod: Module, skipCounter = false) {
   disposeParts(group)
   const photoreal = props.mode === 'photoreal'
   const materialsByRole = new Map<VisualRole, THREE.MeshStandardMaterial>()
   const materials: THREE.MeshStandardMaterial[] = []
   const parts: THREE.Mesh[] = []
-  const boxes = buildModuleVisuals(mod)
+  const allBoxes = buildModuleVisuals(mod)
+  const boxes = skipCounter ? allBoxes.filter(b => b.role !== 'counter') : allBoxes
   group.userData.boxes = boxes
   for (const b of boxes) {
     let material = materialsByRole.get(b.role)
@@ -634,6 +649,63 @@ function buildParts(group: THREE.Group, mod: Module) {
   }
   group.userData.parts = parts
   group.userData.materials = materials
+}
+
+/**
+ * Единая столешница на ряд модулей: геометрия перестраивается только при
+ * изменении габаритов ряда, позиция — каждый sync (перетаскивание модулей).
+ */
+function rebuildCounterSlabs(runs: CounterRun[]) {
+  if (!scene)
+    return
+  const seen = new Set<string>()
+  for (const run of runs) {
+    seen.add(run.id)
+    const boundsKey = [
+      run.centerX,
+      run.centerZ,
+      run.topY,
+      run.width,
+      run.depth,
+      run.thickness,
+    ].join('|')
+    let mesh = counterSlabs.get(run.id)
+    if (!mesh) {
+      const geo = new THREE.BoxGeometry(
+        run.width / 1000,
+        run.thickness / 1000,
+        run.depth / 1000,
+      )
+      mesh = new THREE.Mesh(geo, createMaterial('counter'))
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      mesh.userData.boundsKey = ''
+      counterSlabs.set(run.id, mesh)
+      scene.add(mesh)
+    }
+    if (mesh.userData.boundsKey !== boundsKey) {
+      mesh.userData.boundsKey = boundsKey
+      mesh.geometry?.dispose()
+      mesh.geometry = new THREE.BoxGeometry(
+        run.width / 1000,
+        run.thickness / 1000,
+        run.depth / 1000,
+      )
+    }
+    mesh.position.set(
+      run.centerX / 1000,
+      (run.topY - run.thickness / 2) / 1000,
+      run.centerZ / 1000,
+    )
+  }
+  for (const [id, mesh] of counterSlabs) {
+    if (seen.has(id))
+      continue
+    scene.remove(mesh)
+    mesh.geometry?.dispose()
+    ;(mesh.material as THREE.Material | undefined)?.dispose()
+    counterSlabs.delete(id)
+  }
 }
 
 /** RoundedBoxGeometry с безопасным радиусом: не больше половины минимальной стороны. */
@@ -672,6 +744,14 @@ function syncModules() {
   moduleMeshes.length = 0
   const allSpecs: OpeningSpec[] = []
 
+  // Ряды единой столешницы: модули ряда не рисуют собственную плиту.
+  const runs = buildCounterRuns(projectStore.modules)
+  const runModuleIds = new Set<string>()
+  for (const run of runs) {
+    for (const id of run.moduleIds)
+      runModuleIds.add(id)
+  }
+
   projectStore.modules.forEach((mod) => {
     seen.add(mod.id)
     let group = moduleObjects.get(mod.id)
@@ -691,11 +771,12 @@ function syncModules() {
 
     const edges = group.userData.edges as THREE.LineSegments
 
-    // Panel meshes only depend on type, dimensions and layout parameters.
-    const key = visualKey(mod)
+    // Panel meshes only depend on type, dimensions, layout parameters
+    // и того, входит ли модуль в ряд единой столешницы.
+    const key = visualKey(mod) + (runModuleIds.has(mod.id) ? '|run' : '')
     if (group.userData.visualKey !== key) {
       group.userData.visualKey = key
-      buildParts(group, mod)
+      buildParts(group, mod, runModuleIds.has(mod.id))
     }
     for (const part of group.userData.parts as THREE.Mesh[])
       moduleMeshes.push(part)
@@ -732,6 +813,8 @@ function syncModules() {
     )
     group.rotation.y = THREE.MathUtils.degToRad(mod.rotation?.y ?? 0)
   })
+
+  rebuildCounterSlabs(runs)
 
   // Drop modules removed from the store
   for (const [id, group] of moduleObjects) {

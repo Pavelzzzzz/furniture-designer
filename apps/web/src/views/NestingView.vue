@@ -151,7 +151,7 @@ function exportResult() {
 </script>
 
 <template>
-  <div class="p-6">
+  <div class="nesting-view">
     <h2 class="text-2xl font-bold mb-4">
       Производственные карты
     </h2>
@@ -335,3 +335,11 @@ function exportResult() {
     </template>
   </div>
 </template>
+
+<style scoped>
+.nesting-view {
+  padding: 24px;
+  height: 100%;
+  overflow-y: auto;
+}
+</style>
