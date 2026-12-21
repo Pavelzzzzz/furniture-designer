@@ -174,6 +174,10 @@ export interface Project {
   exchangeRates: ExchangeRates
   modules: Module[]
   materials: Material[]
+  /**
+   * Legacy-поле: источник фурнитуры — база знаний (kbStore.engineHardware).
+   * Держится пустым, сохраняется только для совместимости облачных проектов.
+   */
   hardware: HardwareItem[]
   parts: Part[]
   settings: {
@@ -200,7 +204,7 @@ export const useProjectStore = defineStore('project', () => {
     exchangeRates: { ...DEFAULT_EXCHANGE_RATES },
     modules: [],
     materials: getDefaultMaterials(),
-    hardware: getDefaultHardware(),
+    hardware: [],
     parts: [],
     settings: {
       defaultMaterialId: '',
@@ -300,7 +304,8 @@ export const useProjectStore = defineStore('project', () => {
 
   const modules = computed(() => project.value.modules)
   const materials = computed(() => project.value.materials)
-  const hardware = computed(() => project.value.hardware)
+  // Внимание: computed `hardware` намеренно не экспортируется —
+  // источник фурнитуры теперь kbStore.engineHardware (база знаний).
   const parts = computed(() => project.value.parts)
 
   function getDefaultMaterials(): Material[] {
@@ -358,99 +363,6 @@ export const useProjectStore = defineStore('project', () => {
         color: '#d4a574',
         pricePerSheet: 55,
         priceCurrency: 'BYN',
-      },
-    ]
-  }
-
-  function getDefaultHardware(): HardwareItem[] {
-    return [
-      {
-        id: 'blum-clip-top-110',
-        name: 'Петля Blum CLIP top 110°',
-        category: 'hinge',
-        brand: 'blum',
-        article: '71T3550',
-        specs: { angle: 110, softClose: true, mounting: 'screw-on' },
-        price: 120,
-        priceCurrency: 'EUR',
-        compatibleWith: ['door_swing'],
-      },
-      {
-        id: 'blum-clip-top-170',
-        name: 'Петля Blum CLIP top 170°',
-        category: 'hinge',
-        brand: 'blum',
-        article: '71T3650',
-        specs: { angle: 170, softClose: true, mounting: 'screw-on' },
-        price: 180,
-        priceCurrency: 'EUR',
-        compatibleWith: ['door_swing'],
-      },
-      {
-        id: 'blum-tandem-50',
-        name: 'Направляющие Blum TANDEM 500мм',
-        category: 'drawer_slide',
-        brand: 'blum',
-        article: '550H5000',
-        specs: { length: 500, load: 30, softClose: true, type: 'undermount' },
-        price: 450,
-        priceCurrency: 'EUR',
-        compatibleWith: ['drawer'],
-      },
-      {
-        id: 'blum-tandem-45',
-        name: 'Направляющие Blum TANDEM 450мм',
-        category: 'drawer_slide',
-        brand: 'blum',
-        article: '550H4500',
-        specs: { length: 450, load: 30, softClose: true, type: 'undermount' },
-        price: 420,
-        priceCurrency: 'EUR',
-        compatibleWith: ['drawer'],
-      },
-      {
-        id: 'hettich-quadro-50',
-        name: 'Направляющие Hettich Quadro V6 500мм',
-        category: 'drawer_slide',
-        brand: 'hettich',
-        article: '9158770',
-        specs: { length: 500, load: 30, softClose: true, type: 'undermount' },
-        price: 380,
-        priceCurrency: 'EUR',
-        compatibleWith: ['drawer'],
-      },
-      {
-        id: 'confirmin-7x50',
-        name: 'Конфирмат 7×50мм',
-        category: 'connector',
-        brand: 'generic',
-        article: 'CONF-7x50',
-        specs: { diameter: 7, length: 50 },
-        price: 2,
-        priceCurrency: 'BYN',
-        compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'],
-      },
-      {
-        id: 'eccentric-15',
-        name: 'Экцентрик 15мм',
-        category: 'connector',
-        brand: 'generic',
-        article: 'ECC-15',
-        specs: { diameter: 15 },
-        price: 3,
-        priceCurrency: 'BYN',
-        compatibleWith: ['cabinet', 'base_cabinet', 'wall_cabinet'],
-      },
-      {
-        id: 'leg-adjustable-100',
-        name: 'Ножка регулируемая 100мм',
-        category: 'leg',
-        brand: 'generic',
-        article: 'LEG-100',
-        specs: { height: 100, adjustment: 30 },
-        price: 45,
-        priceCurrency: 'BYN',
-        compatibleWith: ['base_cabinet'],
       },
     ]
   }
@@ -622,7 +534,7 @@ export const useProjectStore = defineStore('project', () => {
       exchangeRates: { ...DEFAULT_EXCHANGE_RATES },
       modules: [],
       materials: getDefaultMaterials(),
-      hardware: getDefaultHardware(),
+      hardware: [],
       parts: [],
       settings: {
         defaultMaterialId: '',
@@ -707,7 +619,6 @@ export const useProjectStore = defineStore('project', () => {
     currentModuleId,
     modules,
     materials,
-    hardware,
     parts,
     convertPrice,
     setProjectCurrency,

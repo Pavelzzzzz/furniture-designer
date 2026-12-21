@@ -53,7 +53,6 @@ export default defineConfig({
         manualChunks: {
           'three-vendor': ['three'],
           'fabric-vendor': ['fabric'],
-          'export-vendor': ['dxf-writer', 'xlsx', 'jszip'],
           'vue-vendor': ['vue', 'vue-router', 'pinia', '@vueuse/core'],
         },
       },
