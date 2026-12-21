@@ -12,9 +12,10 @@
 
 ## 1. Принципы
 
-1. **Local-first.** Полноценный проект живёт в браузере: `pinia` + `localStorage`.
-   Бэкенд необязателен: без него работают редактор, расчёт деталей, раскрой,
-   фурнитура, экспорт и локальный fallback сметы (`localQuote`).
+1. **Backend-first для данных.** Каталоги (база знаний) и проекты живут на
+   сервере (Rust/axum + PostgreSQL). Фронтенд кэширует статику PWA, локального
+   fallback каталогов и сметы в рантайме нет: смета считается только бэкендом
+   (`POST /api/quote`). Без логина проект живёт только в памяти вкладки.
 2. **Чистое ядро.** Вся предметная логика вынесена в `apps/web/src/engine/**` —
    TypeScript-модули без Vue-реактивности и, как правило, без DOM. Это позволяет
    тестировать их в Vitest в окружении `node`. Исключения — браузерные адаптеры
@@ -22,9 +23,10 @@
 3. **Тонкий UI.** Vue-компоненты и представления (`views`, `components/layout`)
    отвечают за отображение и ввод; состояние держат Pinia-сторы, вычисления —
    движок.
-4. **Опциональное облако.** Бэкенд Rust/axum + PostgreSQL даёт аккаунты,
-   ручную синхронизацию проектов, прайс-бук/смету и прокси импорта техники.
-   Синхронизация выполняется только по явной команде пользователя.
+4. **Облако с автосейвом.** Бэкенд Rust/axum + PostgreSQL даёт аккаунты,
+   прайс-бук/смету, каталоги базы знаний и прокси импорта техники. При
+   авторизации проект автоматически сохраняется в облако (`stores/cloud.ts` —
+   `scheduleAutosave`, debounce); ручные save/load/delete тоже доступны.
 5. **Один SPA-контейнер.** В production SPA раздаётся nginx; `/api/` проксируется
    на сервис бэкенда (same-origin, без CORS по умолчанию).
 
@@ -131,17 +133,18 @@ apps/web/src/
 
 | Стор | Файл | Ответственность |
 |---|---|---|
-| `project` | `stores/project.ts` | Канонический `Project`: модули, материалы, фурнитура, детали, настройки, валюта, выбор поставщиков. Undo/redo, персист в `localStorage` (`furniture-project`), sanitize/import/export, `generateParts`. |
-| `cloud` | `stores/cloud.ts` | Сессия пользователя и `apiBase` (`localStorage` `furniture-cloud`), регистрация/подтверждение/сброс пароля/вход, OAuth, список облачных проектов, ручные save/load/delete. |
-| `pricing` | `stores/pricing.ts` | Прайс-бук (`GET /api/prices`) и смета (`POST /api/quote`) с fallback на `localQuote`; флаг `usingLocalFallback`, итоги `totals`. |
+| `project` | `stores/project.ts` | Канонический `Project`: модули, материалы, фурнитура, детали, настройки, валюта, выбор поставщиков. Undo/redo, sanitize/import/export, `generateParts`. |
+| `cloud` | `stores/cloud.ts` | Сессия пользователя и `apiBase` (`localStorage` `furniture-cloud`), регистрация/подтверждение/сброс пароля/вход, OAuth, список облачных проектов, автосейв (`scheduleAutosave`) и ручные save/load/delete. |
+| `kb` | `stores/kb.ts` | Каталоги базы знаний (`GET /api/kb/*`): материалы, техника, фурнитура, пресеты модулей; raw-DTO + computed engine-списки, `load()` без fallback, error-баннер с «Повторить». |
+| `pricing` | `stores/pricing.ts` | Прайс-бук (`GET /api/prices`) и смета (`POST /api/quote`, без локального fallback — ошибка возвращается UI), итоги `totals`. |
 | `appliances` | `stores/appliances.ts` | Реактивное зеркало реестра импортированных моделей техники; `importFromUrl`, `removeImported`, `clearImported`. |
 | `animation` | `stores/animation.ts` | Зарегистрированные `OpeningSpec`, целевые (`targets`) и живые (`values`) доли открытия 0..1. |
 | `ui` | `stores/ui.ts` | Видимость toolbar/sidebar, активные вкладки, тема (`theme`), тосты, открытая модалка схемы сборки. |
 
-Хранение проекта: `localStorage['furniture-project']`. Запись идёт сразу для
-дискретных операций и с debounce 250 мс для частых изменений (drag/ввод).
-Undo/redo хранит только снимки массива `modules` (лимит 100 шагов,
-склейка однотипных жестов по тегу в окне 800 мс).
+Хранение проекта: автосейв в облако при авторизации (debounce в `stores/cloud.ts`);
+ключ `localStorage['furniture-project']` больше не пишется — legacy-проект
+мигрирует при входе. Undo/redo хранит только снимки массива `modules`
+(лимит 100 шагов, склейка однотипных жестов по тегу в окне 800 мс).
 
 ### 3.3 Вкладки сайдбара и компоненты
 
@@ -196,7 +199,7 @@ Undo/redo хранит только снимки массива `modules` (ли�
 | Структура | `structural.ts`, `hardware/selector.ts`, `boring.ts` | План крепежа, проверка полок, автоподбор фурнитуры, присадка. |
 | Раскрой | `nesting/index.ts`, `nesting/algorithms.ts`, `nesting/guillotine.ts` | 10 идентификаторов алгоритмов, все сводятся к `guillotineNest`. |
 | Анимация и эргономика | `animation/openings.ts`, `animation/spring.ts`, `animation/collision.ts`, `ergonomics.ts` | Спецификации открытия, пружина, OBB+SAT-коллизии, проверки норм. |
-| Смета | `pricing/quote.ts`, `pricing/currency.ts`, `pricing/suppliers.ts` | DTO, сборка запроса, локальный fallback, валюты и поставщики. |
+| Смета | `pricing/quote.ts`, `pricing/currency.ts`, `pricing/suppliers.ts` | DTO, сборка запроса, валюты и поставщики. |
 | Техника | `appliances/catalog.ts`, `import.ts`, `imported.ts`, `module.ts` | Каталог 15 моделей (5 категорий), парсер JSON-LD, реестр импорта, преобразование в модуль. |
 | Экспорт | `export/exporters.ts`, `export/glb.ts`, `export/instructionPdf.ts`, `assembly.ts`, `viz/svg.ts` | CSV/DXF/JSON, GLB, PDF-инструкция, схемы сборки и SVG-карты. |
 | Представление | `render/photoreal.ts`, `render/textures.ts`, `plan/projection.ts`, `snap.ts`, `materials/catalog.ts` | PBR/текстуры, проекции 2D, снап, библиотека материалов. |
@@ -248,8 +251,8 @@ Undo/redo хранит только снимки массива `modules` (ли�
 ### 5.2 Потоки данных
 
 **Редактор → сохранение.** Любое изменение модулей валидируется/нормализуется
-в сторе `project`, обновляет `updatedAt`, пишется в `localStorage` (сразу или
-через 250 мс). «Рассчитать детали» вызывает `generateParts()` →
+в сторе `project`, обновляет `updatedAt`; при авторизации изменение уходит в
+автосейв облака. «Рассчитать детали» вызывает `generateParts()` →
 `generateAllParts(modules, materialId)`, результат кладётся в `project.parts`
 и сохраняется.
 
@@ -257,9 +260,8 @@ Undo/redo хранит только снимки массива `modules` (ли�
 `buildQuoteRequest(project)` собирает материалы (листы через гильотинный
 раскрой), фурнитуру по категориям, технику `appliance:<id>` и услуги
 (площадь распила, длина кромки, число отверстий присадки) → `POST /api/quote`.
-При сетевой ошибке или недоступности сервера стор переключается на
-`localQuote` с теми же DTO и выставляет `usingLocalFallback = true`
-(бейдж `.fallback-badge`; при ответе бэкенда — `.source-badge`).
+Локальный fallback удалён: при ошибке `requestQuote` возвращает её в UI,
+бейдж `.source-badge` показывает источник расчёта.
 
 **Облако.** `SettingsView` → `cloud` store. Сохранение: `PUT /api/projects/:id`
 (если есть `cloudId`) или `POST /api/projects` с `{ name, data }`, где `data` —
