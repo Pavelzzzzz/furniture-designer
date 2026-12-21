@@ -1,5 +1,7 @@
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
+import type { ErgonomicsNorms, StandardsProvider } from '@/engine/standards/provider'
 import { collectMovedElements, collectStaticElements, findCollisions } from '@/engine/animation/collision'
+import { STATIC_ERGONOMICS_NORMS, STATIC_STANDARDS_PROVIDER } from '@/engine/standards/staticFixtures'
 
 /**
  * Эргономика кухни: высота рабочей поверхности, ширина прохода между
@@ -13,10 +15,10 @@ export interface ErgonomicsIssue {
 }
 
 /** Рабочая поверхность (верх напольного корпуса) — стандарт 850–910 мм. */
-export const WORKTOP_MIN_MM = 850
-export const WORKTOP_MAX_MM = 910
+export const WORKTOP_MIN_MM = STATIC_ERGONOMICS_NORMS.worktopMinMm
+export const WORKTOP_MAX_MM = STATIC_ERGONOMICS_NORMS.worktopMaxMm
 /** Минимальная ширина прохода между встречными фронтами — 900 мм. */
-export const PASSAGE_MIN_MM = 900
+export const PASSAGE_MIN_MM = STATIC_ERGONOMICS_NORMS.passageMinMm
 
 const WORKTOP_TYPES = new Set(['base_cabinet', 'corner_cabinet', 'drawer_unit', 'corner_angled'])
 const ROW_TYPES = new Set([
@@ -40,17 +42,20 @@ function frontVector(mod: ErgonomicsModule): { x: number, z: number } {
   return { x: Math.round(Math.sin(ry)), z: Math.round(Math.cos(ry)) }
 }
 
-function checkWorktops(modules: ErgonomicsModule[]): ErgonomicsIssue[] {
+function checkWorktops(
+  modules: ErgonomicsModule[],
+  norms: ErgonomicsNorms,
+): ErgonomicsIssue[] {
   const issues: ErgonomicsIssue[] = []
   for (const mod of modules) {
     if (!WORKTOP_TYPES.has(mod.type))
       continue
     const top = mod.position.y + mod.dimensions.height
-    if (top < WORKTOP_MIN_MM || top > WORKTOP_MAX_MM) {
+    if (top < norms.worktopMinMm || top > norms.worktopMaxMm) {
       issues.push({
         id: `worktop:${mod.id}`,
         level: 'warning',
-        message: `«${mod.name}»: рабочая поверхность ${Math.round(top)} мм — норма ${WORKTOP_MIN_MM}–${WORKTOP_MAX_MM} мм`,
+        message: `«${mod.name}»: рабочая поверхность ${Math.round(top)} мм — норма ${norms.worktopMinMm}–${norms.worktopMaxMm} мм`,
       })
     }
   }
@@ -85,7 +90,10 @@ function rowBox(mod: ErgonomicsModule): RowBox {
  * друг другу (нормали противоположны), ряды перекрываются по перпендикулярной
  * оси, а зазор между фронтовыми плоскостями положителен и меньше нормы.
  */
-function checkPassages(modules: ErgonomicsModule[]): ErgonomicsIssue[] {
+function checkPassages(
+  modules: ErgonomicsModule[],
+  norms: ErgonomicsNorms,
+): ErgonomicsIssue[] {
   // Проход меряем между напольными рядами; навесные и ящики на столешнице — нет.
   const rows = modules
     .filter(m => ROW_TYPES.has(m.type) && m.position.y <= 150)
@@ -120,11 +128,11 @@ function checkPassages(modules: ErgonomicsModule[]): ErgonomicsIssue[] {
           gap = b.minX - a.maxX
       }
 
-      if (gap !== null && gap > 0 && gap < PASSAGE_MIN_MM) {
+      if (gap !== null && gap > 0 && gap < norms.passageMinMm) {
         issues.push({
           id: `passage:${r1.mod.id}:${r2.mod.id}`,
           level: 'warning',
-          message: `Проход ${Math.round(gap)} мм между «${r1.mod.name}» и «${r2.mod.name}» — минимум ${PASSAGE_MIN_MM} мм`,
+          message: `Проход ${Math.round(gap)} мм между «${r1.mod.name}» и «${r2.mod.name}» — минимум ${norms.passageMinMm} мм`,
         })
       }
     }
@@ -154,10 +162,12 @@ function checkCollisions(
 export function checkErgonomics(
   modules: ErgonomicsModule[],
   openValues: Record<string, number> = {},
+  standards: StandardsProvider = STATIC_STANDARDS_PROVIDER,
 ): ErgonomicsIssue[] {
+  const norms = standards.ergonomics()
   return [
-    ...checkWorktops(modules),
-    ...checkPassages(modules),
+    ...checkWorktops(modules, norms),
+    ...checkPassages(modules, norms),
     ...checkCollisions(modules, openValues),
   ]
 }

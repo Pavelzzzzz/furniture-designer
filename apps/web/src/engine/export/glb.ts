@@ -1,4 +1,4 @@
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 

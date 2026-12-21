@@ -1,19 +1,23 @@
 <script setup lang="ts">
+import type { Module } from '@/engine/model/project'
 import type { ShelfCheck } from '@/engine/structural'
-import type { Module } from '@/stores/project'
 import { computed } from 'vue'
 import { shelfCheckForModule, structuralIssuesForProject } from '@/engine/structural'
 import { useProjectStore } from '@/stores/project'
+import { useStandardsStore } from '@/stores/standards'
 
 const projectStore = useProjectStore()
+const standardsStore = useStandardsStore()
 
 /** Замечания по всему проекту: пролёты полок, широкий навес и т.п. */
-const issues = computed(() => structuralIssuesForProject(projectStore.modules))
+const issues = computed(() =>
+  structuralIssuesForProject(projectStore.modules, standardsStore.provider),
+)
 
 /** Полки корпусных модулей с расчётом пролёта — для правки нагрузки. */
 const shelves = computed(() =>
   projectStore.modules
-    .map(mod => ({ mod, check: shelfCheckForModule(mod) }))
+    .map(mod => ({ mod, check: shelfCheckForModule(mod, standardsStore.structural) }))
     .filter((entry): entry is { mod: Module, check: ShelfCheck } => entry.check !== null),
 )
 
@@ -35,7 +39,8 @@ function setShelfLoad(modId: string, value: number): void {
       </div>
 
       <div class="text-xs text-muted mb-3" data-testid="constructor-norms">
-        ЛДСП 16/18/25 мм · норматив нагрузки полок 30 кг/м (посуда) ·
+        ЛДСП 16/18/25 мм · норматив нагрузки полок
+        {{ standardsStore.structural.shelfBaseLoadKgPerM }} кг/м (посуда) ·
         прогиб ∝ нагрузка·пролёт⁴ / толщина³
       </div>
 

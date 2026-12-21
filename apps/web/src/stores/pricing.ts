@@ -25,6 +25,7 @@ export const usePricingStore = defineStore('pricing', () => {
   const cloudStore = useCloudStore()
   const projectStore = useProjectStore()
   const kbStore = useKbStore()
+  const catalog = kbStore.catalog
 
   const priceBook = ref<PriceBookDto | null>(null)
   const quote = ref<QuoteResponseDto | null>(null)
@@ -59,7 +60,7 @@ export const usePricingStore = defineStore('pricing', () => {
     error.value = null
     try {
       // Каталог фурнитуры — из базы знаний, не из проекта.
-      const req = buildQuoteRequest(projectStore.project, kbStore.engineHardware)
+      const req = buildQuoteRequest(projectStore.project, catalog.hardware())
       const res = await pricingApi.quote(cloudStore.apiBase, req)
       quote.value = res
       return res

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { formatPrice } from '@/engine/pricing/currency'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
 const kbStore = useKbStore()
+const catalog = kbStore.catalog
 
 const categories = [
   { key: 'hinge', label: 'Петли' },
@@ -17,8 +19,10 @@ const categories = [
 ] as const
 
 // Источник фурнитуры — база знаний (backend /api/kb/hardware), не проект.
+const hardwareCatalog = computed(() => catalog.hardware())
+
 function getByCategory(cat: string) {
-  return kbStore.engineHardware.filter(h => h.category === cat)
+  return hardwareCatalog.value.filter(h => h.category === cat)
 }
 </script>
 
@@ -27,7 +31,7 @@ function getByCategory(cat: string) {
     <div class="toolbar-section">
       <div class="toolbar-title">
         Фурнитура
-        <span data-testid="hardware-count" class="text-xs text-muted">({{ kbStore.engineHardware.length }})</span>
+        <span data-testid="hardware-count" class="text-xs text-muted">({{ hardwareCatalog.length }})</span>
       </div>
 
       <!-- Ошибка базы знаний (backend недоступен): без fallback, только ретрай -->
@@ -43,7 +47,7 @@ function getByCategory(cat: string) {
       </div>
 
       <div
-        v-else-if="kbStore.engineHardware.length === 0"
+        v-else-if="hardwareCatalog.length === 0"
         data-testid="kb-empty"
         class="text-xs text-muted p-2"
       >

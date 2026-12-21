@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import type { PurchaseVariants } from '@/engine/model/project'
 import type { CurrencyCode } from '@/engine/pricing/currency'
 import type {
   HardwareQuoteLineDto,
   ServiceQuoteLineDto,
 } from '@/engine/pricing/quote'
-import type { PurchaseVariants } from '@/stores/project'
 import { computed, onMounted } from 'vue'
 import { applianceLabelFromCategory } from '@/engine/appliances/catalog'
 import {
@@ -26,6 +26,7 @@ const projectStore = useProjectStore()
 const uiStore = useUIStore()
 const pricingStore = usePricingStore()
 const kbStore = useKbStore()
+const catalog = kbStore.catalog
 
 function materialName(id: string) {
   return projectStore.materials.find(m => m.id === id)?.name || id
@@ -34,7 +35,7 @@ function materialName(id: string) {
 const parts = computed(() => projectStore.parts)
 // Каталог фурнитуры — из базы знаний (backend), не из проекта.
 const hardwareList = computed(() =>
-  selectAllHardware(projectStore.modules, kbStore.engineHardware),
+  selectAllHardware(projectStore.modules, catalog.hardware()),
 )
 
 const totalSheets = computed(() => {

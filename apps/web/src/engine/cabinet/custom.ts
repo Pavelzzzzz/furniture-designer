@@ -1,4 +1,4 @@
-import type { Module, PanelDef, Part } from '@/stores/project'
+import type { Module, PanelDef, Part } from '@/engine/model/project'
 
 /**
  * Конструктор модулей: произвольные панели (плиты) внутри габаритного короба.

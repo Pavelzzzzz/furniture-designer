@@ -1,4 +1,4 @@
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
 import { COUNTER_TYPES, counterSlabThickness } from './visuals'
 
 /**

@@ -1,8 +1,9 @@
 /// <reference lib="webworker" />
 
+import type { NestingResult } from '../engine/nesting'
 import type { NestingAlgorithm } from '../engine/nesting/algorithms'
-import type { Part } from '@/stores/project'
-import { guillotineNest, type NestingResult } from '../engine/nesting/guillotine'
+import type { Part } from '@/engine/model/project'
+import { nestParts } from '../engine/nesting'
 
 interface NestingRequest {
   id: string
@@ -29,7 +30,7 @@ ctx.onmessage = (e: MessageEvent<NestingRequest>) => {
   const { id, parts, sheetWidth, sheetHeight, kerf, algorithm = 'guillotine', allowRotation = false } = e.data
 
   try {
-    const result = guillotineNest(parts, sheetWidth, sheetHeight, kerf, algorithm, allowRotation)
+    const result = nestParts(parts, sheetWidth, sheetHeight, kerf, algorithm, allowRotation)
     ctx.postMessage({ id, result })
   } catch (err) {
     ctx.postMessage({

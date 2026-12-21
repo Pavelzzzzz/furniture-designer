@@ -11,6 +11,7 @@ import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
 const kbStore = useKbStore()
+const catalog = kbStore.catalog
 const uiStore = useUIStore()
 const applianceStore = useApplianceStore()
 
@@ -20,7 +21,7 @@ const importUrl = ref('')
 // Явное слияние каталога из базы знаний и пользовательского импорта:
 // appliancesByCategory читает реестр, но его массив не реактивен —
 // для шаблона берём список из сторов.
-const catalogModels = computed(() => kbStore.engineAppliances)
+const catalogModels = computed(() => catalog.appliances())
 
 const models = computed(() => {
   const all = [...catalogModels.value, ...applianceStore.imported]

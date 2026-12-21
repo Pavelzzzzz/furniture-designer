@@ -1,4 +1,4 @@
-import type { HardwareItem, Module } from '@/stores/project'
+import type { HardwareItem, Module } from '@/engine/model/project'
 import { doorTypeOf } from '@/engine/cabinet/presets'
 import { moduleFastenerPlan } from '@/engine/structural'
 import { paramNum } from '@/utils/params'

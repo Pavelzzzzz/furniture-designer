@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BoredPart } from '@/engine/boring'
+import type { Part } from '@/engine/model/project'
 import type { NestingResult, SheetLayout } from '@/engine/nesting'
-import type { Part } from '@/stores/project'
 import { computed, ref } from 'vue'
 import { boringMapsForParts, countBoringHoles, HINGE_CUP, SYSTEM_32 } from '@/engine/boring'
 import { nestParts } from '@/engine/nesting'

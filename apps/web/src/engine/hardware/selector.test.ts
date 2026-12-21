@@ -1,4 +1,4 @@
-import type { HardwareItem, Module } from '@/stores/project'
+import type { HardwareItem, Module } from '@/engine/model/project'
 import { describe, expect, it } from 'vitest'
 import { selectAllHardware, selectHardwareForModule } from './selector'
 

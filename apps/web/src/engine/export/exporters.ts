@@ -1,4 +1,4 @@
-import type { Part } from '@/stores/project'
+import type { Part } from '@/engine/model/project'
 
 /**
  * Export parts list to CSV format compatible with Basis-Mebelshchik
