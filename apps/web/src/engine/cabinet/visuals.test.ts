@@ -1,4 +1,4 @@
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
 import { describe, expect, it } from 'vitest'
 import { defaultCustomPanels } from './custom'
 import { MODULE_PRESETS, modulePreset } from './presets'

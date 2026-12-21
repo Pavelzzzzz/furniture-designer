@@ -45,25 +45,26 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
   - алиасы путей те же, что в `vite.config.ts` (`@`, `@engine`, `@stores`,
     `@components`, `@composables`).
 - **Команды:**
-  - `pnpm test` → `vitest run` (все 33 файла, один прогон);
+  - `pnpm test` → `vitest run` (все 44 файла, один прогон);
   - `pnpm test:ui` → интерактивный UI Vitest.
-- **Расположение:** тесты лежат рядом с кодом (`*.test.ts`). Всего 33 файла
-  (последний известный прогон — 343 теста).
+- **Расположение:** тесты лежат рядом с кодом (`*.test.ts`). Всего 44 файла
+  (последний известный прогон — 415 тестов).
 
 Покрытие по областям:
 
 | Область | Файлы тестов | Что проверяется |
 |---|---|---|
 | Движок модулей | `engine/cabinet/generator.test.ts`, `visuals.test.ts` | Детали корпусов/ящиков/`corner_angled`/`cargo`, панели `custom`, визуальные боксы и `visualKey` (включая legacy-типы дверей). |
-| Структура и фурнитура | `engine/structural.test.ts`, `engine/hardware/selector.test.ts`, `engine/boring.test.ts` | План крепежа, пределы полок, замечания, подбор фурнитуры (без петель для раздвижных), 32-я система, чашки петель, карты присадки. |
-| Раскрой | `engine/nesting/guillotine.test.ts` | Упаковка, повороты, kerf, число листов, утилизация. |
-| Эргономика и анимация | `engine/ergonomics.test.ts`, `engine/animation/{openings,spring,collision}.test.ts` | Столешницы, проходы, коллизии; спецификации открытий; интегратор пружины; OBB+SAT. |
+| Структура и фурнитура | `engine/structural.test.ts`, `engine/ergonomics.test.ts`, `engine/hardware/selector.test.ts`, `engine/boring.test.ts` | План крепежа, пределы полок, замечания, подбор фурнитуры (без петель для раздвижных), 32-я система, чашки петель, карты присадки. |
+| Порты/адаптеры | `engine/catalog/providers.test.ts`, `engine/standards/providers.test.ts` | `CatalogProvider`/`StandardsProvider`: маппинг KB-DTO, сортировка без локального fallback, статические фикстуры, инъекция норм в проверки. |
+| Раскрой | `engine/nesting/guillotine.test.ts`, `engine/nesting/strategies.test.ts` | Упаковка, повороты, kerf, число листов, утилизация; реестр всех 10 стратегий, инварианты размещения без пересечений, совместимость guillotine. |
+| Анимация | `engine/animation/{openings,spring,collision}.test.ts` | Спецификации открытий; интегратор пружины; OBB+SAT. |
 | Техника | `engine/appliances/{catalog,import,imported,module}.test.ts` | Каталог (5 категорий/15 моделей), JSON-LD парсер и негативные сценарии, реестр импорта, преобразование в модуль. |
 | Смета | `engine/pricing/{quote,currency}.test.ts` | `buildQuoteRequest`, `localQuote`, итоги/выбор поставщика, курсы. |
 | Экспорт | `engine/export/{exporters,instructionPdf}.test.ts`, `engine/viz/svg.test.ts`, `engine/assembly.test.ts` | CSV/DXF/JSON, страницы PDF, SVG-карты, схема сборки. |
-| Представление | `engine/plan/projection.test.ts`, `engine/snap.test.ts`, `engine/render/photoreal.test.ts`, `engine/materials/catalog.test.ts` | Проекции, магнитный снап, PBR-параметры, каталог материалов. |
+| Представление | `engine/plan/projection.test.ts`, `engine/snap.test.ts`, `engine/render/photoreal.test.ts`, `engine/render/mode.test.ts`, `engine/materials/catalog.test.ts` | Проекции, магнитный снап, PBR-параметры, стратегии режимов и реестр постобработки, каталог материалов. |
 | Облако | `engine/cloud/{api,oauth}.test.ts` | Нормализация `apiBase`, `CloudApiError`, разбор OAuth-фрагмента и сообщения. |
-| Сторы/UI | `stores/project.test.ts`, `stores/appliances.test.ts`, `stores/animation.test.ts`, `views/SettingsView.test.ts`, `components/layout/AppliancePanel.test.ts` | Санитизация/персист/история проекта, стор техники, анимации, настройки (happy-dom), панель техники. |
+| Сторы/UI | `stores/project.test.ts`, `stores/project/{history,modules}.test.ts`, `stores/appliances.test.ts`, `stores/animation.test.ts`, `stores/standards.test.ts`, `engine/model/project.test.ts`, `views/SettingsView.test.ts`, `components/layout/AppliancePanel.test.ts` | Санитизация/персист/история проекта, срезы истории и модулей, чистая модель, стор норм, стор техники, анимации, настройки (happy-dom), панель техники. |
 
 Правила написания unit-тестов:
 

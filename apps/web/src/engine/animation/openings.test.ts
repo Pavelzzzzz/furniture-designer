@@ -1,4 +1,4 @@
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
 import { describe, expect, it } from 'vitest'
 import { buildModuleVisuals } from '../cabinet/visuals'
 import { applyOpening, collectModuleOpenings, collectOpenings } from './openings'

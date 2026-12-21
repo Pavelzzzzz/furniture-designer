@@ -1,4 +1,4 @@
-import type { Part } from '@/stores/project'
+import type { Part } from '@/engine/model/project'
 import { describe, expect, it } from 'vitest'
 import {
   boringMapsForParts,

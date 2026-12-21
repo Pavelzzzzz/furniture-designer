@@ -11,6 +11,7 @@ import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
 const kbStore = useKbStore()
+const catalog = kbStore.catalog
 const cloudStore = useCloudStore()
 const uiStore = useUIStore()
 
@@ -19,7 +20,7 @@ const activeSection = ref<MaterialSection | 'project'>('project')
 const sectionMaterials = computed(() =>
   activeSection.value === 'project'
     ? []
-    : kbStore.materialsBySection(activeSection.value),
+    : catalog.materialsBySection(activeSection.value),
 )
 
 function priceOf(

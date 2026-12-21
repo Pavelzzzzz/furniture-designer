@@ -3,7 +3,8 @@
 Документ описывает каноническую модель проекта на фронтенде, правила её
 сериализации и очистки, локальные хранилища браузера, схему PostgreSQL,
 DTO сметы/прайс-бука и модель каталога техники. Источник истины — код:
-`apps/web/src/stores/project.ts`, `backend/migrations/*.sql`,
+`apps/web/src/engine/model/project.ts`, `apps/web/src/stores/project/index.ts`,
+`backend/migrations/*.sql`,
 `backend/src/models.rs`, `apps/web/src/engine/pricing/quote.ts`.
 
 Единицы измерения: линейные размеры — **миллиметры (мм)**, цены — в валюте
@@ -12,7 +13,10 @@ DTO сметы/прайс-бука и модель каталога техник
 
 ## 1. Локальная модель проекта (TypeScript)
 
-Определения находятся в `apps/web/src/stores/project.ts`.
+Определения находятся в `apps/web/src/engine/model/project.ts` (чистые типы,
+дефолты и `sanitizeProject`); Pinia-стор `apps/web/src/stores/project/index.ts`
+реэкспортирует их и хранит состояние/историю (срезы `history.ts`, `modules.ts`,
+`selection.ts`).
 
 ### 1.1 `Project`
 
@@ -203,7 +207,7 @@ Hettich Quadro V6 (`['drawer']`), конфирмат `CONF-7x50` и эксцен
 
 | Ключ `localStorage` | Что хранится | Владелец |
 |---|---|---|
-| `furniture-project` | JSON `Project` (полная модель) | `stores/project.ts` |
+| `furniture-project` | JSON `Project` (полная модель) | `stores/project/index.ts` |
 | `furniture-cloud` | `{ apiBase, token, user }` | `stores/cloud.ts` |
 | `furniture-imported-appliances` | JSON-массив импортированных `ApplianceModel` | `engine/appliances/imported.ts` |
 | `theme` | `'light'` / `'dark'` | `stores/ui.ts` |

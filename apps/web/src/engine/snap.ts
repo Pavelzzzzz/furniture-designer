@@ -1,4 +1,4 @@
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
 
 /**
  * Magnetic snap radius (mm). Within it a dragged module edge/center locks

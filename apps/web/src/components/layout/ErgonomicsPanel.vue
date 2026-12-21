@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { checkErgonomics, PASSAGE_MIN_MM, WORKTOP_MAX_MM, WORKTOP_MIN_MM } from '@/engine/ergonomics'
+import { checkErgonomics } from '@/engine/ergonomics'
 import { useAnimationStore } from '@/stores/animation'
 import { useProjectStore } from '@/stores/project'
+import { useStandardsStore } from '@/stores/standards'
 
 const projectStore = useProjectStore()
 const anim = useAnimationStore()
+const standardsStore = useStandardsStore()
 
-const issues = computed(() => checkErgonomics(projectStore.modules, anim.values))
+const norms = computed(() => standardsStore.ergonomics)
+const issues = computed(() =>
+  checkErgonomics(projectStore.modules, anim.values, standardsStore.provider),
+)
 </script>
 
 <template>
@@ -18,8 +23,8 @@ const issues = computed(() => checkErgonomics(projectStore.modules, anim.values)
       </div>
 
       <div class="text-xs text-muted mb-3" data-testid="ergonomics-norms">
-        Рабочая поверхность {{ WORKTOP_MIN_MM }}–{{ WORKTOP_MAX_MM }} мм ·
-        проход от {{ PASSAGE_MIN_MM }} мм ·
+        Рабочая поверхность {{ norms.worktopMinMm }}–{{ norms.worktopMaxMm }} мм ·
+        проход от {{ norms.passageMinMm }} мм ·
         коллизии дверей и ящиков при открытии
       </div>
 
