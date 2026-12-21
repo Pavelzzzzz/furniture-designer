@@ -301,7 +301,7 @@ UUID в пути (axum отклоняет Path-параметр).
     { "id": "egger", "name": "EGGER", "kind": "material", "currency": "EUR", "contact": "https://lakfiol.by", "note": "..." }
   ],
   "material_prices": [
-    { "id": 1, "supplier_id": "egger", "article": "W980", "name": "ЛДСП EGGER 16мм W980 Белый", "thickness_mm": 16, "price": 340, "currency": "BYN", "unit": "sheet", "note": "..." }
+    { "id": 1, "supplier_id": "egger", "article": "W980", "name": "ЛДСП EGGER 16мм W980 Белый", "type": "ldsp", "thickness_mm": 16, "price": 340, "currency": "BYN", "unit": "sheet", "note": "..." }
   ],
   "hardware_prices": [
     { "id": 1, "supplier_id": "blum", "article": "71B3550", "name": "Петля Blum CLIP top 110°", "category": "hinge", "price": 9.5, "currency": "EUR", "unit": "piece", "note": "..." }
@@ -313,7 +313,11 @@ UUID в пути (axum отклоняет Path-параметр).
 ```
 
 Сортировки: поставщики по `kind, name`; материалы/фурнитура по
-`supplier_id, name`; ставки по `supplier_id, service`.
+`supplier_id, name`; ставки по `supplier_id, service`. Валюты (`currency`)
+сериализуются строками ENUM `currency_code` (`BYN | RUB | USD | EUR`); поле
+`type` у материала — `ldsp | mdf | acrylic | glass | edge | countertop`.
+Цена материала в каталоге (`GET /api/kb/materials`) — проекция строки
+`material_prices` по `kb_material_id` (см. раздел 7).
 
 ### `POST /api/quote`
 
@@ -425,7 +429,121 @@ UUID в пути (axum отклоняет Path-параметр).
 axum/serde; формат тела ошибки может отличаться от `{ "error": ... }`).
 `500` при ошибке БД.
 
-## 7. Утилитарные эндпоинты
+## 7. База знаний (`/api/kb/*`)
+
+Каталоги материалов, техники, фурнитуры и пресетов модулей. `GET`-эндпоинты
+публичные (без токена); `PUT`/`DELETE` требуют администратора (`AdminUser`:
+`users.is_admin = TRUE` или email в `ADMIN_EMAILS`; без токена — `401`, обычный
+пользователь — `403`). Схема таблиц — миграции `006`/`007` (`DATA_MODEL.md`,
+раздел 4.5).
+
+### `GET /api/kb/materials`
+
+Массив материалов, сортировка по секции, `sort_order`, имени. Цена и валюта не
+хранятся в `kb_materials`: они проецируются из `material_prices` по
+`kb_material_id` (если цены нет — `null`).
+
+```json
+{
+  "id": "cat-egger-w980-16",
+  "section": "ldsp",
+  "name": "ЛДСП EGGER W980 16 мм",
+  "type": "ldsp",
+  "thickness_mm": 16,
+  "color": null,
+  "price_per_sheet": 340,
+  "currency": "BYN",
+  "sheet_width_mm": 2800,
+  "sheet_height_mm": 2070,
+  "vendor": "EGGER",
+  "supplier_id": "egger",
+  "decor_code": "W980",
+  "sort_order": 10
+}
+```
+
+### `PUT /api/kb/materials/:id`
+
+Upsert материала (`id` в пути, ≤128 символов). Тело — те же поля без `id`;
+`section` ∈ `ldsp | mdf | facade | edge | countertop`, `type` ∈
+`ldsp | mdf | acrylic | glass | edge | countertop`, `thickness_mm > 0`,
+`price_per_sheet ≥ 0`, `currency` — `BYN | RUB | USD | EUR` или `null`.
+Если задана цена, обязателен `supplier_id` существующего поставщика
+(`suppliers.id`, иначе `400`); валюта по умолчанию — валюта поставщика.
+Цена пишется в `material_prices` (сопоставление/переиспользование по
+`supplier_id, type, article = decor_code, thickness_mm`, `unit = 'sheet'`);
+`price_per_sheet: null` отвязывает строку прайс-листа (`kb_material_id = NULL`).
+Ответ `200` — актуальная строка каталога с ценой из прайс-листа.
+
+### `DELETE /api/kb/materials/:id`
+
+`204 No Content` (или `404`, если нет). Связанная строка `material_prices`
+остаётся в прайс-листе с `kb_material_id = NULL` (`ON DELETE SET NULL`).
+
+### `GET /api/kb/appliances`
+
+Массив моделей техники. Предложения магазинов отдаются встроенным массивом
+`offers` в camelCase-полях (`storeId`, `storeName`, `url`, `price`, `currency`)
+из таблицы `kb_appliance_offers` (сортировка по `sort_order`); `price`/`currency`
+опускаются в JSON, если в БД `NULL`.
+
+```json
+{
+  "id": "samsung-rb34t602eww",
+  "category": "fridge",
+  "brand": "Samsung",
+  "model": "RB34T602EWW",
+  "name": "Холодильник Samsung RB34T602EWW",
+  "width_mm": 595,
+  "height_mm": 1853,
+  "depth_mm": 658,
+  "finish": "white",
+  "energy_class": "A++",
+  "power_w": null,
+  "features": ["No Frost", "Две камеры", "Inverter"],
+  "elevation_mm": 0,
+  "offers": [
+    { "storeId": "5element", "storeName": "5element.by", "url": "https://5element.by", "price": 1899, "currency": "BYN" }
+  ],
+  "sort_order": 0
+}
+```
+
+### `PUT /api/kb/appliances/:id`
+
+Upsert техники. Тело — поля ответа без `id` и `offers`; `category` ∈
+`fridge | microwave | hob | oven | sink`, `finish` ∈ `white | steel | black`,
+габариты `width_mm`/`height_mm`/`depth_mm > 0`, `offers` — массив объектов
+`{storeId?, storeName?, url?, price?, currency?}` (неизвестные поля
+игнорируются, отсутствующие получают значения по умолчанию, цена `< 0` или
+неизвестная валюта — `400`). В одной транзакции строка техники обновляется,
+старые предложения удаляются, новые вставляются с `sort_order` по порядку
+массива. Ответ `200` — строка с актуальным `offers`. `DELETE` — `204`,
+предложения удаляются каскадно (`ON DELETE CASCADE`).
+
+### `GET /api/kb/hardware`, `PUT`/`DELETE /api/kb/hardware/:id`
+
+Фурнитура: `{ id, name, category, brand, article, specs, price, currency,
+compatible_with, sort_order }`. `category` ∈ `hinge | drawer_slide |
+lift_system | sliding_door | leg | connector | handle`, `brand` ∈ `blum |
+hettich | gtv | boyard | generic`, `specs` — JSON-объект, `currency` —
+ENUM или `null`. Upsert возвращает строку (`RETURNING *`), `DELETE` — `204`/`404`.
+
+### `GET /api/kb/presets`, `PUT`/`DELETE /api/kb/presets/:type`
+
+Пресеты модулей: `{ type, label, icon, width_mm, height_mm, depth_mm,
+elevation_mm, parameters, sort_order }`. `PUT` принимает тело без `type`
+(идентификатор — в пути, ≤64 символов), габариты `> 0`, `parameters` —
+JSON-объект. `DELETE` — `204`/`404`.
+
+### Ошибки `/api/kb/*`
+
+- `400` — невалидные enum-значения, размеры/цены, неизвестный `supplier_id`,
+  не-массив `offers`, не-объект `specs`/`parameters`, некорректный id;
+- `401` — запись без токена; `403` — запись не администратором;
+- `404` — удаление несуществующей записи (`DELETE`).
+
+## 8. Утилитарные эндпоинты
 
 ### `POST /api/nest`
 
@@ -469,7 +587,7 @@ axum/serde; формат тела ошибки может отличаться �
 Реальный экспорт (CSV деталей/фурнитуры, DXF R12, GLB, JSON проекта,
 PDF-инструкция, смета CSV) выполняется на клиенте (см. ENGINE_SPEC.md).
 
-## 8. Импорт техники по ссылке
+## 9. Импорт техники по ссылке
 
 ### `POST /api/import/appliance`
 
@@ -499,7 +617,7 @@ PDF-инструкция, смета CSV) выполняется на клиен
 - ошибки валидации URL (пустая/некорректная ссылка, не http(s), credentials,
   чужой хост) → `400 Bad Request`.
 
-## 9. Фронтенд-клиенты
+## 10. Фронтенд-клиенты
 
 - `engine/cloud/api.ts` — `request<T>(base, path, { method, token, body })`:
   нормализует `apiBase` (trim, без хвостовых `/`, пусто → `/api`), шлёт JSON,
@@ -517,6 +635,11 @@ PDF-инструкция, смета CSV) выполняется на клиен
   токена; `stores/pricing.ts` при любой ошибке `quote` переходит на
   `localQuote(project, project.settings.serviceRates)` и помечает
   `usingLocalFallback = true`.
+- `engine/cloud/kbApi.ts` + `stores/kb.ts` — CRUD базы знаний (`listMaterials`,
+  `listAppliances`, `listHardware`, `listPresets`, upsert/delete) и маппинг в
+  типы движка (`toEngineMaterial` переносит `price_per_sheet`/`currency`,
+  `toEngineAppliance` сохраняет валюту предложения, `toEngineHardware` —
+  `price`/`currency`).
 - `engine/cloud/importApi.ts` — `fetchPage(base, url)`.
 - `engine/cloud/oauth.ts` — `parseOAuthCallback(hash)` (поддерживает
   `#oauth-token=...` и `#oauth-error=...`) и `oauthErrorMessage(code)` с
@@ -525,7 +648,7 @@ PDF-инструкция, смета CSV) выполняется на клиен
   `token_exchange_failed`, `userinfo_failed`.
 - `oauthStartUrl(base, 'google')` → `${apiBase}/auth/oauth/google/start`.
 
-## 10. Примеры запросов
+## 11. Примеры запросов
 
 ```bash
 # health
@@ -549,13 +672,16 @@ curl -s -X POST http://localhost:3000/api/quote \
   -H 'Content-Type: application/json' \
   -d '{"materials":[],"hardware":[{"category":"hinge","quantity":4}],"services":{"cutting_m2":0,"edge_banding_m":0,"boring_holes":0},"rates":{"EUR":3.35}}'
 
+# каталог материалов из базы знаний
+curl -s http://localhost:3000/api/kb/materials
+
 # импорт страницы товара
 curl -s -X POST http://localhost:3000/api/import/appliance \
   -H 'Content-Type: application/json' \
   -d '{"url":"https://5element.by/products/483961-holodilnik-atlant-hm-4624-101"}'
 ```
 
-## 11. Правила изменения контрактов
+## 12. Правила изменения контрактов
 
 1. Любое изменение запроса/ответа синхронизируется между `backend/src/models.rs`
    (или локальными DTO в `routes/*.rs`) и `apps/web/src/engine/cloud/*` /

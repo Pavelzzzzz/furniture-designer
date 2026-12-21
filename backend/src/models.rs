@@ -1,6 +1,45 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use uuid::Uuid;
+
+/// Валюты прайс-листа и каталогов (PostgreSQL ENUM `currency_code`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[sqlx(type_name = "currency_code")]
+#[allow(non_camel_case_types)]
+pub enum Currency {
+    BYN,
+    RUB,
+    USD,
+    EUR,
+}
+
+impl Currency {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Currency::BYN => "BYN",
+            Currency::RUB => "RUB",
+            Currency::USD => "USD",
+            Currency::EUR => "EUR",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "BYN" => Some(Currency::BYN),
+            "RUB" => Some(Currency::RUB),
+            "USD" => Some(Currency::USD),
+            "EUR" => Some(Currency::EUR),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for Currency {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Project {
@@ -56,7 +95,7 @@ pub struct Supplier {
     pub name: String,
     /// material | hardware | service
     pub kind: String,
-    pub currency: String,
+    pub currency: Currency,
     pub contact: Option<String>,
     pub note: Option<String>,
 }
@@ -68,9 +107,13 @@ pub struct MaterialPrice {
     /// Декор/артикул, напр. EGGER W980
     pub article: Option<String>,
     pub name: String,
+    /// ldsp | mdf | acrylic | glass | edge | countertop
+    #[serde(rename = "type")]
+    #[sqlx(rename = "type")]
+    pub material_type: String,
     pub thickness_mm: f64,
     pub price: f64,
-    pub currency: String,
+    pub currency: Currency,
     /// sheet | m2
     pub unit: String,
     pub note: Option<String>,
@@ -85,7 +128,7 @@ pub struct HardwarePrice {
     /// hinge | drawer_slide | lift_system | ...
     pub category: String,
     pub price: f64,
-    pub currency: String,
+    pub currency: Currency,
     /// piece | pair | set
     pub unit: String,
     pub note: Option<String>,
@@ -100,7 +143,7 @@ pub struct ServiceRate {
     /// m2 | m | hole
     pub unit: String,
     pub price: f64,
-    pub currency: String,
+    pub currency: Currency,
     pub note: Option<String>,
 }
 
@@ -127,8 +170,9 @@ pub struct KbMaterial {
     pub material_type: String,
     pub thickness_mm: f64,
     pub color: Option<String>,
+    /// Цена проецируется из `material_prices` (ссылка kb_material_id), не хранится в kb_materials.
     pub price_per_sheet: Option<f64>,
-    pub currency: Option<String>,
+    pub currency: Option<Currency>,
     pub sheet_width_mm: Option<i32>,
     pub sheet_height_mm: Option<i32>,
     pub vendor: Option<String>,
@@ -137,7 +181,23 @@ pub struct KbMaterial {
     pub sort_order: i32,
 }
 
-#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+/// Предложение магазина для модели техники (таблица `kb_appliance_offers`).
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct KbApplianceOffer {
+    #[serde(default)]
+    pub store_id: String,
+    #[serde(default)]
+    pub store_name: String,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<Currency>,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct KbAppliance {
     pub id: String,
     /// fridge | microwave | hob | oven | sink
@@ -154,8 +214,7 @@ pub struct KbAppliance {
     pub power_w: Option<i32>,
     pub features: Vec<String>,
     pub elevation_mm: i32,
-    /// [{storeId, storeName, url, price, currency}]
-    pub offers: serde_json::Value,
+    pub offers: Vec<KbApplianceOffer>,
     pub sort_order: i32,
 }
 
@@ -170,7 +229,7 @@ pub struct KbHardware {
     pub article: String,
     pub specs: serde_json::Value,
     pub price: Option<f64>,
-    pub currency: Option<String>,
+    pub currency: Option<Currency>,
     pub compatible_with: Vec<String>,
     pub sort_order: i32,
 }

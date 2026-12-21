@@ -20,13 +20,13 @@ export type KbHardwareCategory =
 export type KbHardwareBrand = 'blum' | 'hettich' | 'gtv' | 'boyard' | 'generic'
 export type KbCurrency = 'BYN' | 'RUB' | 'USD' | 'EUR'
 
-/** Предложение магазина для техники (JSONB-поле offers). */
+/** Предложение магазина для техники (таблица kb_appliance_offers). */
 export interface KbApplianceOffer {
   storeId?: string
   storeName?: string
   url?: string
   price?: number
-  currency?: string
+  currency?: KbCurrency
 }
 
 export interface KbMaterial {

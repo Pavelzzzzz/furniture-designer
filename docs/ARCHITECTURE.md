@@ -241,6 +241,8 @@ Undo/redo хранит только снимки массива `modules` (ли�
 | `routes/auth.rs` | 10 auth-эндпоинтов, включая OAuth start/callback с редиректом во фрагмент. |
 | `routes/projects.rs` | CRUD проектов, изоляция по `user_id`, чужой проект → `404`. |
 | `routes/pricing.rs` | `GET /api/prices`, `POST /api/quote`. |
+| `routes/kb.rs` | Публичное чтение `/api/kb/*` и админ-CRUD каталогов базы знаний (цены материалов проецируются из `material_prices`, предложения техники — из `kb_appliance_offers`). |
+| `routes/appliance_import.rs` | `POST /api/import/appliance` — прокси HTML страницы магазина с whitelist хостов. |
 | `routes/nesting.rs` | `POST /api/nest` — упрощённый гильотинный расчёт. |
 | `routes/export.rs` | `POST /api/export/:format` — заглушки csv/dxf/json. |
 | `routes/appliance_import.rs` | `POST /api/import/appliance`: whitelist хостов, защита от SSRF, лимиты 15 с / 5 редиректов / 4 МБ. |

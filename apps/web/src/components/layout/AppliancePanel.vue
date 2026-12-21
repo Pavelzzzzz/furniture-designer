@@ -65,8 +65,8 @@ function removeImported(m: ApplianceModel) {
       Каталог техники
     </div>
     <p class="text-xs text-muted catalog-note">
-      Встроенные модели: цены в BYN стартовые, сравнение 5element.by и
-      21vek.by. Прибор добавляется в проект как модуль техники.
+      Встроенные модели: цены стартовые (валюта предложения), сравнение
+      5element.by и 21vek.by. Прибор добавляется в проект как модуль техники.
     </p>
 
     <div class="import-box">
@@ -167,7 +167,7 @@ function removeImported(m: ApplianceModel) {
             :class="{ best: o.storeId === applianceBestOffer(m)?.storeId }"
           >
             <span class="offer-store">{{ o.storeName }}</span>
-            <span class="offer-price">{{ formatPrice(o.price, 'BYN') }}</span>
+            <span class="offer-price">{{ formatPrice(o.price, o.currency) }}</span>
             <span
               v-if="o.storeId === applianceBestOffer(m)?.storeId"
               class="best-badge"

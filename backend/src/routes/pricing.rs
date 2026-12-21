@@ -17,7 +17,7 @@ pub async fn load_price_book(pool: &sqlx::PgPool) -> AppResult<PriceBook> {
     .await?;
 
     let material_prices = sqlx::query_as::<_, MaterialPrice>(
-        "SELECT id, supplier_id, article, name, thickness_mm, price, currency, unit, note
+        "SELECT id, supplier_id, article, name, type, thickness_mm, price, currency, unit, note
          FROM material_prices ORDER BY supplier_id, name",
     )
     .fetch_all(pool)

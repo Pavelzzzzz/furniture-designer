@@ -10,6 +10,7 @@
  * этих же магазинов) и складывает импортированные модели поверх каталога.
  */
 
+import type { CurrencyCode } from '@/engine/pricing/currency'
 import { getImportedModels } from './imported'
 
 export type ApplianceCategory = 'fridge' | 'microwave' | 'hob' | 'oven' | 'sink'
@@ -28,9 +29,9 @@ export interface ApplianceDimensions {
 export interface ApplianceOffer {
   storeId: ApplianceStoreId
   storeName: string
-  /** Стартовая цена в BYN (ориентир, уточняется в магазине). */
+  /** Стартовая цена (ориентир, уточняется в магазине). */
   price: number
-  currency: 'BYN'
+  currency: CurrencyCode
   /** Домашняя страница магазина; товарные ссылки появятся при импорте (фаза 7). */
   url: string
 }

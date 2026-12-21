@@ -220,6 +220,16 @@ async fn admin_can_upsert_and_delete_material() {
         .delete(&format!("/api/kb/materials/{id}"), Some(&token))
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Осиротевшая после удаления строка прайс-листа теста (SET NULL).
+    sqlx::query(
+        "DELETE FROM material_prices
+         WHERE supplier_id = 'lamarty' AND type = 'ldsp' AND article = 'T-100'
+           AND abs(thickness_mm - 16.0) < 0.01 AND kb_material_id IS NULL",
+    )
+    .execute(app.state.db.pool())
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -278,4 +288,188 @@ async fn kb_validates_enum_fields() {
         .put("/api/kb/presets/test-enum-preset", preset, Some(&token))
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn material_price_lives_in_price_book_and_projects_to_catalog() {
+    let Some(app) = test_app().await else { return };
+    let email = unique_email("matprice");
+    let token = app.register_user(email.clone()).await;
+    app.grant_admin(&email).await;
+    let id = format!("kb-test-price-{}", uuid::Uuid::new_v4());
+    let article = format!("TP-{}", uuid::Uuid::new_v4().simple());
+    let mut material = sample_material();
+    material["decor_code"] = json!(article);
+
+    // Upsert создаёт строку прайс-листа со ссылкой kb_material_id.
+    let (status, body) = app
+        .put(&format!("/api/kb/materials/{id}"), material.clone(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "upsert failed: {body}");
+    assert_eq!(body["price_per_sheet"], json!(42.5));
+    assert_eq!(body["currency"], json!("BYN"));
+
+    let (price_id, linked): (i64, Option<String>) = sqlx::query_as(
+        "SELECT id, kb_material_id FROM material_prices
+         WHERE supplier_id = 'lamarty' AND type = 'ldsp' AND article = $1
+           AND abs(thickness_mm - 16.0) < 0.01 AND unit = 'sheet'",
+    )
+    .bind(&article)
+    .fetch_one(app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(linked.as_deref(), Some(id.as_str()));
+
+    // Обновление цены меняет ту же строку прайс-листа, не плодя дублей.
+    material["price_per_sheet"] = json!(55.0);
+    material["currency"] = json!("EUR");
+    let (status, body) = app
+        .put(&format!("/api/kb/materials/{id}"), material.clone(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "price update failed: {body}");
+    assert_eq!(body["price_per_sheet"], json!(55.0));
+    assert_eq!(body["currency"], json!("EUR"));
+    let rows: Vec<(i64, f64, String)> = sqlx::query_as(
+        "SELECT id, price, currency::text FROM material_prices
+         WHERE supplier_id = 'lamarty' AND type = 'ldsp' AND article = $1",
+    )
+    .bind(&article)
+    .fetch_all(app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(rows, vec![(price_id, 55.0, "EUR".to_string())]);
+
+    // Публичный каталог тоже отдаёт цену из прайс-листа.
+    let (status, list) = app.get("/api/kb/materials", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let row = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(row["price_per_sheet"], json!(55.0));
+    assert_eq!(row["currency"], json!("EUR"));
+
+    // Снятие цены отвязывает строку прайс-листа, но не удаляет её.
+    material["price_per_sheet"] = Value::Null;
+    material["currency"] = Value::Null;
+    let (status, body) = app
+        .put(&format!("/api/kb/materials/{id}"), material.clone(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "price clear failed: {body}");
+    assert!(body["price_per_sheet"].is_null());
+    assert!(body["currency"].is_null());
+    let linked: Option<String> =
+        sqlx::query_scalar("SELECT kb_material_id FROM material_prices WHERE id = $1")
+            .bind(price_id)
+            .fetch_one(app.state.db.pool())
+            .await
+            .unwrap();
+    assert!(linked.is_none());
+
+    // Удаление материала не трогает строку прайс-листа (SET NULL).
+    let (status, _) = app
+        .delete(&format!("/api/kb/materials/{id}"), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    sqlx::query("DELETE FROM material_prices WHERE id = $1")
+        .bind(price_id)
+        .execute(app.state.db.pool())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn material_price_requires_known_supplier() {
+    let Some(app) = test_app().await else { return };
+    let email = unique_email("badsupplier");
+    let token = app.register_user(email.clone()).await;
+    app.grant_admin(&email).await;
+    let mut material = sample_material();
+    material["supplier_id"] = json!("no-such-supplier");
+    let (status, body) = app
+        .put("/api/kb/materials/kb-test-badsupplier", material, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "unknown supplier: {body}");
+}
+
+#[tokio::test]
+async fn appliance_offers_are_normalized_and_cascade_on_delete() {
+    let Some(app) = test_app().await else { return };
+    let email = unique_email("offers");
+    let token = app.register_user(email.clone()).await;
+    app.grant_admin(&email).await;
+    let id = format!("kb-test-ap-{}", uuid::Uuid::new_v4());
+
+    let mut appliance = json!({
+        "category": "fridge", "brand": "ATLANT", "model": "X2", "name": "Тест",
+        "width_mm": 600, "height_mm": 1700, "depth_mm": 600, "finish": "white",
+        "offers": [
+            {"storeId": "5element", "storeName": "5element.by", "url": "https://5element.by/a",
+             "price": 1399, "currency": "BYN"},
+            {"storeId": "21vek", "storeName": "21vek.by", "url": "https://21vek.by/b",
+             "price": 1299, "currency": "BYN"}
+        ]
+    });
+    let (status, body) = app
+        .put(&format!("/api/kb/appliances/{id}"), appliance.clone(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "appliance upsert failed: {body}");
+    let offers = body["offers"].as_array().unwrap();
+    assert_eq!(offers.len(), 2);
+    assert_eq!(offers[0]["storeId"], json!("5element"));
+    assert_eq!(offers[1]["price"], json!(1299.0));
+
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM kb_appliance_offers WHERE appliance_id = $1",
+    )
+    .bind(&id)
+    .fetch_one(app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(count, 2);
+
+    // Замена предложений перезаписывает строки таблицы.
+    appliance["offers"] = json!([
+        {"storeId": "21vek", "storeName": "21vek.by", "url": "", "price": 1250, "currency": "BYN"}
+    ]);
+    let (status, body) = app
+        .put(&format!("/api/kb/appliances/{id}"), appliance, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "offers update failed: {body}");
+    assert_eq!(body["offers"].as_array().unwrap().len(), 1);
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM kb_appliance_offers WHERE appliance_id = $1 AND price = 1250",
+    )
+    .bind(&id)
+    .fetch_one(app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+
+    // Неизвестная валюта предложения — 400, строка не создаётся.
+    let bad = json!({
+        "category": "fridge", "brand": "ATLANT", "model": "X2", "name": "Тест",
+        "width_mm": 600, "height_mm": 1700, "depth_mm": 600, "finish": "white",
+        "offers": [{"storeId": "21vek", "price": 1, "currency": "XXX"}]
+    });
+    let (status, body) = app
+        .put(&format!("/api/kb/appliances/{id}"), bad, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "bad offer currency: {body}");
+
+    // Удаление техники каскадно удаляет её предложения.
+    let (status, _) = app
+        .delete(&format!("/api/kb/appliances/{id}"), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM kb_appliance_offers WHERE appliance_id = $1",
+    )
+    .bind(&id)
+    .fetch_one(app.state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(count, 0);
 }

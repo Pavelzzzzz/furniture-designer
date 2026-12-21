@@ -95,7 +95,7 @@ cargo test && cargo run   # DB-тесты auth-флоу идут при зада
 | `GET` | `/api/projects` | Список проектов пользователя |
 | `POST` | `/api/projects` | Создать проект (`{name, data}`) |
 | `GET`/`PUT`/`DELETE` | `/api/projects/:id` | Чтение/обновление/удаление своего проекта |
-| `GET` | `/api/kb/{materials\|appliances\|hardware\|presets}` | Публичные каталоги базы знаний (миграция `006`) |
+| `GET` | `/api/kb/{materials\|appliances\|hardware\|presets}` | Публичные каталоги базы знаний (миграции `006`/`007`) |
 | `PUT`/`DELETE` | `/api/kb/{materials\|appliances\|hardware\|presets}[/:id]` | Админ-CRUD каталогов (требует `is_admin`; `403` иначе) |
 | `GET` | `/health`, `/api/health` | Проверка живости |
 | `GET` | `/api/prices` | Прайс-бук: поставщики, цены материалов/фурнитуры, ставки услуг (м²-распил, п.м-кромка, присадка) |
@@ -254,7 +254,8 @@ SVG-генераторы (`engine/viz/svg.ts`) — чистые функции �
 
 Принцип Local-first снят: справочные данные и проекты живут на сервере.
 
-- **Миграция `006_knowledge_base.sql`**: таблицы `kb_materials` (материалы/декоры), `kb_appliances` (техника, `offers` JSONB), `kb_hardware` (фурнитура, `specs` JSONB, `compatible_with`), `kb_module_presets` (пресеты модулей); сиды статических TS-каталогов идемпотентны (`ON CONFLICT DO NOTHING`); `users.is_admin` + env `ADMIN_EMAILS` — роль администратора.
+- **Миграция `006_knowledge_base.sql`**: таблицы `kb_materials` (материалы/декоры), `kb_appliances` (техника), `kb_hardware` (фурнитура, `specs` JSONB, `compatible_with`), `kb_module_presets` (пресеты модулей); сиды статических TS-каталогов идемпотентны (`ON CONFLICT DO NOTHING`); `users.is_admin` + env `ADMIN_EMAILS` — роль администратора.
+- **Нормализация БД (`007_db_normalization.sql`)**: ENUM `currency_code` для валют прайс-бука и каталогов; цены материалов хранятся только в `material_prices` (`kb_material_id` со ссылкой на `kb_materials`, в API каталога проецируются как `price_per_sheet`/`currency`); `kb_materials.supplier_id` — FK на `suppliers` (добавлены 7 поставщиков из `vendor`); `offers` техники вынесены из JSONB в таблицу `kb_appliance_offers` с каскадным удалением; добавлен `material_prices.type`.
 - **API**: публичные `GET /api/kb/{materials|appliances|hardware|presets}`; админ-CRUD `PUT`/`DELETE` под `AdminUser`-извлечением (403 без `is_admin`), валидация enum-полей. Покрыто backend-тестами (cargo).
 - **Фронтенд**: типизированный клиент `engine/cloud/kbApi.ts`; стор `stores/kb.ts` (raw-DTO + computed engine-списки, `load()` без fallback, error-баннер с «Повторить»); панели материалов/техники/пресетов читают каталоги из стора; статические TS-каталоги остались фикстурами для unit/e2e и опорными данными сидов.
 - **Админка** (`views/AdminView.vue`, роут `/admin`, вкладка «База знаний» в шапке только при `cloudStore.isAdmin`): таблицы и формы создания/редактирования/удаления всех четырёх каталогов.

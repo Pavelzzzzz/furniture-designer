@@ -45,6 +45,8 @@ export interface MaterialPriceDto {
   supplier_id: string
   article?: string | null
   name: string
+  /** Тип материала (ldsp | mdf | ...), добавлен нормализацией БД. */
+  type?: string
   thickness_mm: number
   price: number
   currency: CurrencyCode
@@ -492,16 +494,19 @@ export function localQuote(
     const note = model.id.startsWith('import:')
       ? 'Импортированная модель (цена магазина)'
       : 'Каталог техники (стартовая цена)'
-    const variants: PriceVariantDto[] = model.offers.map(o => ({
-      supplier_id: o.storeId,
-      supplier_name: o.storeName,
-      price: o.price,
-      currency: o.currency,
-      price_byn: round2(o.price),
-      total: round2(o.price * quantity),
-      is_best: false,
-      note,
-    }))
+    const variants: PriceVariantDto[] = model.offers.map((o) => {
+      const priceByn = toByn(o.price, o.currency, mult)
+      return {
+        supplier_id: o.storeId,
+        supplier_name: o.storeName,
+        price: o.price,
+        currency: o.currency,
+        price_byn: round2(priceByn),
+        total: round2(priceByn * quantity),
+        is_best: false,
+        note,
+      }
+    })
     const { best } = bestVariant(variants)
     hardware.push({
       category: applianceCategoryKey(modelId),
