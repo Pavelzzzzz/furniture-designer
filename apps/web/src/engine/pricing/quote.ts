@@ -300,8 +300,15 @@ export function collectProjectAppliances(
   return counts
 }
 
-/** Собирает QuoteRequestDto из состояния проекта. */
-export function buildQuoteRequest(project: ProjectLike): QuoteRequestDto {
+/**
+ * Собирает QuoteRequestDto из состояния проекта.
+ * Каталог фурнитуры можно передать явно (база знаний);
+ * по умолчанию — project.hardware.
+ */
+export function buildQuoteRequest(
+  project: ProjectLike,
+  hardwareCatalog?: HardwareItem[],
+): QuoteRequestDto {
   // Материалы: группы деталей по materialId -> листы.
   const byMaterial = new Map<string, Part[]>()
   for (const p of project.parts) {
@@ -322,9 +329,12 @@ export function buildQuoteRequest(project: ProjectLike): QuoteRequestDto {
     })
   }
 
-  // Фурнитура: агрегация по категориям.
+  // Фурнитура: агрегация по категориям (каталог — из БЗ или проекта).
   const hwByCategory = new Map<string, number>()
-  for (const h of selectAllHardware(project.modules, project.hardware)) {
+  for (const h of selectAllHardware(
+    project.modules,
+    hardwareCatalog ?? project.hardware,
+  )) {
     const cat = h.item.category
     hwByCategory.set(cat, (hwByCategory.get(cat) || 0) + h.quantity)
   }
@@ -389,6 +399,7 @@ function bestVariant(
 export function localQuote(
   project: ProjectLike,
   serviceRates: ServiceRates,
+  hardwareCatalog?: HardwareItem[],
 ): QuoteResponseDto {
   const mult = ratesToBynMultipliers(project.exchangeRates)
 
@@ -433,7 +444,10 @@ export function localQuote(
 
   const hwByCategory = new Map<string, HardwareItem[]>()
   const hwQty = new Map<string, number>()
-  for (const h of selectAllHardware(project.modules, project.hardware)) {
+  for (const h of selectAllHardware(
+    project.modules,
+    hardwareCatalog ?? project.hardware,
+  )) {
     const cat = h.item.category
     hwQty.set(cat, (hwQty.get(cat) || 0) + h.quantity)
     const list = hwByCategory.get(cat)
