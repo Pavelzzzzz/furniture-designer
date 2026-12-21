@@ -94,7 +94,7 @@
 | **2D Canvas** | Fabric.js 6 / Konva | Интерактивные раскройные карты, drag, zoom |
 | **State** | Pinia 2 | Простой, типизированный, SSR-ready |
 | **Nesting Engine** | WebWorker + `rectpack` / `nesting.js` / порт DeepNest | Off main thread, WASM опционально |
-| **Export** | `dxf-writer`, `xlsx`, `jszip` | Проверенные либы, нулевые нативные депы |
+| **Export** | Собственные экспортёры `engine/export` (CSV/DXF), `jspdf` (PDF) | Нулевые нативные депы, без CVE-зависимостей вроде `xlsx` |
 | **PWA** | Vite PWA plugin (Workbox) | Service worker, offline, install prompt |
 | **Testing** | Vitest (unit), Playwright (e2e) | Быстрые, современные |
 | **Lint/Format** | ESLint (Vue/TS), Prettier, @antfu/eslint-config | Единый стиль, автофикс |

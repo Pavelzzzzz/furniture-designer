@@ -29,7 +29,7 @@
 
 | Часть | Технологии |
 |---|---|
-| `apps/web` | Vue 3 + TypeScript + Vite, Pinia, Vue Router, fabric.js 6, Three.js / TresJS, xlsx, jszip |
+| `apps/web` | Vue 3 + TypeScript + Vite, Pinia, Vue Router, fabric.js 6, Three.js / TresJS, jsPDF |
 | `backend/` | Rust (axum 0.7, sqlx/PostgreSQL, tokio) — заготовка API для multi-user режима |
 | Инфраструктура | Docker (nginx), k3s, GHCR, GitHub Actions |
 
