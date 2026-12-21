@@ -17,6 +17,7 @@ import { exportInstructionPdf } from '@/engine/export/instructionPdf'
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { formatPrice } from '@/engine/pricing/currency'
 import { materialRowKey } from '@/engine/pricing/quote'
+import { useKbStore } from '@/stores/kb'
 import { usePricingStore } from '@/stores/pricing'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
@@ -24,14 +25,16 @@ import { useUIStore } from '@/stores/ui'
 const projectStore = useProjectStore()
 const uiStore = useUIStore()
 const pricingStore = usePricingStore()
+const kbStore = useKbStore()
 
 function materialName(id: string) {
   return projectStore.materials.find(m => m.id === id)?.name || id
 }
 
 const parts = computed(() => projectStore.parts)
+// Каталог фурнитуры — из базы знаний (backend), не из проекта.
 const hardwareList = computed(() =>
-  selectAllHardware(projectStore.modules, projectStore.hardware),
+  selectAllHardware(projectStore.modules, kbStore.engineHardware),
 )
 
 const totalSheets = computed(() => {

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { useCloudStore } from '@/stores/cloud'
+import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
 const cloudStore = useCloudStore()
 const uiStore = useUIStore()
+const kbStore = useKbStore()
 
 async function save() {
   const ok = await cloudStore.saveCurrentProject()
@@ -58,7 +60,7 @@ function generate() {
     <div class="toolbar-group toolbar-meta">
       <span class="chip">Модулей: {{ projectStore.modules.length }}</span>
       <span class="chip">Деталей: {{ projectStore.parts.length }}</span>
-      <span class="chip">Фурнитуры: {{ projectStore.hardware.length }}</span>
+      <span class="chip">Фурнитуры: {{ kbStore.engineHardware.length }}</span>
     </div>
 
     <div class="toolbar-group">

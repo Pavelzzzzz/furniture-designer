@@ -18,11 +18,13 @@ import {
   quoteTotals,
 } from '@/engine/pricing/quote'
 import { useCloudStore } from '@/stores/cloud'
+import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 
 export const usePricingStore = defineStore('pricing', () => {
   const cloudStore = useCloudStore()
   const projectStore = useProjectStore()
+  const kbStore = useKbStore()
 
   const priceBook = ref<PriceBookDto | null>(null)
   const quote = ref<QuoteResponseDto | null>(null)
@@ -56,7 +58,8 @@ export const usePricingStore = defineStore('pricing', () => {
     loading.value = true
     error.value = null
     try {
-      const req = buildQuoteRequest(projectStore.project)
+      // Каталог фурнитуры — из базы знаний, не из проекта.
+      const req = buildQuoteRequest(projectStore.project, kbStore.engineHardware)
       const res = await pricingApi.quote(cloudStore.apiBase, req)
       quote.value = res
       return res

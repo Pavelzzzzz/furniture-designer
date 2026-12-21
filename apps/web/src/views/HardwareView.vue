@@ -2,12 +2,15 @@
 import { computed } from 'vue'
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { formatPrice } from '@/engine/pricing/currency'
+import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
+const kbStore = useKbStore()
 
+// Каталог фурнитуры — из базы знаний (backend), не из проекта.
 const grouped = computed(() =>
-  selectAllHardware(projectStore.modules, projectStore.hardware),
+  selectAllHardware(projectStore.modules, kbStore.engineHardware),
 )
 
 const byBrand = computed(() => {
