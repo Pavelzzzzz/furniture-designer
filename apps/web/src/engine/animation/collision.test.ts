@@ -12,6 +12,7 @@ import {
 function makeModule(overrides: Partial<Module> = {}): Module {
   return {
     id: 'mod-1',
+    number: 1,
     type: 'cabinet',
     name: 'Модуль',
     position: { x: 0, y: 0, z: 0 },

@@ -5,12 +5,14 @@ import {
   appendModule,
   cloneModules,
   deleteModuleRecursiveFrom,
+  renumberModules,
   updateModuleIn,
 } from './modules'
 
 function makeModule(id: string, overrides: Partial<Module> = {}): Module {
   return {
     id,
+    number: 1,
     type: 'cabinet',
     name: `Модуль ${id}`,
     position: { x: 0, y: 0, z: 0 },
@@ -90,5 +92,18 @@ describe('project store module slice', () => {
     const before = project.modules
     deleteModuleRecursiveFrom(project, 'missing')
     expect(project.modules).toBe(before)
+  })
+
+  it('renumberModules перенумеровывает модули 1..N в порядке массива', () => {
+    const project = createEmptyProject()
+    for (const id of ['a', 'b', 'c'])
+      appendModule(project, makeModule(id, { number: 0 }))
+    renumberModules(project)
+    expect(project.modules.map(m => m.number)).toEqual([1, 2, 3])
+    // Источник истины — порядок массива: после удаления среднего модуля
+    // номера остаются непрерывными 1..N-1
+    project.modules = project.modules.filter(m => m.id !== 'b')
+    renumberModules(project)
+    expect(project.modules.map(m => m.number)).toEqual([1, 2])
   })
 })

@@ -26,6 +26,7 @@ import {
   appendModule,
   cloneModules,
   deleteModuleRecursiveFrom,
+  renumberModules,
   updateModuleIn,
 } from './modules'
 import { createSelectionSlice } from './selection'
@@ -112,9 +113,13 @@ export const useProjectStore = defineStore('project', () => {
   // источник фурнитуры теперь kbStore.engineHardware (база знаний).
   const parts = computed(() => project.value.parts)
 
-  function addModule(module: Omit<Module, 'id'>) {
+  function addModule(module: Omit<Module, 'id' | 'number'>) {
     commitHistory()
-    const newModule: Module = { ...module, id: crypto.randomUUID() }
+    const newModule: Module = {
+      ...module,
+      id: crypto.randomUUID(),
+      number: project.value.modules.length + 1,
+    }
     // Immutable replacement: watchers on the modules reference must fire.
     appendModule(project.value, newModule)
     project.value.updatedAt = Date.now()
@@ -185,6 +190,7 @@ export const useProjectStore = defineStore('project', () => {
   function deleteModule(id: string) {
     commitHistory()
     deleteModuleRecursiveFrom(project.value, id)
+    renumberModules(project.value)
     project.value.updatedAt = Date.now()
     pruneSelection()
     persist()

@@ -122,14 +122,19 @@ export function buildCountertopSlabs(
   return slabs
 }
 
-/** Детали столешниц для раскроя/сметы выбранного материала. */
+/**
+ * Детали столешниц для раскроя/сметы выбранного материала.
+ * Номер (`number`) присваивает `generateAllParts` глобальной нумерацией;
+ * `moduleId` пуст — плита охватывает несколько модулей (см. metadata.moduleIds).
+ */
 export function generateCountertopParts(
   modules: Module[],
   material: CountertopMaterialSpec,
-): Part[] {
+): Omit<Part, 'number'>[] {
   const thickness = positiveOr(material.thickness, 0) || undefined
   return buildCountertopSlabs(modules, material).map((slab, index) => ({
     id: crypto.randomUUID(),
+    moduleId: '',
     name: `Столешница ${index + 1}`,
     width: slab.length,
     height: slab.depth,

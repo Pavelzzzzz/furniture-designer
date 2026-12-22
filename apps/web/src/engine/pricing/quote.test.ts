@@ -19,6 +19,7 @@ import {
 function applianceMod(id: string, applianceId: string): Module {
   return {
     id,
+    number: 1,
     type: 'appliance',
     name: 'Техника',
     position: { x: 0, y: 750, z: 0 },
@@ -32,6 +33,8 @@ function applianceMod(id: string, applianceId: string): Module {
 function part(overrides: Partial<Part> = {}): Part {
   return {
     id: 'p1',
+    number: 1,
+    moduleId: 'mat-1',
     name: 'Боковина',
     width: 1000,
     height: 2000,
@@ -130,6 +133,7 @@ describe('buildQuoteRequest', () => {
   it('uses the injected hardware catalog (БЗ) instead of project.hardware', () => {
     const module: Module = {
       id: 'd1',
+      number: 1,
       type: 'door_swing',
       name: 'Шкаф с фасадом',
       position: { x: 0, y: 0, z: 0 },

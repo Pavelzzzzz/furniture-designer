@@ -10,6 +10,8 @@ import {
 function makePart(overrides: Partial<Part> = {}): Part {
   return {
     id: 'p1',
+    number: 1,
+    moduleId: 'mat-1',
     name: 'Боковина',
     width: 400,
     height: 720,
@@ -42,14 +44,14 @@ describe('exportPartsCSV', () => {
     expect(lines[1]!.endsWith(';ВПНЛ')).toBe(true)
   })
 
-  it('numbers rows sequentially', () => {
+  it('использует порядковый номер детали в колонке №', () => {
     const csv = exportPartsCSV(
-      [makePart({ id: 'a' }), makePart({ id: 'b' })],
+      [makePart({ id: 'a', number: 3 }), makePart({ id: 'b', number: 7 })],
       () => 'М',
     )
     const lines = csv.slice(1).split('\r\n')
-    expect(lines[1]!.startsWith('1;')).toBe(true)
-    expect(lines[2]!.startsWith('2;')).toBe(true)
+    expect(lines[1]!.startsWith('3;')).toBe(true)
+    expect(lines[2]!.startsWith('7;')).toBe(true)
   })
 
   it('handles empty parts list', () => {

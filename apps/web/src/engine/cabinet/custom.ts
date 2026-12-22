@@ -49,8 +49,12 @@ function thicknessAxis(p: PanelDef): 'x' | 'y' | 'z' {
  * размеры плоскости (соглашение генератора: у боковины width=глубина,
  * height=высота; у полки width=X, height=Z). Направление волокна: у
  * горизонтальных панелей (толщина по Y) — вдоль ширины, у вертикальных — вверх.
+ * Номер и moduleId проставляет generateCustomParts.
  */
-export function panelToPart(p: PanelDef, materialId: string): Part {
+export function panelToPart(
+  p: PanelDef,
+  materialId: string,
+): Omit<Part, 'number' | 'moduleId'> {
   const axis = thicknessAxis(p)
   // Толщина — габарит панели вдоль оси толщины.
   const thickness = axis === 'x' ? p.sx : axis === 'y' ? p.sy : p.sz
@@ -80,7 +84,11 @@ export function panelToPart(p: PanelDef, materialId: string): Part {
   }
 }
 
-/** Все панели модуля 'custom' как детали раскроя. */
+/** Все панели модуля 'custom' как детали раскроя (номера 1..n, владелец — модуль). */
 export function generateCustomParts(mod: Module, materialId: string): Part[] {
-  return (mod.panels ?? []).map(p => panelToPart(p, materialId))
+  return (mod.panels ?? []).map((p, i) => ({
+    ...panelToPart(p, materialId),
+    number: i + 1,
+    moduleId: mod.id,
+  }))
 }

@@ -4,11 +4,20 @@ import { type CountertopMaterialSpec, generateCountertopParts } from './countert
 import { generateCustomParts } from './custom'
 
 /**
+ * Проставить номеру детали порядковый номер в выводе генератора и
+ * привязку к модулю-владельцу. Глобальную нумерацию 1..N по всему
+ * проекту делает generateAllParts.
+ */
+function stampParts(parts: Omit<Part, 'number' | 'moduleId'>[], moduleId: string): Part[] {
+  return parts.map((p, i) => ({ ...p, number: i + 1, moduleId }))
+}
+
+/**
  * Generate parts list from a cabinet module
  * This is a simplified implementation for MVP
  */
 export function generateCabinetParts(module: Module, materialId: string): Part[] {
-  const parts: Part[] = []
+  const parts: Omit<Part, 'number' | 'moduleId'>[] = []
   const t = paramNum(module.parameters.thickness, 16)
   const backT = paramNum(module.parameters.backThickness, 3)
   const w = module.dimensions.width
@@ -93,7 +102,7 @@ export function generateCabinetParts(module: Module, materialId: string): Part[]
     }
   }
 
-  return parts
+  return stampParts(parts, module.id)
 }
 
 /** Размер среза скошенного углового модуля (мм) — согласован с visuals.ts. */
@@ -119,7 +128,7 @@ function generateDrawerUnitParts(mod: Module, materialId: string): Part[] {
   const boxW = Math.max(innerW - 26, 50)
   const boxD = Math.max(Math.min(d - 50, 500), 50)
   const boxH = Math.max(Math.min(frontH - 30, 140), 40)
-  const parts: Part[] = generateCabinetParts(
+  const parts: Omit<Part, 'number' | 'moduleId'>[] = generateCabinetParts(
     { ...mod, parameters: { ...mod.parameters, doorCount: 0, shelfCount: 0 } },
     materialId,
   )
@@ -169,7 +178,7 @@ function generateDrawerUnitParts(mod: Module, materialId: string): Part[] {
       grainDirection: 'horizontal',
     })
   }
-  return parts
+  return stampParts(parts, mod.id)
 }
 
 export interface GeneratePartsOptions {
@@ -185,7 +194,7 @@ export function generateAllParts(
   defaultMaterialId: string,
   options: GeneratePartsOptions = {},
 ): Part[] {
-  const allParts: Part[] = []
+  const allParts: Omit<Part, 'number'>[] = []
 
   for (const mod of modules) {
     switch (mod.type) {
@@ -229,5 +238,6 @@ export function generateAllParts(
     )
   }
 
-  return allParts
+  // Глобальная нумерация деталей проекта: 1..N в порядке генерации.
+  return allParts.map((p, i) => ({ ...p, number: i + 1 }))
 }
