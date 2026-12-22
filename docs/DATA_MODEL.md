@@ -33,7 +33,8 @@ interface Project {
   hardware: HardwareItem[]
   parts: Part[]
   settings: {
-    defaultMaterialId: string // пусто — берётся materials[0]
+    defaultMaterialId: string // пусто — первый материал корпуса/фасадов (не столешница/кромка)
+    countertopMaterialId: string // выбранная столешница; пусто — первый countertop проекта
     edgeBandingThickness: number // по умолчанию 0.8 мм
     sawKerf: number // по умолчанию 3 мм
     grainDirection: 'horizontal' | 'vertical' // по умолчанию 'vertical'
@@ -185,9 +186,10 @@ interface Material {
 }
 ```
 
-Стартовый набор проекта (`getDefaultMaterials`) включает ЛДСП 16 мм «Белый»
-(EGGER W980, 1200 EUR), ЛДСП 18 мм «Дуб натуральный» (Kronospan D01, 1450 EUR),
-МДФ 16 мм под покраску (1800 BYN) и две кромки ПВХ 0.8 мм (50/55 BYN).
+Стартовый набор проекта (`defaultProjectMaterials`) включает ЛДСП 16 мм «Белый»
+(EGGER W980), ЛДСП 18 мм «Дуб натуральный» (Kronospan D01), МДФ 16 мм под
+покраску, две кромки ПВХ 0.8 мм и столешницу постформинг 38 мм белую
+(`cat-top-postform-white-38`, плита 3000×600, EGGER, артикул `TOP-PF-WHITE-38`).
 Библиотека материалов `engine/materials/catalog.ts` — `MATERIAL_CATALOG` и
 разделы `MATERIAL_SECTIONS`: `ldsp`, `mdf`, `facade`, `edge`, `countertop`;
 каталог не смешивается со списком материалов проекта автоматически.

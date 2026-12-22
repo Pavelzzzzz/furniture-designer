@@ -291,6 +291,58 @@ async fn kb_validates_enum_fields() {
 }
 
 #[tokio::test]
+async fn seeded_countertops_have_suppliers_and_price_variants() {
+    let Some(app) = test_app().await else { return };
+
+    let (status, materials) = app.get("/api/kb/materials", None).await;
+    assert_eq!(status, StatusCode::OK, "materials: {materials}");
+    let countertops: Vec<&Value> = materials
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["section"] == "countertop")
+        .collect();
+    assert!(countertops.len() >= 3, "countertop seed missing");
+    for material in &countertops {
+        assert!(
+            material["supplier_id"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty()),
+            "countertop supplier_id missing: {material}"
+        );
+        assert!(
+            material["decor_code"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty()),
+            "countertop decor_code missing: {material}"
+        );
+    }
+
+    let (status, book) = app.get("/api/prices", None).await;
+    assert_eq!(status, StatusCode::OK, "prices: {book}");
+    let suppliers: Vec<&str> = book["suppliers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["id"].as_str())
+        .collect();
+    for id in ["caesarstone", "technistone", "laplamell", "kerama-marazzi"] {
+        assert!(suppliers.contains(&id), "countertop supplier {id} missing");
+    }
+    let prices = book["material_prices"].as_array().unwrap();
+    for article in ["TOP-PF-WHITE-38", "TOP-QZ-GREY-20", "TOP-CER-12"] {
+        let rows: Vec<&Value> = prices
+            .iter()
+            .filter(|p| p["article"].as_str() == Some(article))
+            .collect();
+        assert!(
+            rows.len() >= 2,
+            "countertop {article} must have several supplier offers"
+        );
+    }
+}
+
+#[tokio::test]
 async fn material_price_lives_in_price_book_and_projects_to_catalog() {
     let Some(app) = test_app().await else { return };
     let email = unique_email("matprice");

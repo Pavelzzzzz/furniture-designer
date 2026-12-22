@@ -183,6 +183,8 @@ export interface Project {
   parts: Part[]
   settings: {
     defaultMaterialId: string
+    /** Материал столешниц; пусто — первый countertop-материал проекта. */
+    countertopMaterialId: string
     edgeBandingThickness: number
     sawKerf: number
     grainDirection: 'horizontal' | 'vertical'
@@ -194,6 +196,9 @@ export interface Project {
   /** Server-side project id when linked with the cloud (manual sync). */
   cloudId?: string
 }
+
+/** Материал столешницы по умолчанию (совпадает с записью каталога/БЗ). */
+export const DEFAULT_COUNTERTOP_MATERIAL_ID = 'cat-top-postform-white-38'
 
 /** Стартовые материалы нового проекта (локальный набор по умолчанию). */
 export function defaultProjectMaterials(): Material[] {
@@ -252,6 +257,19 @@ export function defaultProjectMaterials(): Material[] {
       pricePerSheet: 55,
       priceCurrency: 'BYN',
     },
+    {
+      id: DEFAULT_COUNTERTOP_MATERIAL_ID,
+      name: 'Столешница постформинг 38мм белая',
+      type: 'countertop',
+      thickness: 38,
+      color: '#FAFAF8',
+      pricePerSheet: 70,
+      priceCurrency: 'EUR',
+      sheetSize: { width: 3000, height: 600 },
+      vendor: 'Egger',
+      supplierId: 'egger',
+      decorCode: 'TOP-PF-WHITE-38',
+    },
   ]
 }
 
@@ -270,6 +288,7 @@ export function createEmptyProject(): Project {
     parts: [],
     settings: {
       defaultMaterialId: '',
+      countertopMaterialId: DEFAULT_COUNTERTOP_MATERIAL_ID,
       edgeBandingThickness: 0.8,
       sawKerf: 3,
       grainDirection: 'vertical',
@@ -326,6 +345,10 @@ export function sanitizeProject(raw: unknown): Project | null {
       defaultMaterialId:
         typeof settings.defaultMaterialId === 'string'
           ? settings.defaultMaterialId
+          : '',
+      countertopMaterialId:
+        typeof settings.countertopMaterialId === 'string'
+          ? settings.countertopMaterialId
           : '',
       edgeBandingThickness:
         typeof settings.edgeBandingThickness === 'number'

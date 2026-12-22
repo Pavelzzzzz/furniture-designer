@@ -9,8 +9,11 @@ import {
   collectProjectAppliances,
   cuttingAreaM2,
   localQuote,
+  materialRowKey,
+  materialSelectionKey,
   quoteTotals,
   ratesToBynMultipliers,
+  rowTotalWithSelection,
   sheetsNeeded,
 } from './quote'
 
@@ -261,6 +264,84 @@ describe('sheetsNeeded', () => {
     expect(sheetsNeeded([], undefined, 0)).toBe(0)
     expect(sheetsNeeded([p], undefined, 0)).toBeGreaterThanOrEqual(1)
     expect(sheetsNeeded([p, p, p], undefined, 0)).toBeGreaterThanOrEqual(2)
+  })
+
+  it('uses the countertop slab size when nesting countertop parts', () => {
+    const slab = {
+      id: 'top',
+      name: 'Столешница',
+      type: 'countertop' as const,
+      thickness: 38,
+      sheetSize: { width: 3000, height: 600 },
+    }
+    const p = part({ width: 2400, height: 600, depth: 38, materialId: 'top' })
+    expect(sheetsNeeded([p], slab, 0)).toBe(1)
+    expect(sheetsNeeded([p, p], slab, 0)).toBe(2)
+  })
+})
+
+describe('material quote rows and selection keys', () => {
+  it('builds the material request line from the selected countertop material', () => {
+    const countertop = {
+      id: 'top-1',
+      name: 'Столешница кварц 20мм серая',
+      type: 'countertop' as const,
+      thickness: 20,
+      decorCode: 'TOP-QZ-GREY-20',
+      sheetSize: { width: 3200, height: 600 },
+    }
+    const project = projectFixture([
+      part({ id: 'top', name: 'Столешница 1', width: 2400, height: 600, depth: 20, materialId: 'top-1' }),
+    ])
+    project.materials = [countertop]
+    const req = buildQuoteRequest(project)
+    expect(req.materials).toEqual([
+      expect.objectContaining({
+        article: 'TOP-QZ-GREY-20',
+        name: countertop.name,
+        thickness_mm: 20,
+        sheets: 1,
+      }),
+    ])
+  })
+
+  it('uses article as the purchase-variant key, falling back to name', () => {
+    expect(materialSelectionKey(' W980 ', 'ЛДСП')).toBe('W980')
+    expect(materialSelectionKey(null, ' ЛДСП ')).toBe('ЛДСП')
+    expect(materialRowKey({
+      name: 'Столешница',
+      article: 'TOP-PF-WHITE-38',
+      sheets: 1,
+      variants: [],
+      best_total: 0,
+    })).toBe('TOP-PF-WHITE-38')
+  })
+
+  it('quoteTotals applies the selected supplier by article row key', () => {
+    const quote = {
+      currency: 'BYN',
+      materials: [{
+        name: 'Столешница',
+        article: 'TOP-PF-WHITE-38',
+        sheets: 2,
+        variants: [
+          { supplier_id: 'egger', supplier_name: 'EGGER', price: 70, currency: 'EUR', price_byn: 234.5, total: 469, is_best: true },
+          { supplier_id: 'lamarty', supplier_name: 'Lamarty', price: 235, currency: 'BYN', price_byn: 235, total: 470, is_best: false },
+        ],
+        best_total: 469,
+      }],
+      hardware: [],
+      services: [],
+      best_total: 469,
+    }
+    const totals = quoteTotals(quote, {
+      materials: { 'TOP-PF-WHITE-38': 'lamarty' },
+      hardware: {},
+      services: {},
+    })
+    expect(totals).toEqual({ best: 469, selected: 470 })
+    expect(rowTotalWithSelection(quote.materials[0]!.variants, 469, 'egger')).toBe(469)
+    expect(rowTotalWithSelection(quote.materials[0]!.variants, 469, 'unknown')).toBe(469)
   })
 })
 

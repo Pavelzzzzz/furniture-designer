@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createEmptyProject,
+  DEFAULT_COUNTERTOP_MATERIAL_ID,
   DEFAULT_SERVICE_RATES,
   defaultProjectMaterials,
   emptyPurchaseVariants,
@@ -11,7 +12,7 @@ describe('pure project model', () => {
   it('default materials are fresh per project and priced in supplier currency', () => {
     const first = defaultProjectMaterials()
     const second = defaultProjectMaterials()
-    expect(first.length).toBe(5)
+    expect(first.length).toBe(6)
     expect(first).not.toBe(second)
     expect(first[0]).not.toBe(second[0])
 
@@ -19,6 +20,10 @@ describe('pure project model', () => {
     expect(second[0]!.name).not.toBe('Изменён')
     expect(first.find(m => m.id === 'ldsp-16-white')?.priceCurrency).toBe('EUR')
     expect(first.find(m => m.id === 'mdf-16-paint')?.priceCurrency).toBe('BYN')
+    const countertop = first.find(m => m.id === DEFAULT_COUNTERTOP_MATERIAL_ID)
+    expect(countertop?.type).toBe('countertop')
+    expect(countertop?.sheetSize).toEqual({ width: 3000, height: 600 })
+    expect(countertop?.supplierId).toBe('egger')
   })
 
   it('creates an empty project with isolated defaults', () => {
@@ -34,6 +39,7 @@ describe('pure project model', () => {
     expect(a.parts).toEqual([])
     expect(a.settings).toEqual({
       defaultMaterialId: '',
+      countertopMaterialId: DEFAULT_COUNTERTOP_MATERIAL_ID,
       edgeBandingThickness: 0.8,
       sawKerf: 3,
       grainDirection: 'vertical',
@@ -82,6 +88,7 @@ describe('pure project model', () => {
       parts: [],
       settings: {
         defaultMaterialId: 'mat-1',
+        countertopMaterialId: 'top-1',
         edgeBandingThickness: 'bad',
         sawKerf: 4,
         grainDirection: 'diagonal',
@@ -101,6 +108,7 @@ describe('pure project model', () => {
     expect(project!.exchangeRates.RUB).toBeGreaterThan(0)
     expect(project!.cloudId).toBe('cloud-1')
     expect(project!.settings.defaultMaterialId).toBe('mat-1')
+    expect(project!.settings.countertopMaterialId).toBe('top-1')
     expect(project!.settings.edgeBandingThickness).toBe(0.8)
     expect(project!.settings.sawKerf).toBe(4)
     expect(project!.settings.grainDirection).toBe('vertical')
@@ -122,6 +130,18 @@ describe('pure project model', () => {
     })
     expect(project).not.toBeNull()
     expect(project!.cloudId).toBeUndefined()
+  })
+
+  it('sanitizeProject defaults countertopMaterialId for legacy projects', () => {
+    const project = sanitizeProject({
+      modules: [],
+      materials: [],
+      hardware: [],
+      parts: [],
+      settings: { countertopMaterialId: 42 },
+    })
+    expect(project).not.toBeNull()
+    expect(project!.settings.countertopMaterialId).toBe('')
   })
 
   it('sanitizeProject перенумеровывает модули и детали 1..N при импорте', () => {

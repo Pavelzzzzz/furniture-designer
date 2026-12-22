@@ -1,5 +1,6 @@
 import type { Module, Part } from '@/engine/model/project'
 import { paramNum } from '@/utils/params'
+import { type CountertopMaterialSpec, generateCountertopParts } from './countertop'
 import { generateCustomParts } from './custom'
 
 /**
@@ -180,10 +181,19 @@ function generateDrawerUnitParts(mod: Module, materialId: string): Part[] {
   return stampParts(parts, mod.id)
 }
 
+export interface GeneratePartsOptions {
+  /** Материал столешниц; без него плиты столешниц не генерируются. */
+  countertopMaterial?: CountertopMaterialSpec
+}
+
 /**
  * Generate all parts from all modules in project
  */
-export function generateAllParts(modules: Module[], defaultMaterialId: string): Part[] {
+export function generateAllParts(
+  modules: Module[],
+  defaultMaterialId: string,
+  options: GeneratePartsOptions = {},
+): Part[] {
   const allParts: Omit<Part, 'number'>[] = []
 
   for (const mod of modules) {
@@ -220,6 +230,12 @@ export function generateAllParts(modules: Module[], defaultMaterialId: string): 
         allParts.push(...generateCustomParts(mod, defaultMaterialId))
         break
     }
+  }
+
+  if (options.countertopMaterial) {
+    allParts.push(
+      ...generateCountertopParts(modules, options.countertopMaterial),
+    )
   }
 
   // Глобальная нумерация деталей проекта: 1..N в порядке генерации.

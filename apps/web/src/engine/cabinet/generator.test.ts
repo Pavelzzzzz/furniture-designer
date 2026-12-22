@@ -176,4 +176,48 @@ describe('generateAllParts', () => {
     const mod = makeModule({ id: 'empty-custom', type: 'custom' })
     expect(generateAllParts([mod], 'mat-1')).toEqual([])
   })
+
+  it('adds countertop parts only when the countertop material is provided', () => {
+    const modules = [
+      makeModule({
+        id: 'base-a',
+        type: 'base_cabinet',
+        position: { x: 300, y: 0, z: 0 },
+        dimensions: { width: 600, height: 850, depth: 560 },
+      }),
+      makeModule({
+        id: 'base-b',
+        type: 'base_cabinet',
+        position: { x: 900, y: 0, z: 0 },
+        dimensions: { width: 600, height: 850, depth: 560 },
+      }),
+      makeModule({ id: 'wall', type: 'wall_cabinet' }),
+    ]
+    const without = generateAllParts(modules, 'mat-1')
+    expect(without.some(p => p.metadata?.kind === 'countertop')).toBe(false)
+
+    const withTop = generateAllParts(modules, 'mat-1', {
+      countertopMaterial: {
+        id: 'top-1',
+        thickness: 38,
+        sheetSize: { width: 3000, height: 600 },
+      },
+    })
+    const tops = withTop.filter(p => p.metadata?.kind === 'countertop')
+    expect(tops).toHaveLength(1)
+    expect(tops[0]).toMatchObject({
+      name: 'Столешница 1',
+      width: 1200,
+      height: 560,
+      depth: 38,
+      materialId: 'top-1',
+      metadata: { kind: 'countertop', moduleIds: ['base-a', 'base-b'] },
+    })
+    // Корпусные детали остаются на основном материале.
+    expect(
+      withTop
+        .filter(p => p.metadata?.kind !== 'countertop')
+        .every(p => p.materialId === 'mat-1'),
+    ).toBe(true)
+  })
 })

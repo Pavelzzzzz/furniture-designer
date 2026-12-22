@@ -69,6 +69,8 @@ describe('materialForRole', () => {
     mat({ id: 'ldsp-white', type: 'ldsp', color: '#ffffff' }),
     mat({ id: 'facade-gloss', type: 'acrylic', color: '#334455' }),
     mat({ id: 'facade-mdf', type: 'mdf' }),
+    mat({ id: 'top-postform', type: 'countertop', color: '#fafaf8' }),
+    mat({ id: 'top-quartz', type: 'countertop', color: '#9da3a6' }),
   ]
 
   it('фасад берёт акриковый/МДФ-материал', () => {
@@ -86,6 +88,19 @@ describe('materialForRole', () => {
     expect(materialForRole(materials, 'steel', '')).toBeUndefined()
     expect(materialForRole(materials, 'glass', '')).toBeUndefined()
     expect(materialForRole(materials, 'enamel', '')).toBeUndefined()
+  })
+
+  it('столешница берёт выбранный countertopMaterialId, иначе первый countertop', () => {
+    expect(materialForRole(materials, 'counter', '', 'top-quartz')?.id).toBe('top-quartz')
+    expect(materialForRole(materials, 'counter', '')?.id).toBe('top-postform')
+    expect(materialForRole(materials, 'counter', 'ldsp-white', 'top-quartz')?.id).toBe('top-quartz')
+    // Неверный id столешницы не ломает выбор.
+    expect(materialForRole(materials, 'counter', '', 'missing')?.id).toBe('top-postform')
+  })
+
+  it('корпус не выбирает материал столешницы', () => {
+    expect(materialForRole(materials, 'body', 'top-quartz')?.id).toBe('ldsp-white')
+    expect(materialForRole(materials, 'front', 'top-quartz')?.id).toBe('facade-gloss')
   })
 
   it('пустой каталог не бросает исключение', () => {
