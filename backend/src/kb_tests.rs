@@ -295,11 +295,15 @@ async fn seeded_countertops_have_suppliers_and_price_variants() {
     assert!(countertops.len() >= 3, "countertop seed missing");
     for material in &countertops {
         assert!(
-            material["supplier_id"].as_str().is_some_and(|s| !s.is_empty()),
+            material["supplier_id"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty()),
             "countertop supplier_id missing: {material}"
         );
         assert!(
-            material["decor_code"].as_str().is_some_and(|s| !s.is_empty()),
+            material["decor_code"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty()),
             "countertop decor_code missing: {material}"
         );
     }
