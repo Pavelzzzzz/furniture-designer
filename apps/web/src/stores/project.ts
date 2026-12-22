@@ -1,6 +1,6 @@
 import type { CurrencyCode, ExchangeRates } from '@/engine/pricing/currency'
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { generateAllParts } from '@/engine/cabinet/generator'
 import {
   convertAmount,
@@ -218,6 +218,30 @@ export const useProjectStore = defineStore('project', () => {
 
   const currentModuleId = ref<string | null>(null)
 
+  // --- Множественное выделение модулей ---
+  /** id выделенных модулей в порядке выделения; источник истины для UI. */
+  const selectedModuleIds = ref<string[]>([])
+  /** Якорь для Shift-выделения диапазона (последняя «одиночная» точка). */
+  const selectionAnchorId = ref<string | null>(null)
+
+  /**
+   * Держит выделение в согласии с набором модулей: после удаления,
+   * undo/redo, импорта или загрузки из облака «мёртвые» id исчезают,
+   * currentModuleId обнуляется, если его модуля больше нет.
+   */
+  function pruneSelection() {
+    const alive = new Set(project.value.modules.map(m => m.id))
+    const next = selectedModuleIds.value.filter(id => alive.has(id))
+    if (next.length !== selectedModuleIds.value.length)
+      selectedModuleIds.value = next
+    if (currentModuleId.value && !alive.has(currentModuleId.value)) {
+      currentModuleId.value = null
+      selectionAnchorId.value = null
+    }
+  }
+
+  watch(() => project.value.modules, pruneSelection)
+
   // --- Undo/redo history ---
   const HISTORY_LIMIT = 100
   // Consecutive commits with the same tag inside this window collapse into one undo step.
@@ -287,6 +311,7 @@ export const useProjectStore = defineStore('project', () => {
     project.value.modules = historyPast.value.pop()!
     lastHistoryTag = '' // next commit starts a fresh step
     project.value.updatedAt = Date.now()
+    pruneSelection()
     persist()
     return true
   }
@@ -298,6 +323,7 @@ export const useProjectStore = defineStore('project', () => {
     project.value.modules = historyFuture.value.pop()!
     lastHistoryTag = ''
     project.value.updatedAt = Date.now()
+    pruneSelection()
     persist()
     return true
   }
@@ -395,6 +421,9 @@ export const useProjectStore = defineStore('project', () => {
     loaded.updatedAt = Date.now()
     project.value = loaded
     resetHistory()
+    selectedModuleIds.value = []
+    currentModuleId.value = null
+    selectionAnchorId.value = null
     return true
   }
 
@@ -419,6 +448,20 @@ export const useProjectStore = defineStore('project', () => {
     updateModule(id, { position })
   }
 
+  /**
+   * Move several modules (group drag / nudge) as ONE undo step.
+   * A non-empty tag coalesces consecutive calls (continuous gesture) —
+   * unlike per-module `moveModule`, here the tag is shared by the whole group.
+   */
+  function moveModules(
+    items: Array<{ id: string, position: { x: number, y: number, z: number } }>,
+    tag = '',
+  ) {
+    commitHistory(tag)
+    for (const { id, position } of items)
+      updateModule(id, { position })
+  }
+
   /** Rotate a module around the Y axis (degrees). Rapid calls for one module coalesce. */
   function rotateModuleY(id: string, y: number) {
     commitHistory(`rotate-${id}`)
@@ -431,6 +474,7 @@ export const useProjectStore = defineStore('project', () => {
     commitHistory()
     deleteModuleRecursive(id)
     project.value.updatedAt = Date.now()
+    pruneSelection()
     persist()
   }
 
@@ -443,8 +487,103 @@ export const useProjectStore = defineStore('project', () => {
     childrenToDelete.forEach(childId => deleteModuleRecursive(childId))
   }
 
+  /**
+   * Задать выделение списком id (порядок сохраняется, дубликаты и
+   * «мёртвые» id отбрасываются). currentModuleId — совместимое поле
+   * «последний выбранный»: равный последнему в списке или null.
+   */
+  function setSelection(ids: string[]) {
+    const alive = new Set(project.value.modules.map(m => m.id))
+    const next: string[] = []
+    for (const id of ids) {
+      if (alive.has(id) && !next.includes(id))
+        next.push(id)
+    }
+    selectedModuleIds.value = next
+    currentModuleId.value = next.length > 0 ? next[next.length - 1]! : null
+    selectionAnchorId.value = currentModuleId.value
+  }
+
+  /** Ctrl/Cmd-клик: добавить или убрать модуль в выделении. */
+  function toggleModuleSelection(id: string) {
+    const cur = selectedModuleIds.value
+    const next = cur.includes(id)
+      ? cur.filter(x => x !== id)
+      : [...cur, id]
+    selectedModuleIds.value = next
+    currentModuleId.value = next.includes(id) ? id : null
+    selectionAnchorId.value = id
+  }
+
+  /**
+   * Shift-клик: выделить диапазон от якоря до кликнутого модуля
+   * (порядок в дереве). Якорь при этом НЕ сдвигается — как в файловых
+   * менеджерах: диапазон тянется от последней «одиночной» точки.
+   */
+  function selectRangeTo(id: string) {
+    const mods = project.value.modules
+    const to = mods.findIndex(m => m.id === id)
+    if (to < 0)
+      return
+    const anchorBefore = selectionAnchorId.value
+    let from = anchorBefore
+      ? mods.findIndex(m => m.id === anchorBefore)
+      : -1
+    if (from < 0 && currentModuleId.value)
+      from = mods.findIndex(m => m.id === currentModuleId.value)
+    if (from < 0)
+      from = to
+    const [a, b] = from <= to ? [from, to] : [to, from]
+    setSelection(mods.slice(a, b + 1).map(m => m.id))
+    // setSelection ставит якорь на «последний выбранный» — возвращаем якорь
+    // диапазона, чтобы следующее расширение тянуло от той же точки.
+    if (anchorBefore && mods.some(m => m.id === anchorBefore))
+      selectionAnchorId.value = anchorBefore
+    else
+      selectionAnchorId.value = currentModuleId.value
+  }
+
+  /** Ctrl+A: выделить все модули проекта. */
+  function selectAllModules() {
+    setSelection(project.value.modules.map(m => m.id))
+  }
+
+  /** Снять выделение (пустой клик по фону, Escape). */
+  function clearSelection() {
+    setSelection([])
+  }
+
+  /** Удалить все выделенные модули (рекурсивно вместе с дочерними) одним шагом undo. */
+  function deleteSelected() {
+    if (selectedModuleIds.value.length === 0)
+      return
+    commitHistory()
+    // Собираем замыкание потомков выбранных модулей, чтобы не удалить
+    // один и тот же ребёнок дважды и не оставить «висячих» parentId.
+    const toDelete = new Set<string>()
+    const queue = [...selectedModuleIds.value]
+    while (queue.length > 0) {
+      const id = queue.pop()!
+      if (toDelete.has(id))
+        continue
+      toDelete.add(id)
+      for (const m of project.value.modules) {
+        if (m.parentId === id)
+          queue.push(m.id)
+      }
+    }
+    project.value.modules = project.value.modules.filter(m => !toDelete.has(m.id))
+    selectedModuleIds.value = []
+    project.value.updatedAt = Date.now()
+    pruneSelection()
+    persist()
+  }
+
   function setCurrentModule(id: string | null) {
-    currentModuleId.value = id
+    if (id === null)
+      clearSelection()
+    else
+      setSelection([id])
   }
 
   function generateParts() {
@@ -617,6 +756,7 @@ export const useProjectStore = defineStore('project', () => {
   return {
     project,
     currentModuleId,
+    selectedModuleIds,
     modules,
     materials,
     parts,
@@ -628,8 +768,15 @@ export const useProjectStore = defineStore('project', () => {
     addModule,
     updateModule,
     deleteModule,
+    deleteSelected,
     moveModule,
+    moveModules,
     rotateModuleY,
+    setSelection,
+    toggleModuleSelection,
+    selectRangeTo,
+    selectAllModules,
+    clearSelection,
     setCloudId,
     loadCloudProject,
     canUndo,

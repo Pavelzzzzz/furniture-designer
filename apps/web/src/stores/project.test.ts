@@ -443,3 +443,141 @@ describe('project store reactive updates', () => {
     expect(spy).toHaveBeenCalledTimes(4) // add + 3 move
   })
 })
+
+describe('project store multi-select', () => {
+  function setup(): ReturnType<typeof useProjectStore> {
+    const store = useProjectStore()
+    for (const name of ['A', 'B', 'C', 'D'])
+      store.addModule(baseModule({ name }))
+    return store
+  }
+
+  function ids(store: ReturnType<typeof useProjectStore>): string[] {
+    return store.project.modules.map(m => m.id)
+  }
+
+  it('setCurrentModule keeps compatibility: selection becomes [id]', () => {
+    const store = setup()
+    const [a, b] = ids(store)
+    store.setCurrentModule(a!)
+    expect(store.selectedModuleIds).toEqual([a])
+    expect(store.currentModuleId).toBe(a)
+    store.setCurrentModule(b!)
+    expect(store.selectedModuleIds).toEqual([b])
+    store.setCurrentModule(null)
+    expect(store.selectedModuleIds).toEqual([])
+    expect(store.currentModuleId).toBeNull()
+  })
+
+  it('setSelection drops dead ids and duplicates, sets last as current', () => {
+    const store = setup()
+    const [a, b, c] = ids(store)
+    store.setSelection([a!, b!, b!, 'missing', c!])
+    expect(store.selectedModuleIds).toEqual([a, b, c])
+    expect(store.currentModuleId).toBe(c)
+  })
+
+  it('toggleModuleSelection adds and removes without order loss', () => {
+    const store = setup()
+    const [a, , c] = ids(store)
+    store.toggleModuleSelection(a!)
+    store.toggleModuleSelection(c!)
+    expect(store.selectedModuleIds).toEqual([a, c])
+    store.toggleModuleSelection(a!)
+    expect(store.selectedModuleIds).toEqual([c])
+    store.toggleModuleSelection(c!)
+    expect(store.selectedModuleIds).toEqual([])
+    expect(store.currentModuleId).toBeNull()
+  })
+
+  it('selectRangeTo selects the tree-order range from the anchor', () => {
+    const store = setup()
+    const [a, b, c, d] = ids(store)
+    store.setCurrentModule(a!)
+    store.selectRangeTo(c!)
+    expect(store.selectedModuleIds).toEqual([a, b, c])
+    // Расширяем диапазон до конца — якорь остаётся на A.
+    store.selectRangeTo(d!)
+    expect(store.selectedModuleIds).toEqual([a, b, c, d])
+    // Сужаем диапазон от кликнутого в сторону якоря.
+    store.selectRangeTo(b!)
+    expect(store.selectedModuleIds).toEqual([a, b])
+  })
+
+  it('selectAllModules selects everything; clearSelection empties it', () => {
+    const store = setup()
+    store.selectAllModules()
+    expect(store.selectedModuleIds).toHaveLength(4)
+    store.clearSelection()
+    expect(store.selectedModuleIds).toEqual([])
+    expect(store.currentModuleId).toBeNull()
+  })
+
+  it('deleteSelected removes all selected modules with their children in ONE undo step', () => {
+    const store = setup()
+    const [a, b, c, d] = ids(store)
+    const childOfB = store.addModule(baseModule({ parentId: b! }))
+    store.setSelection([a!, c!])
+    store.deleteSelected()
+    const remaining = ids(store)
+    expect(remaining).toEqual([b, d, childOfB])
+    // Отмена restores everything with a single undo.
+    store.undo()
+    expect(ids(store)).toHaveLength(5)
+    expect(store.selectedModuleIds).toEqual([])
+  })
+
+  it('deleteSelected on empty selection is a no-op', () => {
+    const store = setup()
+    const before = store.project.modules
+    store.deleteSelected()
+    expect(store.project.modules).toHaveLength(4)
+    expect(store.project.modules).toBe(before)
+  })
+
+  it('selection auto-prunes dead ids after module deletion', () => {
+    const store = setup()
+    const [a, b] = ids(store)
+    store.setSelection([a!, b!])
+    store.deleteModule(a!)
+    expect(store.selectedModuleIds).toEqual([b])
+  })
+
+  it('moveModules moves the whole group preserving relative layout', () => {
+    const store = setup()
+    const [a, b] = ids(store)
+    store.moveModules([
+      { id: a!, position: { x: 100, y: 0, z: 0 } },
+      { id: b!, position: { x: 900, y: 0, z: 0 } },
+    ], 'move-group')
+    const ma = store.project.modules.find(m => m.id === a)!
+    const mb = store.project.modules.find(m => m.id === b)!
+    expect(ma.position.x).toBe(100)
+    expect(mb.position.x).toBe(900)
+    // Один undo откатывает групповой сдвиг целиком.
+    store.undo()
+    expect(store.project.modules.find(m => m.id === a)!.position.x).toBe(0)
+    expect(store.project.modules.find(m => m.id === b)!.position.x).toBe(0)
+  })
+
+  it('loadCloudProject prunes selection and current module', () => {
+    const store = setup()
+    const [a] = ids(store)
+    store.setSelection([a!])
+    store.loadCloudProject(
+      {
+        id: 'imported',
+        name: 'Импорт',
+        createdAt: 1,
+        updatedAt: 2,
+        modules: [],
+        materials: [],
+        hardware: [],
+        parts: [],
+      },
+      'cloud-9',
+    )
+    expect(store.selectedModuleIds).toEqual([])
+    expect(store.currentModuleId).toBeNull()
+  })
+})

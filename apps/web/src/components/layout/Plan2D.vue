@@ -41,6 +41,19 @@ let floorRect: Rect | null = null
 let panning = false
 let panLast = { x: 0, y: 0 }
 
+/** Кастомная резинка выделения: Ctrl/Cmd+drag по пустому месту. */
+const bandActive = ref(false)
+const bandBox = ref({ left: 0, top: 0, width: 0, height: 0 })
+let bandStartClient: { x: number, y: number } | null = null
+/** Флаг согласования fabric-активного объекта с выделением стора. */
+/**
+ * Флаг «синхронизируем fabric из store»: программный
+ * setActiveObject/discardActiveObject синхронно генерирует fabric-события
+ * selection:created/cleared, которые не должны писать обратно в store и
+ * урезать выделение до одного объекта.
+ */
+let fabricReconciling = false
+
 /** Axes a drag gesture may change in the current view. */
 function dragAxes(mode: PlanViewMode) {
   if (mode === 'plan')
@@ -61,9 +74,9 @@ function zoomOf(): number {
 
 function updateStrokeWidths() {
   const zoom = zoomOf()
-  const selectedId = projectStore.currentModuleId
+  const selected = projectStore.selectedModuleIds
   for (const [id, rect] of rects) {
-    rect.set({ strokeWidth: (id === selectedId ? 2 : 1) / zoom })
+    rect.set({ strokeWidth: (selected.includes(id) ? 2 : 1) / zoom })
   }
   // Подписи не должны перекрывать соседей: шрифт уменьшается по ширине
   // модуля и скрывается, если подпись всё равно не влезает (отдалённый план).
@@ -158,7 +171,7 @@ function syncFromStore() {
       labels.set(m.id, label)
       canvas.add(rect, label)
     }
-    const selected = projectStore.currentModuleId === m.id
+    const selected = projectStore.selectedModuleIds.includes(m.id)
     rect.set({
       left: p.cx,
       top: p.cy,
@@ -229,14 +242,18 @@ function moduleIdOf(target: unknown): string | null {
 
 // selection:created/updated carry the list of selected objects (not a pointer event)
 function onSelectionCreated(opt: { selected?: FabricObject[] }) {
+  if (fabricReconciling)
+    return
   const id = moduleIdOf(opt.selected?.[0])
   if (id)
     projectStore.setCurrentModule(id)
 }
 
 function onSelectionCleared() {
-  if (projectStore.currentModuleId !== null)
-    projectStore.setCurrentModule(null)
+  if (fabricReconciling)
+    return
+  if (projectStore.selectedModuleIds.length > 0)
+    projectStore.clearSelection()
 }
 
 // Fabric 6 fires `object:moving` during a drag and `object:modified` when it
@@ -314,6 +331,96 @@ function onCanvasDown(opt: TPointerEventInfo) {
   }
 }
 
+/**
+ * Захват фазы capture на обёртке: срабатывает ДО слушателя fabric на
+ * upperCanvasEl. Для Ctrl/Cmd/Shift-жестов гасим mousedown, чтобы fabric
+ * не сводил выделение к одному модулю до нашей обработки, а Ctrl+drag по
+ * пустому месту запускал кастомную резинку вместо панорамирования.
+ */
+function onWrapMouseDownCapture(e: MouseEvent) {
+  if (!canvas || e.button !== 0)
+    return
+  const modKey = e.ctrlKey || e.metaKey
+  const target = canvas.findTarget(e)
+  const id = target ? rectIds.get(target as Rect) ?? null : null
+  if (id && (modKey || e.shiftKey)) {
+    e.stopPropagation()
+    if (e.shiftKey && !modKey)
+      projectStore.selectRangeTo(id)
+    else
+      projectStore.toggleModuleSelection(id)
+    return
+  }
+  if (!id && modKey) {
+    e.stopPropagation()
+    startRubberBand(e)
+  }
+}
+
+function startRubberBand(e: MouseEvent) {
+  bandStartClient = { x: e.clientX, y: e.clientY }
+  bandActive.value = true
+  updateBandBox(e.clientX, e.clientY)
+  window.addEventListener('mousemove', onBandMouseMove)
+  window.addEventListener('mouseup', onBandMouseUp)
+}
+
+function updateBandBox(clientX: number, clientY: number) {
+  const wrap = wrapRef.value
+  if (!wrap || !bandStartClient)
+    return
+  const wr = wrap.getBoundingClientRect()
+  const x1 = Math.min(bandStartClient.x, clientX) - wr.left
+  const y1 = Math.min(bandStartClient.y, clientY) - wr.top
+  const x2 = Math.max(bandStartClient.x, clientX) - wr.left
+  const y2 = Math.max(bandStartClient.y, clientY) - wr.top
+  bandBox.value = { left: x1, top: y1, width: x2 - x1, height: y2 - y1 }
+}
+
+function onBandMouseMove(e: MouseEvent) {
+  updateBandBox(e.clientX, e.clientY)
+}
+
+function onBandMouseUp(e: MouseEvent) {
+  window.removeEventListener('mousemove', onBandMouseMove)
+  window.removeEventListener('mouseup', onBandMouseUp)
+  bandActive.value = false
+  const start = bandStartClient
+  bandStartClient = null
+  finishRubberBand(start?.x ?? e.clientX, start?.y ?? e.clientY, e.clientX, e.clientY)
+}
+
+/** Пересечение Bands с прямоугольниками модулей в координатах сцены. */
+function finishRubberBand(startClientX: number, startClientY: number, clientX: number, clientY: number) {
+  if (!canvas)
+    return
+  const canvasRect = canvasEl.value?.getBoundingClientRect()
+  if (!canvasRect)
+    return
+  const vt = canvas.viewportTransform
+  const a = vt[0] ?? 1
+  const d = vt[3] ?? 1
+  // Клиентские координаты → координаты вьюпорта канваса → сцена.
+  const sx1 = (Math.min(startClientX, clientX) - canvasRect.left - vt[4]) / a
+  const sx2 = (Math.max(startClientX, clientX) - canvasRect.left - vt[4]) / a
+  const sy1 = (Math.min(startClientY, clientY) - canvasRect.top - vt[5]) / d
+  const sy2 = (Math.max(startClientY, clientY) - canvasRect.top - vt[5]) / d
+  const ids: string[] = []
+  for (const m of projectStore.modules) {
+    const r = rects.get(m.id)
+    if (!r)
+      continue
+    // originX/Y = 'center': left/top — центр прямоугольника.
+    const cx = r.left ?? 0
+    const cy = r.top ?? 0
+    const hw = (r.width ?? 0) / 2
+    const hh = (r.height ?? 0) / 2
+    if (cx + hw >= sx1 && cx - hw <= sx2 && cy + hh >= sy1 && cy - hh <= sy2)
+      ids.push(m.id)
+  }
+  projectStore.setSelection(ids)
+}
+
 function onCanvasMove(opt: TPointerEventInfo) {
   if (!panning || !canvas)
     return
@@ -342,6 +449,27 @@ watch(
   () => syncFromStore(),
 )
 
+function applySelectionStyles() {
+  const selected = projectStore.selectedModuleIds
+  for (const [id, rect] of rects) {
+    rect.set({
+      fill: selected.includes(id) ? 'rgba(59, 130, 246, 0.18)' : 'rgba(148, 163, 184, 0.12)',
+      stroke: selected.includes(id) ? '#3b82f6' : '#94a3b8',
+    })
+    rect.setCoords()
+  }
+}
+
+watch(
+  () => projectStore.selectedModuleIds,
+  () => {
+    if (!canvas)
+      return
+    applySelectionStyles()
+    canvas.requestRenderAll()
+  },
+)
+
 watch(
   () => projectStore.currentModuleId,
   () => {
@@ -349,10 +477,15 @@ watch(
       return
     const id = projectStore.currentModuleId
     const rect = id ? rects.get(id) : undefined
-    if (rect)
-      canvas.setActiveObject(rect)
-    else if (canvas.getActiveObject())
-      canvas.discardActiveObject()
+    fabricReconciling = true
+    try {
+      if (rect)
+        canvas.setActiveObject(rect)
+      else if (canvas.getActiveObject())
+        canvas.discardActiveObject()
+    } finally {
+      fabricReconciling = false
+    }
     syncFromStore()
   },
 )
@@ -374,6 +507,7 @@ onMounted(() => {
   canvas.on('mouse:down', onCanvasDown)
   canvas.on('mouse:move', onCanvasMove)
   window.addEventListener('mouseup', onWindowMouseUp)
+  wrapRef.value.addEventListener('mousedown', onWrapMouseDownCapture, true)
   resizeObserver = new ResizeObserver(() => {
     if (!canvas || !wrapRef.value)
       return
@@ -390,6 +524,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('mouseup', onWindowMouseUp)
+  wrapRef.value?.removeEventListener('mousedown', onWrapMouseDownCapture, true)
+  window.removeEventListener('mousemove', onBandMouseMove)
+  window.removeEventListener('mouseup', onBandMouseUp)
   resizeObserver?.disconnect()
   canvas?.dispose()
   canvas = null
@@ -422,6 +559,16 @@ defineExpose({ fitToModules })
     <div v-if="isEmpty" class="plan-empty">
       Модулей нет — добавьте их на вкладке «Модули»
     </div>
+    <div
+      v-if="bandActive"
+      class="plan-band"
+      :style="{
+        left: `${bandBox.left}px`,
+        top: `${bandBox.top}px`,
+        width: `${bandBox.width}px`,
+        height: `${bandBox.height}px`,
+      }"
+    />
   </div>
 </template>
 
@@ -481,6 +628,13 @@ defineExpose({ fitToModules })
 }
 .plan-fit:hover {
   color: var(--color-primary-text);
+}
+.plan-band {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  border: 1px solid var(--color-primary);
+  background: rgba(59, 130, 246, 0.12);
 }
 .plan-empty {
   position: absolute;
