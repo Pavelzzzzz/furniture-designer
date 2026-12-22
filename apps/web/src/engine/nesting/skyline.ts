@@ -177,6 +177,7 @@ export function skylineNest(
           sheet.parts.push({
             partId: item.part.id,
             name: item.part.name,
+            number: item.part.number,
             x: 0,
             y: 0,
             width,
@@ -191,6 +192,7 @@ export function skylineNest(
       sheet.parts.push({
         partId: item.part.id,
         name: item.part.name,
+        number: item.part.number,
         x: best.x,
         y: best.y,
         width: best.width,

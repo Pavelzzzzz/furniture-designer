@@ -6,6 +6,7 @@ import { defaultCustomPanels } from './cabinet/custom'
 function makeModule(overrides: Partial<Module> = {}): Module {
   return {
     id: 'mod-1',
+    number: 1,
     type: 'base_cabinet',
     name: 'Шкаф низкий',
     position: { x: 0, y: 0, z: 0 },

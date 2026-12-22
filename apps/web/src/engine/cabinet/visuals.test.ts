@@ -7,6 +7,7 @@ import { buildModuleVisuals, visualKey } from './visuals'
 function makeModule(overrides: Partial<Module> = {}): Module {
   return {
     id: 'mod-1',
+    number: 1,
     type: 'cabinet',
     name: 'Тестовый модуль',
     position: { x: 0, y: 0, z: 0 },

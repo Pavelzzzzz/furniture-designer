@@ -44,6 +44,7 @@ function removeModule(id: string) {
         @click="projectStore.setCurrentModule(mod.id)"
       >
         <span class="icon">{{ presetIcon(mod.type) }}</span>
+        <span class="tree-number" :data-testid="`module-number-${mod.id}`">М{{ mod.number }}</span>
         <span class="tree-name">{{ mod.name }}</span>
         <span class="tree-dims">{{ mod.dimensions.width }}×{{ mod.dimensions.height }}×{{
           mod.dimensions.depth
@@ -109,6 +110,15 @@ function removeModule(id: string) {
 .tree-item.selected {
   background: var(--color-primary-light);
   border-left-color: var(--color-primary);
+}
+.tree-number {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-primary);
+  background: var(--color-primary-light);
+  border-radius: var(--radius-sm);
+  padding: 1px 5px;
 }
 .tree-name {
   flex: 1;

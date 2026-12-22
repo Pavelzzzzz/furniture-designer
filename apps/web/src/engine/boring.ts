@@ -48,6 +48,8 @@ export interface BoringHole {
 export interface BoredPart {
   partId: string
   name: string
+  /** Порядковые номера деталей проекта, вошедших в эту карту (объединение по имени). */
+  numbers: number[]
   /** мм, ширина панели как на карте раскроя */
   width: number
   /** мм, высота панели */
@@ -140,19 +142,22 @@ export function holesForPart(width: number, height: number, name: string): Borin
 
 /**
  * Карты присадки по списку деталей проекта: одна карта на имя детали
- * (учитывает quantity для подсчёта отверстий в смете).
+ * (учитывает quantity для подсчёта отверстий в смете). Номера деталей
+ * проекта собираются в numbers — при объединении одинаковых имён.
  */
-export function boringMapsForParts(parts: Array<{ id: string, name: string, width: number, height: number, quantity: number }>): BoredPart[] {
+export function boringMapsForParts(parts: Array<{ id: string, number: number, name: string, width: number, height: number, quantity: number }>): BoredPart[] {
   const byName = new Map<string, BoredPart>()
   for (const p of parts) {
     const existing = byName.get(p.name)
     if (existing) {
       existing.quantity += p.quantity
+      existing.numbers.push(p.number)
       continue
     }
     byName.set(p.name, {
       partId: p.id,
       name: p.name,
+      numbers: [p.number],
       width: p.width,
       height: p.height,
       quantity: p.quantity,

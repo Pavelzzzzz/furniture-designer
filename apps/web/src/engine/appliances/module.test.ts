@@ -11,6 +11,7 @@ import { applianceToModule } from './module'
 function existingModule(x: number, width: number): Module {
   return {
     id: 'm1',
+    number: 1,
     type: 'base_cabinet',
     name: 'Тумба',
     position: { x, y: 0, z: 0 },

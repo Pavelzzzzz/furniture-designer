@@ -123,4 +123,25 @@ describe('pure project model', () => {
     expect(project).not.toBeNull()
     expect(project!.cloudId).toBeUndefined()
   })
+
+  it('sanitizeProject перенумеровывает модули и детали 1..N при импорте', () => {
+    const project = sanitizeProject({
+      modules: [
+        { id: 'a', number: 7, type: 'cabinet', name: 'A', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, dimensions: { width: 1, height: 1, depth: 1 }, parameters: {}, children: [] },
+        { id: 'b', number: 99, type: 'cabinet', name: 'B', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, dimensions: { width: 1, height: 1, depth: 1 }, parameters: {}, children: [] },
+      ],
+      materials: [],
+      hardware: [],
+      parts: [
+        { id: 'p1', name: 'Боковина', width: 1, height: 1, depth: 1, materialId: 'm', quantity: 1, edgeBanding: { top: false, right: false, bottom: false, left: false }, grainDirection: 'vertical' },
+        { id: 'p2', number: 42, moduleId: 'old', name: 'Дверь 1', width: 1, height: 1, depth: 1, materialId: 'm', quantity: 1, edgeBanding: { top: false, right: false, bottom: false, left: false }, grainDirection: 'vertical' },
+      ],
+    })
+    expect(project).not.toBeNull()
+    expect(project!.modules.map(m => m.number)).toEqual([1, 2])
+    expect(project!.parts.map(p => p.number)).toEqual([1, 2])
+    // Legacy-деталь без moduleId получает пустую привязку
+    expect(project!.parts[0]!.moduleId).toBe('')
+    expect(project!.parts[1]!.moduleId).toBe('old')
+  })
 })
