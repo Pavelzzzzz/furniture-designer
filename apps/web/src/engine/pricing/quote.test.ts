@@ -2,6 +2,7 @@ import type { ExchangeRates } from './currency'
 import type { Module, Part, Project, ServiceRates } from '@/engine/model/project'
 import { describe, expect, it } from 'vitest'
 import { applianceById } from '@/engine/appliances/catalog'
+import { clearImportedModels, registerImportedModel } from '@/engine/appliances/imported'
 import { countBoringHoles } from '@/engine/boring'
 import {
   buildQuoteRequest,
@@ -218,6 +219,38 @@ describe('localQuote', () => {
     expect(best.price).toBe(cheapest)
     expect(line!.best_total).toBeCloseTo(cheapest * 2, 2)
     expect(quote.best_total).toBeCloseTo(cheapest * 2, 2)
+  })
+
+  it('converts imported appliance offer currency to BYN', () => {
+    registerImportedModel({
+      id: 'import:21vek:eur-oven',
+      category: 'oven',
+      brand: 'Test',
+      model: 'EUR1',
+      name: 'Тест EUR',
+      dimensions: { width: 594, height: 595, depth: 570 },
+      finish: 'black',
+      features: [],
+      offers: [{
+        storeId: '21vek',
+        storeName: '21vek.by',
+        url: '',
+        price: 100,
+        currency: 'EUR',
+      }],
+    })
+    try {
+      const project = projectFixture([], [applianceMod('a1', 'import:21vek:eur-oven')])
+      project.exchangeRates = { BYN: 1, RUB: 27, USD: 0.33, EUR: 0.3 }
+      const quote = localQuote(project, { cutting: 1, edgeBanding: 2, boring: 0.5 })
+      const line = quote.hardware.find(h => h.category === 'appliance:import:21vek:eur-oven')
+      expect(line).toBeDefined()
+      // 100 EUR * (1 / 0.3) BYN/EUR = 333.33 BYN
+      expect(line!.variants[0]).toMatchObject({ price: 100, currency: 'EUR', price_byn: 333.33 })
+      expect(line!.best_total).toBeCloseTo(333.33, 2)
+    } finally {
+      clearImportedModels()
+    }
   })
 })
 

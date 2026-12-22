@@ -112,7 +112,7 @@ pub fn calculate_quote(req: &QuoteRequest, book: &PriceBook) -> QuoteResponse {
                 |p| {
                     (
                         p.price,
-                        p.currency.clone(),
+                        p.currency.to_string(),
                         p.note.clone(),
                         p.supplier_id.clone(),
                     )
@@ -147,7 +147,7 @@ pub fn calculate_quote(req: &QuoteRequest, book: &PriceBook) -> QuoteResponse {
                 |p| {
                     (
                         p.price,
-                        p.currency.clone(),
+                        p.currency.to_string(),
                         p.note.clone(),
                         p.supplier_id.clone(),
                     )
@@ -186,7 +186,7 @@ pub fn calculate_quote(req: &QuoteRequest, book: &PriceBook) -> QuoteResponse {
                 |p| {
                     (
                         p.price,
-                        p.currency.clone(),
+                        p.currency.to_string(),
                         p.note.clone(),
                         p.supplier_id.clone(),
                     )
@@ -238,7 +238,7 @@ mod tests {
                     id: "egger".into(),
                     name: "EGGER".into(),
                     kind: "material".into(),
-                    currency: "EUR".into(),
+                    currency: Currency::EUR,
                     contact: None,
                     note: None,
                 },
@@ -246,7 +246,7 @@ mod tests {
                     id: "lamarty".into(),
                     name: "Lamarty".into(),
                     kind: "material".into(),
-                    currency: "BYN".into(),
+                    currency: Currency::BYN,
                     contact: None,
                     note: None,
                 },
@@ -254,7 +254,7 @@ mod tests {
                     id: "blum".into(),
                     name: "Blum".into(),
                     kind: "hardware".into(),
-                    currency: "EUR".into(),
+                    currency: Currency::EUR,
                     contact: None,
                     note: None,
                 },
@@ -262,7 +262,7 @@ mod tests {
                     id: "gtv".into(),
                     name: "GTV".into(),
                     kind: "hardware".into(),
-                    currency: "BYN".into(),
+                    currency: Currency::BYN,
                     contact: None,
                     note: None,
                 },
@@ -270,7 +270,7 @@ mod tests {
                     id: "proraspil".into(),
                     name: "Прораспил".into(),
                     kind: "service".into(),
-                    currency: "BYN".into(),
+                    currency: Currency::BYN,
                     contact: None,
                     note: None,
                 },
@@ -278,7 +278,7 @@ mod tests {
                     id: "mebelkoff".into(),
                     name: "Мебелькофф".into(),
                     kind: "service".into(),
-                    currency: "BYN".into(),
+                    currency: Currency::BYN,
                     contact: None,
                     note: None,
                 },
@@ -289,9 +289,10 @@ mod tests {
                     supplier_id: "egger".into(),
                     article: Some("W980".into()),
                     name: "ЛДСП EGGER 16мм W980 Белый".into(),
+                    material_type: "ldsp".into(),
                     thickness_mm: 16.0,
                     price: 100.0, // EUR
-                    currency: "EUR".into(),
+                    currency: Currency::EUR,
                     unit: "sheet".into(),
                     note: None,
                 },
@@ -300,9 +301,10 @@ mod tests {
                     supplier_id: "lamarty".into(),
                     article: None,
                     name: "ЛДСП EGGER 16мм W980 Белый".into(),
+                    material_type: "ldsp".into(),
                     thickness_mm: 16.0,
                     price: 280.0, // BYN
-                    currency: "BYN".into(),
+                    currency: Currency::BYN,
                     unit: "sheet".into(),
                     note: None,
                 },
@@ -315,7 +317,7 @@ mod tests {
                     name: "Петля Blum".into(),
                     category: "hinge".into(),
                     price: 10.0, // EUR
-                    currency: "EUR".into(),
+                    currency: Currency::EUR,
                     unit: "piece".into(),
                     note: None,
                 },
@@ -326,7 +328,7 @@ mod tests {
                     name: "Петля GTV".into(),
                     category: "hinge".into(),
                     price: 15.0, // BYN
-                    currency: "BYN".into(),
+                    currency: Currency::BYN,
                     unit: "piece".into(),
                     note: None,
                 },
@@ -338,7 +340,7 @@ mod tests {
                     service: "cutting".into(),
                     unit: "m2".into(),
                     price: 0.9,
-                    currency: "BYN".into(),
+                    currency: Currency::BYN,
                     note: None,
                 },
                 ServiceRate {
@@ -347,7 +349,7 @@ mod tests {
                     service: "cutting".into(),
                     unit: "m2".into(),
                     price: 0.6,
-                    currency: "BYN".into(),
+                    currency: Currency::BYN,
                     note: None,
                 },
             ],
@@ -464,7 +466,7 @@ mod tests {
             id: "5element".into(),
             name: "5element.by".into(),
             kind: "hardware".into(),
-            currency: "BYN".into(),
+            currency: Currency::BYN,
             contact: None,
             note: None,
         });
@@ -472,7 +474,7 @@ mod tests {
             id: "21vek".into(),
             name: "21vek.by".into(),
             kind: "hardware".into(),
-            currency: "BYN".into(),
+            currency: Currency::BYN,
             contact: None,
             note: None,
         });
@@ -483,7 +485,7 @@ mod tests {
             name: "Духовой шкаф Bosch Serie 4 HBF014BR0M".into(),
             category: "appliance:bosch-hbf014br0m".into(),
             price: 1399.0,
-            currency: "BYN".into(),
+            currency: Currency::BYN,
             unit: "piece".into(),
             note: None,
         });
@@ -494,7 +496,7 @@ mod tests {
             name: "Духовой шкаф Bosch Serie 4 HBF014BR0M".into(),
             category: "appliance:bosch-hbf014br0m".into(),
             price: 1299.0,
-            currency: "BYN".into(),
+            currency: Currency::BYN,
             unit: "piece".into(),
             note: None,
         });
