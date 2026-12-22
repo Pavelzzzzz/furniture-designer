@@ -19,7 +19,7 @@ export function exportPartsCSV(
   ]
   const rows: string[] = [headers.join(';')]
 
-  parts.forEach((part, i) => {
+  parts.forEach((part) => {
     const edge = [
       part.edgeBanding.top ? 'В' : '',
       part.edgeBanding.right ? 'П' : '',
@@ -31,7 +31,7 @@ export function exportPartsCSV(
 
     rows.push(
       [
-        i + 1,
+        part.number,
         part.name,
         materialName(part.materialId),
         part.width,

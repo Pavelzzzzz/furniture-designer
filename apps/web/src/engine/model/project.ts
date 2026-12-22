@@ -103,6 +103,10 @@ function sanitizeServiceRates(raw: unknown): ServiceRates {
 
 export interface Part {
   id: string
+  /** Порядковый номер детали в проекте (1-based); проставляет generateAllParts. */
+  number: number
+  /** id модуля-владельца детали; '' — если владелец неизвестен (legacy-импорт). */
+  moduleId: string
   name: string
   width: number
   height: number
@@ -135,6 +139,8 @@ export interface PanelDef {
 
 export interface Module {
   id: string
+  /** Порядковый номер модуля в проекте (1-based, порядок в массиве modules). */
+  number: number
   type:
     | 'cabinet'
     | 'wall_cabinet'
@@ -273,6 +279,26 @@ export function createEmptyProject(): Project {
   }
 }
 
+/**
+ * Перенумерация модулей: 1..N в порядке массива (импорт, облачная загрузка).
+ * Номера модулей — идентичность пользователя, порядок в массиве — источник истины.
+ */
+function normalizeModules(list: Module[]): Module[] {
+  return list.map((m, i) => ({ ...m, number: i + 1 }))
+}
+
+/**
+ * Нормализация деталей после импорта: проставить moduleId legacy-деталям
+ * ('' — владелец неизвестен) и перенумеровать 1..N в порядке массива.
+ */
+function normalizeParts(list: Part[]): Part[] {
+  return list.map((p, i) => ({
+    ...p,
+    moduleId: typeof p.moduleId === 'string' ? p.moduleId : '',
+    number: i + 1,
+  }))
+}
+
 /** Validate an arbitrary parsed JSON value and normalize it into a Project. */
 export function sanitizeProject(raw: unknown): Project | null {
   if (typeof raw !== 'object' || raw === null)
@@ -292,10 +318,10 @@ export function sanitizeProject(raw: unknown): Project | null {
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : Date.now(),
     currency: sanitizeCurrency(r.currency),
     exchangeRates: sanitizeExchangeRates(r.exchangeRates),
-    modules: r.modules as Module[],
+    modules: normalizeModules(r.modules as Module[]),
     materials: r.materials as Material[],
     hardware: r.hardware as HardwareItem[],
-    parts: r.parts as Part[],
+    parts: normalizeParts(r.parts as Part[]),
     settings: {
       defaultMaterialId:
         typeof settings.defaultMaterialId === 'string'

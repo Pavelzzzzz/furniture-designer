@@ -64,7 +64,7 @@ export function sheetMapSvg(sheets: SheetLayout[], opts: SvgMapOptions = {}): st
       const w = p.width * scale
       const h = p.height * scale
       const label = labels
-        ? `<text x="${fmt(x + w / 2)}" y="${fmt(y + h / 2)}" font-size="10" text-anchor="middle" dominant-baseline="middle" fill="#1f2937">${escapeXml(p.name)}${p.rotated ? ' (90°)' : ''}</text>`
+        ? `<text x="${fmt(x + w / 2)}" y="${fmt(y + h / 2)}" font-size="10" text-anchor="middle" dominant-baseline="middle" fill="#1f2937">№${p.number} ${escapeXml(p.name)}${p.rotated ? ' (90°)' : ''}</text>`
         : ''
       return `<rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(w)}" height="${fmt(h)}" fill="${color}" stroke="#2563eb" stroke-width="1"/>${label}`
     }).join('')
@@ -152,7 +152,7 @@ export function boringMapSvg(parts: BoredPart[], opts: SvgMapOptions = {}): stri
     }).join('')
 
     const title = labels
-      ? `<text x="${fmt(ox + slotW / 2)}" y="15" font-size="11" font-weight="600" text-anchor="middle" fill="#0f172a">${escapeXml(part.name)} · ${part.width}×${part.height} мм · ${part.holes.length} отв. × ${part.quantity}</text>`
+      ? `<text x="${fmt(ox + slotW / 2)}" y="15" font-size="11" font-weight="600" text-anchor="middle" fill="#0f172a">№${part.numbers.join(', ')} ${escapeXml(part.name)} · ${part.width}×${part.height} мм · ${part.holes.length} отв. × ${part.quantity}</text>`
       : ''
     const legendTop = panelTop + panelH + BORING_LEGEND_GAP
     const legendSvg = legend.map((line, li) =>

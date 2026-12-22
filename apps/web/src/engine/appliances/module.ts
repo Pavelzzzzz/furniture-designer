@@ -16,7 +16,7 @@ import {
 export function applianceToModule(
   model: ApplianceModel,
   existing: readonly Module[] = [],
-): Omit<Module, 'id'> {
+): Omit<Module, 'id' | 'number'> {
   let rightEdge = 0
   for (const m of existing)
     rightEdge = Math.max(rightEdge, m.position.x + m.dimensions.width / 2)

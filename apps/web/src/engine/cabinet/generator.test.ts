@@ -6,6 +6,7 @@ import { generateAllParts, generateCabinetParts } from './generator'
 function makeModule(overrides: Partial<Module> = {}): Module {
   return {
     id: 'mod-1',
+    number: 1,
     type: 'cabinet',
     name: 'Тестовый модуль',
     position: { x: 0, y: 0, z: 0 },
@@ -110,6 +111,20 @@ describe('generateAllParts', () => {
 
   it('returns empty list for empty input', () => {
     expect(generateAllParts([], 'mat-1')).toEqual([])
+  })
+
+  it('проставляет глобальную нумерацию 1..N и привязку к модулю-владельцу', () => {
+    const modules = [
+      makeModule({ id: 'a', number: 1, type: 'base_cabinet' }),
+      makeModule({ id: 'b', number: 2, type: 'wall_cabinet' }),
+    ]
+    const parts = generateAllParts(modules, 'mat-1')
+    expect(parts.map(p => p.number)).toEqual(parts.map((_, i) => i + 1))
+    // Каждый детальный номер привязан к id модуля-источника
+    for (const p of parts) {
+      expect(['a', 'b']).toContain(p.moduleId)
+    }
+    expect(parts.filter(p => p.moduleId === 'a').length).toBe(parts.filter(p => p.moduleId === 'b').length)
   })
 
   it('generates parts for cargo, drawer unit and angled corner', () => {

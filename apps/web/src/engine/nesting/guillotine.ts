@@ -5,6 +5,8 @@ import type { Part } from '@/engine/model/project'
 export interface PlacedPart {
   partId: string
   name: string
+  /** Порядковый номер детали в проекте. */
+  number: number
   x: number
   y: number
   width: number
@@ -107,6 +109,7 @@ export function guillotineNest(
     currentSheet.parts.push({
       partId: part.id,
       name: part.name,
+      number: part.number,
       x: currentX,
       y: currentY,
       width: w,
