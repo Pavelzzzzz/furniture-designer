@@ -1,5 +1,6 @@
 import type { NestingAlgorithm } from './algorithms'
-import type { Part } from '@/stores/project'
+import type { NestingStrategy } from './strategy'
+import type { Part } from '@/engine/model/project'
 
 export interface PlacedPart {
   partId: string
@@ -30,6 +31,8 @@ export interface NestingResult {
  * Guillotine shelf-based nesting.
  * Sorts parts by height (desc), places left-to-right, top-to-bottom.
  */
+export type GuillotineSort = 'max-side' | 'area' | 'width'
+
 export function guillotineNest(
   parts: Part[],
   sheetWidth: number,
@@ -37,6 +40,7 @@ export function guillotineNest(
   kerf: number = 3,
   algorithm: NestingAlgorithm = 'guillotine',
   allowRotation: boolean = false,
+  sort: GuillotineSort = 'max-side',
 ): NestingResult {
   // Expand quantities
   const expanded: Array<{ part: Part, rotated: boolean }> = []
@@ -46,8 +50,12 @@ export function guillotineNest(
     }
   }
 
-  // Sort by height descending
+  // Sort: по умолчанию по большей стороне, варианты — по площади/ширине.
   expanded.sort((a, b) => {
+    if (sort === 'area')
+      return b.part.width * b.part.height - a.part.width * a.part.height
+    if (sort === 'width')
+      return b.part.width - a.part.width
     const hA = Math.max(a.part.height, a.part.width)
     const hB = Math.max(b.part.height, b.part.width)
     return hB - hA
@@ -129,5 +137,38 @@ export function guillotineNest(
     totalSheets: sheets.length,
     averageUtilization: totalSheetArea > 0 ? (totalPartArea / totalSheetArea) * 100 : 0,
     algorithm,
+  }
+}
+
+/** Стратегия гильотинного (полочного) раскроя для реестра. */
+export const guillotineStrategy: NestingStrategy = {
+  id: 'guillotine',
+  nest: input => guillotineNest(
+    input.parts,
+    input.sheetWidth,
+    input.sheetHeight,
+    input.kerf,
+    'guillotine',
+    input.allowRotation,
+    'max-side',
+  ),
+}
+
+/** Вариант гильотинной стратегии с другим порядком деталей. */
+export function createGuillotineVariantStrategy(
+  id: NestingAlgorithm,
+  sort: GuillotineSort,
+): NestingStrategy {
+  return {
+    id,
+    nest: input => guillotineNest(
+      input.parts,
+      input.sheetWidth,
+      input.sheetHeight,
+      input.kerf,
+      id,
+      input.allowRotation,
+      sort,
+    ),
   }
 }

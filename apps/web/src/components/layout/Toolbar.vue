@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useCloudStore } from '@/stores/cloud'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
@@ -8,6 +9,8 @@ const projectStore = useProjectStore()
 const cloudStore = useCloudStore()
 const uiStore = useUIStore()
 const kbStore = useKbStore()
+const catalog = kbStore.catalog
+const hardwareCount = computed(() => catalog.hardware().length)
 
 async function save() {
   const ok = await cloudStore.saveCurrentProject()
@@ -60,7 +63,7 @@ function generate() {
     <div class="toolbar-group toolbar-meta">
       <span class="chip">Модулей: {{ projectStore.modules.length }}</span>
       <span class="chip">Деталей: {{ projectStore.parts.length }}</span>
-      <span class="chip">Фурнитуры: {{ kbStore.engineHardware.length }}</span>
+      <span class="chip">Фурнитуры: {{ hardwareCount }}</span>
     </div>
 
     <div class="toolbar-group">

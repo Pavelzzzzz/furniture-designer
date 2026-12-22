@@ -1,5 +1,5 @@
+import type { Material } from '@/engine/model/project'
 import type { CurrencyCode } from '@/engine/pricing/currency'
-import type { Material } from '@/stores/project'
 import { supplierCurrency } from '@/engine/pricing/suppliers'
 
 /** Catalog section (SPEC.md 3.5: ЛДСП / МДФ / фасады / кромка / столешницы). */

@@ -43,6 +43,15 @@ function onKeyDown(e: KeyboardEvent) {
     projectStore.redo()
     return
   }
+  if (mod && key === 'a') {
+    e.preventDefault()
+    projectStore.selectAllModules()
+    return
+  }
+  if (key === 'escape' && projectStore.selectedModuleIds.length > 0) {
+    projectStore.clearSelection()
+    return
+  }
 
   const id = projectStore.currentModuleId
   if (!id)
@@ -50,6 +59,10 @@ function onKeyDown(e: KeyboardEvent) {
 
   if (key === 'delete' || key === 'backspace') {
     e.preventDefault()
+    if (projectStore.selectedModuleIds.length > 0) {
+      projectStore.deleteSelected()
+      return
+    }
     projectStore.deleteModule(id)
     projectStore.setCurrentModule(null)
     return
@@ -66,6 +79,19 @@ function onKeyDown(e: KeyboardEvent) {
   if (!d)
     return
   e.preventDefault()
+  const sel = projectStore.selectedModuleIds
+  if (sel.length > 1) {
+    // Групповой сдвиг: одно действие undo на всё выделение.
+    const items = sel
+      .map(sid => projectStore.modules.find(m => m.id === sid))
+      .filter((m): m is NonNullable<typeof m> => !!m)
+      .map(m => ({
+        id: m.id,
+        position: { x: m.position.x + d.x, y: m.position.y, z: m.position.z + d.z },
+      }))
+    projectStore.moveModules(items, 'nudge')
+    return
+  }
   const mod2 = projectStore.modules.find(m => m.id === id)
   if (mod2) {
     projectStore.moveModule(id, {

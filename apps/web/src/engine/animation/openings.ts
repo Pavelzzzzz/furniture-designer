@@ -1,5 +1,5 @@
 import type { VisualBox } from '@/engine/cabinet/visuals'
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
 import { doorTypeOf } from '@/engine/cabinet/presets'
 import { buildModuleVisuals } from '@/engine/cabinet/visuals'
 import { paramNum } from '@/utils/params'

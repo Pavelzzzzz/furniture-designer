@@ -7,10 +7,11 @@ import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
 const kbStore = useKbStore()
+const catalog = kbStore.catalog
 
 // Каталог фурнитуры — из базы знаний (backend), не из проекта.
 const grouped = computed(() =>
-  selectAllHardware(projectStore.modules, kbStore.engineHardware),
+  selectAllHardware(projectStore.modules, catalog.hardware()),
 )
 
 const byBrand = computed(() => {

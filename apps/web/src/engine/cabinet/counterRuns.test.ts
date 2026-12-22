@@ -1,4 +1,4 @@
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
 import { describe, expect, it } from 'vitest'
 import { buildCounterRuns, modulesInCounterRuns } from './counterRuns'
 import { counterSlabThickness } from './visuals'

@@ -1,3 +1,11 @@
+import type {
+  HardwareItem,
+  Material,
+  Module,
+  Part,
+  PurchaseVariants,
+  ServiceRates,
+} from '@/engine/model/project'
 /**
  * Фаза 1: смета производства — DTO, сборка запроса и локальный офлайн-расчёт.
  *
@@ -11,14 +19,6 @@
  * (material.pricePerSheet, hardware item.price, settings.serviceRates).
  */
 import type { CurrencyCode, ExchangeRates } from '@/engine/pricing/currency'
-import type {
-  HardwareItem,
-  Material,
-  Module,
-  Part,
-  PurchaseVariants,
-  ServiceRates,
-} from '@/stores/project'
 import {
   applianceById,
   applianceCategoryKey,

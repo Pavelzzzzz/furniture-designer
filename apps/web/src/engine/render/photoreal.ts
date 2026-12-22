@@ -1,5 +1,5 @@
 import type { VisualRole } from '@/engine/cabinet/visuals'
-import type { Material } from '@/stores/project'
+import type { Material } from '@/engine/model/project'
 
 /**
  * PBR-параметры отрисовки одной роли панели в фотореалистичном режиме:
