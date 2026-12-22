@@ -41,7 +41,7 @@ export function toEngineAppliance(a: KbAppliance): ApplianceModel {
     storeName: o.storeName ?? '',
     url: o.url ?? '',
     price: o.price ?? 0,
-    currency: 'BYN',
+    currency: o.currency ?? 'BYN',
   }))
   return {
     id: a.id,

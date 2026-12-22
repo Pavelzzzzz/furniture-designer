@@ -15,6 +15,8 @@ import type {
   ApplianceOffer,
   ApplianceStoreId,
 } from './catalog'
+import type { CurrencyCode } from '@/engine/pricing/currency'
+import { isCurrencyCode } from '@/engine/pricing/currency'
 
 export class ImportError extends Error {
   constructor(message: string) {
@@ -304,11 +306,14 @@ function offersFromProduct(
     if (price <= 0)
       continue
     const url = textOf(o.url) || pageUrl
+    const currency: CurrencyCode = isCurrencyCode(o.priceCurrency)
+      ? o.priceCurrency
+      : 'BYN'
     offers.push({
       storeId,
       storeName: STORE_NAMES[storeId],
       price,
-      currency: 'BYN',
+      currency,
       url,
     })
   }

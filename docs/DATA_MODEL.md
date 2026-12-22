@@ -349,13 +349,13 @@ Hettich Quadro V6 (`['drawer']`), конфирмат `CONF-7x50` и эксцен
 
 ### 4.2 `003_pricing.sql`
 
-**`suppliers`**: `id TEXT PK`, `name TEXT NOT NULL`, `kind TEXT CHECK IN ('material','hardware','service')`, `currency TEXT CHECK IN ('BYN','RUB','USD','EUR')`, `contact TEXT`, `note TEXT`.
+**`suppliers`**: `id TEXT PK`, `name TEXT NOT NULL`, `kind TEXT CHECK IN ('material','hardware','service')`, `currency currency_code NOT NULL` (до 007 — `TEXT CHECK IN ('BYN','RUB','USD','EUR')`), `contact TEXT`, `note TEXT`.
 
-**`material_prices`**: `id BIGSERIAL PK`, `supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE`, `article TEXT`, `name TEXT NOT NULL`, `thickness_mm DOUBLE PRECISION NOT NULL DEFAULT 16`, `price DOUBLE PRECISION NOT NULL CHECK (price >= 0)`, `currency` (тот же CHECK), `unit TEXT NOT NULL DEFAULT 'sheet'` (`sheet | m2`), `note TEXT`. Индексы по `supplier_id`, `article`.
+**`material_prices`**: `id BIGSERIAL PK`, `supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE`, `article TEXT`, `name TEXT NOT NULL`, `type TEXT NOT NULL CHECK IN ('ldsp','mdf','acrylic','glass','edge','countertop')` (добавлен 007), `thickness_mm DOUBLE PRECISION NOT NULL DEFAULT 16`, `price DOUBLE PRECISION NOT NULL CHECK (price >= 0)`, `currency currency_code NOT NULL`, `unit TEXT NOT NULL DEFAULT 'sheet'` (`sheet | m2`), `note TEXT`, `kb_material_id TEXT REFERENCES kb_materials(id) ON DELETE SET NULL` (007). Индексы: `supplier_id`, `article`, `(supplier_id, type, article)`, частичный уникальный `material_prices_kb_material_uidx (kb_material_id) WHERE kb_material_id IS NOT NULL`.
 
-**`hardware_prices`**: `id BIGSERIAL PK`, `supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE`, `article TEXT`, `name TEXT NOT NULL`, `category TEXT NOT NULL` (`hinge | drawer_slide | lift_system | ... | appliance:<id>`), `price >= 0`, `currency` (CHECK), `unit TEXT NOT NULL DEFAULT 'piece'`, `note TEXT`. Индексы по `supplier_id`, `article`. В 004 добавлен уникальный индекс `hardware_prices_supplier_article_category (supplier_id, article, category)` для идемпотентного сидирования.
+**`hardware_prices`**: `id BIGSERIAL PK`, `supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE`, `article TEXT`, `name TEXT NOT NULL`, `category TEXT NOT NULL` (`hinge | drawer_slide | lift_system | ... | appliance:<id>`), `price >= 0`, `currency currency_code NOT NULL`, `unit TEXT NOT NULL DEFAULT 'piece'`, `note TEXT`. Индексы по `supplier_id`, `article`. В 004 добавлен уникальный индекс `hardware_prices_supplier_article_category (supplier_id, article, category)` для идемпотентного сидирования.
 
-**`service_rates`**: `id BIGSERIAL PK`, `supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE`, `service TEXT NOT NULL CHECK IN ('cutting','edge_banding','boring')`, `unit TEXT NOT NULL` (`m2 | m | hole`), `price >= 0`, `currency` (CHECK), `note TEXT`. Индекс по `supplier_id`.
+**`service_rates`**: `id BIGSERIAL PK`, `supplier_id TEXT NOT NULL REFERENCES suppliers(id) ON DELETE CASCADE`, `service TEXT NOT NULL CHECK IN ('cutting','edge_banding','boring')`, `unit TEXT NOT NULL` (`m2 | m | hole`), `price >= 0`, `currency currency_code NOT NULL`, `note TEXT`. Индекс по `supplier_id`.
 
 Seed (стартовые редактируемые оценки):
 - поставщики материалов: `egger`, `kronospan`, `lamarty`, `swisspan`;
@@ -375,9 +375,9 @@ Seed (стартовые редактируемые оценки):
 - категория строки — `appliance:<modelId>` (`appliance:samsung-rb34t602eww`,
   `appliance:bosch-hbf014br0m` и т. д.).
 
-> **Важно:** на момент написания документации мойки (`sink`, 3 модели в
-> каталоге фронтенда) есть в `APPLIANCE_CATALOG`, но их цены в
-> `004_appliances.sql` не засеяны. Для строк `appliance:franke-amf-7845-1b`
+> **Важно:** мойки (`sink`, 3 модели в `APPLIANCE_CATALOG`) не засеяны в
+> `004_appliances.sql`; после 007 каталог техники и её предложения живут в
+> `kb_appliances`/`kb_appliance_offers`, а `hardware_prices` остаётся прайс-листом. Для строк `appliance:franke-amf-7845-1b`
 > и т. п. бэкенд вернёт пустой `variants` и `best_total = 0`, тогда как
 > локальный fallback использует предложения из каталога. Добавление цен —
 > отдельной новой миграцией.
@@ -418,6 +418,21 @@ WHERE oauth_provider IS NOT NULL AND oauth_id IS NOT NULL`.
 `consume_state` атомарно удаляет запись (`DELETE ... RETURNING`), поэтому
 state одноразовый. Просроченные состояния чистятся при создании нового.
 
+### 4.5 `006_knowledge_base.sql` и `007_db_normalization.sql`
+
+**`006_knowledge_base.sql`** добавила каталоги базы знаний и роль администратора:
+- `users.is_admin BOOLEAN NOT NULL DEFAULT FALSE`;
+- `kb_materials` (`id TEXT PK`, `section`, `name`, `type`, `thickness_mm`, `color`, `sheet_width_mm`, `sheet_height_mm`, `vendor`, `supplier_id`, `decor_code`, `sort_order`) — сиды 28 материалов; в 006 хранила `price_per_sheet`/`currency`, удалённые в 007;
+- `kb_appliances` (`id TEXT PK`, `category`, `brand`, `model`, `name`, `width_mm`, `height_mm`, `depth_mm`, `finish`, `energy_class`, `power_w`, `features TEXT[]`, `elevation_mm`, `sort_order`) — сиды 15 моделей; в 006 хранила `offers JSONB`, вынесенные в 007;
+- `kb_hardware` (`id TEXT PK`, `name`, `category`, `brand`, `article`, `specs JSONB`, `price`, `currency`, `compatible_with TEXT[]`, `sort_order`);
+- `kb_module_presets` (`type TEXT PK`, `label`, `icon`, `width_mm`, `height_mm`, `depth_mm`, `elevation_mm`, `parameters JSONB`, `sort_order`).
+
+**`007_db_normalization.sql`** нормализует цены, валюты и предложения техники:
+- **`currency_code`** — PostgreSQL ENUM (`BYN`, `RUB`, `USD`, `EUR`); колонки валют в `suppliers`, `material_prices`, `hardware_prices`, `service_rates`, `kb_hardware` переведены на него (Rust-тип `Currency` в `models.rs`);
+- **цены материалов** — единственный источник `material_prices`; `kb_materials.price_per_sheet` и `kb_materials.currency` удалены. Цена каталога проецируется в API через `material_prices.kb_material_id` (`price_per_sheet`, `currency` остаются в JSON-ответе `GET /api/kb/materials`); при upsert материала цена пишется в связанную строку `material_prices` (сопоставление/переиспользование по `supplier_id, type, article, thickness_mm`, `unit = 'sheet'`), `NULL` — отвязывает строку (`ON DELETE SET NULL`, `kb_material_id = NULL`);
+- **поставщики каталога**: `material_prices.type` добавлен для сопоставления; в `suppliers` добавлены 7 производителей из `vendor` (`gardena`, `salavatsteklo`, `okonorm`, `rehau`, `papco`, `caesarstone`, `laplamell`), `kb_materials.supplier_id` заполнен и получил FK `REFERENCES suppliers(id) ON DELETE SET NULL`; существующие строки `material_prices` приоритетнее цен каталога при переносе;
+- **предложения техники** — таблица `kb_appliance_offers` (`id BIGSERIAL PK`, `appliance_id TEXT NOT NULL REFERENCES kb_appliances(id) ON DELETE CASCADE`, `store_id`, `store_name`, `url`, `price DOUBLE PRECISION CHECK (price IS NULL OR price >= 0)`, `currency currency_code`, `sort_order INTEGER NOT NULL DEFAULT 0`), индекс `(appliance_id, sort_order, id)`; данные перенесены из JSONB `kb_appliances.offers`, колонка `offers` удалена. `GET /api/kb/appliances` собирает `offers` из таблицы, `PUT` заменяет их в транзакции, удаление техники каскадно удаляет предложения.
+
 ## 5. Контрактные DTO (бэкенд ↔ фронтенд)
 
 DTO продублированы в `backend/src/models.rs` (serde, snake_case по умолчанию)
@@ -444,7 +459,7 @@ DTO продублированы в `backend/src/models.rs` (serde, snake_case �
 ```ts
 interface PriceBookDto {
   suppliers: SupplierDto[] // id, name, kind, currency, contact?, note?
-  material_prices: MaterialPriceDto[] // id, supplier_id, article?, name, thickness_mm, price, currency, unit, note?
+  material_prices: MaterialPriceDto[] // id, supplier_id, article?, name, type, thickness_mm, price, currency, unit, note?
   hardware_prices: HardwarePriceDto[] // id, supplier_id, article?, name, category, price, currency, unit, note?
   service_rates: ServiceRateDto[] // id, supplier_id, service, unit, price, currency, note?
 }

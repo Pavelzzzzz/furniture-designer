@@ -24,10 +24,11 @@ SET supplier_id = 'laplamell', decor_code = 'TOP-CER-12'
 WHERE id = 'cat-top-ceramic-12';
 
 -- Цены столешниц: лист 3000×600 / 3200×600, толщина совпадает с каталогом.
-INSERT INTO material_prices (supplier_id, article, name, thickness_mm, price, currency, unit, note) VALUES
-    ('egger', 'TOP-PF-WHITE-38', 'Столешница постформинг 38мм белая', 38, 70, 'EUR', 'sheet', 'Стартовое значение: дилер lakfiol.by, уточнить'),
-    ('lamarty', 'TOP-PF-WHITE-38', 'Столешница постформинг 38мм белая', 38, 235, 'BYN', 'sheet', 'Стартовое значение, уточнить'),
-    ('caesarstone', 'TOP-QZ-GREY-20', 'Столешница кварц 20мм серая', 20, 740, 'BYN', 'sheet', 'Стартовое значение, уточнить'),
-    ('technistone', 'TOP-QZ-GREY-20', 'Столешница кварц 20мм серая', 20, 795, 'BYN', 'sheet', 'Стартовое значение, уточнить'),
-    ('laplamell', 'TOP-CER-12', 'Керамическая столешница 12мм', 12, 590, 'BYN', 'sheet', 'Стартовое значение, уточнить'),
-    ('kerama-marazzi', 'TOP-CER-12', 'Керамическая столешница 12мм', 12, 640, 'BYN', 'sheet', 'Стартовое значение, уточнить');
+-- После 007_db_normalization колонка `type` в material_prices обязательна.
+INSERT INTO material_prices (supplier_id, type, article, name, thickness_mm, price, currency, unit, note) VALUES
+    ('egger', 'countertop', 'TOP-PF-WHITE-38', 'Столешница постформинг 38мм белая', 38, 70, 'EUR', 'sheet', 'Стартовое значение: дилер lakfiol.by, уточнить'),
+    ('lamarty', 'countertop', 'TOP-PF-WHITE-38', 'Столешница постформинг 38мм белая', 38, 235, 'BYN', 'sheet', 'Стартовое значение, уточнить'),
+    ('caesarstone', 'countertop', 'TOP-QZ-GREY-20', 'Столешница кварц 20мм серая', 20, 740, 'BYN', 'sheet', 'Стартовое значение, уточнить'),
+    ('technistone', 'countertop', 'TOP-QZ-GREY-20', 'Столешница кварц 20мм серая', 20, 795, 'BYN', 'sheet', 'Стартовое значение, уточнить'),
+    ('laplamell', 'countertop', 'TOP-CER-12', 'Керамическая столешница 12мм', 12, 590, 'BYN', 'sheet', 'Стартовое значение, уточнить'),
+    ('kerama-marazzi', 'countertop', 'TOP-CER-12', 'Керамическая столешница 12мм', 12, 640, 'BYN', 'sheet', 'Стартовое значение, уточнить');
