@@ -1,0 +1,321 @@
+import type { CurrencyCode, ExchangeRates } from '@/engine/pricing/currency'
+import {
+  DEFAULT_EXCHANGE_RATES,
+  sanitizeCurrency,
+  sanitizeExchangeRates,
+} from '@/engine/pricing/currency'
+import { supplierCurrency } from '@/engine/pricing/suppliers'
+
+export interface Material {
+  id: string
+  name: string
+  type: 'ldsp' | 'mdf' | 'acrylic' | 'glass' | 'edge' | 'countertop'
+  thickness: number // mm
+  textureUrl?: string
+  color?: string
+  pricePerSheet?: number // in the supplier's currency (see priceCurrency)
+  priceCurrency?: CurrencyCode // currency pricePerSheet is stored in; defaults to project currency
+  sheetSize?: { width: number, height: number } // mm
+  vendor?: string
+  supplierId?: string
+  decorCode?: string
+}
+
+export interface HardwareItem {
+  id: string
+  name: string
+  category:
+    | 'hinge'
+    | 'drawer_slide'
+    | 'lift_system'
+    | 'sliding_door'
+    | 'leg'
+    | 'connector'
+    | 'handle'
+  brand: 'blum' | 'hettich' | 'gtv' | 'boyard' | 'generic'
+  article: string
+  specs: Record<string, string | number | boolean>
+  price?: number // in the supplier's currency (see priceCurrency)
+  priceCurrency?: CurrencyCode // defaults to the brand's supplier currency
+  compatibleWith: string[] // module types
+}
+
+/**
+ * Ставки услуг (BYN) для локального офлайн-расчёта сметы без бэкенда.
+ * Синхронизированы со seed бэкенда (proraspil): 0,9 BYN/м², 1,5 BYN/п.м, 0,5 BYN/отв.
+ */
+export interface ServiceRates {
+  cutting: number // распил, BYN/м²
+  edgeBanding: number // кромка ПВХ, BYN/п.м
+  boring: number // присадка, BYN/отверстие
+}
+
+export const DEFAULT_SERVICE_RATES: ServiceRates = {
+  cutting: 0.9,
+  edgeBanding: 1.5,
+  boring: 0.5,
+}
+
+/**
+ * Выбор поставщика закупки по строкам сметы: ключ строки -> supplier_id.
+ * Пустой Record = используется лучший (дешевый) вариант бэкенда.
+ */
+export interface PurchaseVariants {
+  materials: Record<string, string>
+  hardware: Record<string, string>
+  services: Record<string, string>
+}
+
+export function emptyPurchaseVariants(): PurchaseVariants {
+  return { materials: {}, hardware: {}, services: {} }
+}
+
+function sanitizeStringMap(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof v === 'string' && k && v)
+        out[k] = v
+    }
+  }
+  return out
+}
+
+function sanitizePurchaseVariants(raw: unknown): PurchaseVariants {
+  const r = (raw && typeof raw === 'object') ? raw as Record<string, unknown> : {}
+  return {
+    materials: sanitizeStringMap(r.materials),
+    hardware: sanitizeStringMap(r.hardware),
+    services: sanitizeStringMap(r.services),
+  }
+}
+
+function sanitizeServiceRates(raw: unknown): ServiceRates {
+  const r = (raw && typeof raw === 'object') ? raw as Record<string, unknown> : {}
+  const num = (v: unknown, fallback: number) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback
+  return {
+    cutting: num(r.cutting, DEFAULT_SERVICE_RATES.cutting),
+    edgeBanding: num(r.edgeBanding, DEFAULT_SERVICE_RATES.edgeBanding),
+    boring: num(r.boring, DEFAULT_SERVICE_RATES.boring),
+  }
+}
+
+export interface Part {
+  id: string
+  name: string
+  width: number
+  height: number
+  depth: number // thickness
+  materialId: string
+  quantity: number
+  edgeBanding: { top: boolean, right: boolean, bottom: boolean, left: boolean }
+  grainDirection: 'horizontal' | 'vertical' | 'none'
+  metadata?: Record<string, unknown>
+}
+
+/**
+ * Панель произвольного модуля (конструктор): плита в локальных координатах
+ * модуля. Начало — левый нижний задний угол габаритного короба; ось Z
+ * направлена к зрителю (перед модуля). Наименьший из размеров sx/sy/sz —
+ * толщина плиты, два других — размеры плоскости раскроя.
+ */
+export interface PanelDef {
+  id: string
+  name: string
+  /** Минимальный угол панели в мм от начала координат модуля. */
+  x: number
+  y: number
+  z: number
+  /** Габариты вдоль осей X/Y/Z в мм (один из них — толщина). */
+  sx: number
+  sy: number
+  sz: number
+}
+
+export interface Module {
+  id: string
+  type:
+    | 'cabinet'
+    | 'wall_cabinet'
+    | 'base_cabinet'
+    | 'corner_cabinet'
+    | 'corner_angled'
+    | 'drawer'
+    | 'drawer_unit'
+    | 'cargo'
+    | 'shelf'
+    | 'door_swing'
+    | 'door_sliding'
+    | 'appliance'
+    | 'custom'
+  name: string
+  position: { x: number, y: number, z: number }
+  rotation: { x: number, y: number, z: number }
+  dimensions: { width: number, height: number, depth: number }
+  parameters: Record<string, number | string | boolean>
+  /** Панели модуля типа 'custom' (конструктор); у остальных типов нет. */
+  panels?: PanelDef[]
+  children: string[] // child module IDs
+  parentId?: string
+}
+
+export interface Project {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  currency: CurrencyCode
+  exchangeRates: ExchangeRates
+  modules: Module[]
+  materials: Material[]
+  /**
+   * Legacy-поле: источник фурнитуры — база знаний (kbStore.engineHardware).
+   * Держится пустым, сохраняется только для совместимости облачных проектов.
+   */
+  hardware: HardwareItem[]
+  parts: Part[]
+  settings: {
+    defaultMaterialId: string
+    edgeBandingThickness: number
+    sawKerf: number
+    grainDirection: 'horizontal' | 'vertical'
+    /** Ставки услуг для локального офлайн-расчёта сметы (BYN). */
+    serviceRates: ServiceRates
+  }
+  /** Выбор поставщиков по строкам сметы (пусто = лучший вариант). */
+  purchaseVariants: PurchaseVariants
+  /** Server-side project id when linked with the cloud (manual sync). */
+  cloudId?: string
+}
+
+/** Стартовые материалы нового проекта (локальный набор по умолчанию). */
+export function defaultProjectMaterials(): Material[] {
+  return [
+    {
+      id: 'ldsp-16-white',
+      name: 'ЛДСП 16мм Белый',
+      type: 'ldsp',
+      thickness: 16,
+      color: '#ffffff',
+      pricePerSheet: 1200,
+      priceCurrency: supplierCurrency('egger'),
+      sheetSize: { width: 2800, height: 2070 },
+      vendor: 'EGGER',
+      supplierId: 'egger',
+      decorCode: 'W980',
+    },
+    {
+      id: 'ldsp-18-oak',
+      name: 'ЛДСП 18мм Дуб натуральный',
+      type: 'ldsp',
+      thickness: 18,
+      color: '#d4a574',
+      pricePerSheet: 1450,
+      priceCurrency: supplierCurrency('kronospan'),
+      sheetSize: { width: 2800, height: 2070 },
+      vendor: 'Kronospan',
+      supplierId: 'kronospan',
+      decorCode: 'D01',
+    },
+    {
+      id: 'mdf-16-paint',
+      name: 'МДФ 16мм под покраску',
+      type: 'mdf',
+      thickness: 16,
+      color: '#f5f0e8',
+      pricePerSheet: 1800,
+      priceCurrency: 'BYN',
+      sheetSize: { width: 2800, height: 2070 },
+    },
+    {
+      id: 'edge-white-08',
+      name: 'Кромка ПВХ 0.8мм Белая',
+      type: 'edge',
+      thickness: 0.8,
+      color: '#ffffff',
+      pricePerSheet: 50,
+      priceCurrency: 'BYN',
+    },
+    {
+      id: 'edge-oak-08',
+      name: 'Кромка ПВХ 0.8мм Дуб',
+      type: 'edge',
+      thickness: 0.8,
+      color: '#d4a574',
+      pricePerSheet: 55,
+      priceCurrency: 'BYN',
+    },
+  ]
+}
+
+/** Новый пустой проект с дефолтными настройками. */
+export function createEmptyProject(): Project {
+  return {
+    id: crypto.randomUUID(),
+    name: 'Новый проект',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    currency: 'BYN',
+    exchangeRates: { ...DEFAULT_EXCHANGE_RATES },
+    modules: [],
+    materials: defaultProjectMaterials(),
+    hardware: [],
+    parts: [],
+    settings: {
+      defaultMaterialId: '',
+      edgeBandingThickness: 0.8,
+      sawKerf: 3,
+      grainDirection: 'vertical',
+      serviceRates: { ...DEFAULT_SERVICE_RATES },
+    },
+    purchaseVariants: emptyPurchaseVariants(),
+  }
+}
+
+/** Validate an arbitrary parsed JSON value and normalize it into a Project. */
+export function sanitizeProject(raw: unknown): Project | null {
+  if (typeof raw !== 'object' || raw === null)
+    return null
+  const r = raw as Record<string, unknown>
+  if (!Array.isArray(r.modules) || !Array.isArray(r.materials))
+    return null
+  if (!Array.isArray(r.hardware) || !Array.isArray(r.parts))
+    return null
+  const settings = (
+    typeof r.settings === 'object' && r.settings !== null ? r.settings : {}
+  ) as Record<string, unknown>
+  const project: Project = {
+    id: typeof r.id === 'string' ? r.id : crypto.randomUUID(),
+    name: typeof r.name === 'string' ? r.name : 'Новый проект',
+    createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(),
+    updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : Date.now(),
+    currency: sanitizeCurrency(r.currency),
+    exchangeRates: sanitizeExchangeRates(r.exchangeRates),
+    modules: r.modules as Module[],
+    materials: r.materials as Material[],
+    hardware: r.hardware as HardwareItem[],
+    parts: r.parts as Part[],
+    settings: {
+      defaultMaterialId:
+        typeof settings.defaultMaterialId === 'string'
+          ? settings.defaultMaterialId
+          : '',
+      edgeBandingThickness:
+        typeof settings.edgeBandingThickness === 'number'
+          ? settings.edgeBandingThickness
+          : 0.8,
+      sawKerf: typeof settings.sawKerf === 'number' ? settings.sawKerf : 3,
+      grainDirection:
+        settings.grainDirection === 'horizontal'
+        || settings.grainDirection === 'vertical'
+          ? settings.grainDirection
+          : 'vertical',
+      serviceRates: sanitizeServiceRates(settings.serviceRates),
+    },
+    purchaseVariants: sanitizePurchaseVariants(r.purchaseVariants),
+  }
+  if (typeof r.cloudId === 'string' && r.cloudId)
+    project.cloudId = r.cloudId
+  return project
+}

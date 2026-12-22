@@ -36,7 +36,7 @@
 flowchart LR
   subgraph Browser[Браузер]
     UI[Vue 3 SPA<br/>views + components]
-    Stores[Pinia stores<br/>project, cloud, pricing, appliances, animation, ui]
+    Stores[Pinia stores<br/>project/, kb, pricing, standards,<br/>cloud, appliances, animation, ui]
     Engine[engine/**<br/>чистые расчёты]
     LS[(localStorage)]
     PWA[Service Worker<br/>vite-plugin-pwa]
@@ -84,11 +84,15 @@ apps/web/src/
 ├── components/
 │   ├── layout/             # Sidebar, Canvas3D, Plan2D, панели вкладок, модалки, AppHeader, Toolbar
 │   └── feedback/           # ToastContainer
-├── stores/                 # Pinia: project, cloud, pricing, appliances, animation, ui
+├── stores/                 # Pinia: project/ (срезы history/modules/selection), kb, pricing,
+│                           #   standards, cloud, appliances, animation, ui
 ├── engine/
+│   ├── model/project.ts    # чистая доменная модель Project/Module/Material/Part, дефолты, sanitize
+│   ├── catalog/            # порт CatalogProvider + адаптеры kbBackend/staticFixtures
+│   ├── standards/          # порт StandardsProvider (нормы конструктива/эргономики) + адаптеры
 │   ├── cabinet/            # пресеты, генератор деталей, custom-панели, визуалы
 │   ├── hardware/           # автоподбор фурнитуры
-│   ├── nesting/            # алгоритмы раскроя (фактически guillotine)
+│   ├── nesting/            # реестр стратегий и алгоритмы раскроя (guillotine/MaxRects/Skyline)
 │   ├── boring.ts           # присадка (32-я система, чашки петель)
 │   ├── structural.ts       # план крепежа, нормы полок, замечания
 │   ├── ergonomics.ts       # рабочая поверхность, проходы, коллизии
@@ -97,7 +101,7 @@ apps/web/src/
 │   ├── materials/          # каталог материалов
 │   ├── pricing/            # валюты, поставщики, DTO и локальная смета
 │   ├── export/             # CSV/DXF/JSON, GLB, PDF-инструкция
-│   ├── render/             # PBR-параметры, процедурные текстуры
+│   ├── render/             # стратегии режимов, реестр постобработки, PBR-параметры, текстуры
 │   ├── plan/               # проекция модулей в план/фасад/разрез
 │   ├── viz/                # SVG-карты раскроя и присадки (чистые строки)
 │   ├── assembly.ts         # изометрические схемы сборки (SVG)
@@ -134,18 +138,25 @@ apps/web/src/
 
 | Стор | Файл | Ответственность |
 |---|---|---|
-| `project` | `stores/project.ts` | Канонический `Project`: модули, материалы, фурнитура, детали, настройки, валюта, выбор поставщиков. Undo/redo, sanitize/import/export, `generateParts`. |
+| `project` | `stores/project/index.ts` (+ срезы `history.ts`, `modules.ts`, `selection.ts`) | Канонический `Project`: модули, материалы, детали, настройки, валюта, выбор поставщиков. Undo/redo, import/export, `generateParts`. Типы/дефолты/sanitize — в `engine/model/project.ts`. |
 | `cloud` | `stores/cloud.ts` | Сессия пользователя и `apiBase` (`localStorage` `furniture-cloud`), регистрация/подтверждение/сброс пароля/вход, OAuth, список облачных проектов, автосейв (`scheduleAutosave`) и ручные save/load/delete. |
-| `kb` | `stores/kb.ts` | Каталоги базы знаний (`GET /api/kb/*`): материалы, техника, фурнитура, пресеты модулей; raw-DTO + computed engine-списки, `load()` без fallback, error-баннер с «Повторить». |
-| `pricing` | `stores/pricing.ts` | Прайс-бук (`GET /api/prices`) и смета (`POST /api/quote`, без локального fallback — ошибка возвращается UI), итоги `totals`. |
+| `kb` | `stores/kb.ts` | Каталоги базы знаний (`GET /api/kb/*`): raw-DTO и порт `catalog: CatalogProvider` (маппинг/сортировка в типы движка); `load()` без fallback, error-баннер с «Повторить», админ-CRUD. |
+| `pricing` | `stores/pricing.ts` | Прайс-бук (`GET /api/prices`) и смета (`POST /api/quote`, без локального fallback — ошибка возвращается UI), итоги `totals`; фурнитура для запроса — из `kb.catalog.hardware()`. |
+| `standards` | `stores/standards.ts` | Активный `StandardsProvider` (сейчас `STATIC_STANDARDS_PROVIDER`); `structural`/`ergonomics` для панелей и проверок; `setProvider` под будущий KB-адаптер. |
 | `appliances` | `stores/appliances.ts` | Реактивное зеркало реестра импортированных моделей техники; `importFromUrl`, `removeImported`, `clearImported`. |
 | `animation` | `stores/animation.ts` | Зарегистрированные `OpeningSpec`, целевые (`targets`) и живые (`values`) доли открытия 0..1. |
 | `ui` | `stores/ui.ts` | Видимость toolbar/sidebar, активные вкладки, тема (`theme`), тосты, открытая модалка схемы сборки. |
 
+Срезы стора проекта: `history.ts` (реактивная undo/redo-история, лимит 100,
+склейка жестов по тегу в окне 800 мс), `modules.ts` (immutable-добавление/
+обновление/рекурсивное удаление, глубокая копия снимков), `selection.ts`
+(текущий выбранный модуль; база для будущего множественного выделения).
+`useProjectStore` реэкспортирует доменные типы и `DEFAULT_SERVICE_RATES` для
+совместимости.
+
 Хранение проекта: автосейв в облако при авторизации (debounce в `stores/cloud.ts`);
 ключ `localStorage['furniture-project']` больше не пишется — legacy-проект
-мигрирует при входе. Undo/redo хранит только снимки массива `modules`
-(лимит 100 шагов, склейка однотипных жестов по тегу в окне 800 мс).
+мигрирует при входе. Undo/redo хранит только снимки массива `modules`.
 
 ### 3.3 Вкладки сайдбара и компоненты
 
@@ -158,14 +169,18 @@ apps/web/src/
 
 - `EditorView` собирает `Canvas3D` + `Plan2D` + `Toolbar` + `Sidebar`;
   панель переключается между 3D и 2D-видом.
-- `ModulePalette` добавляет пресеты через `MODULE_PRESETS`; кнопка «Техника»
-  (`palette-add-appliance`) добавляет духовой шкаф по умолчанию, полный каталог —
-  на вкладке «Техника».
+- `ModulePalette` показывает пресеты через `kb.catalog.presets()` (backend
+  `/api/kb/presets`), для неизвестных/legacy-типов дерево/палитра берут
+  статическую мета-подсказку `modulePreset`; кнопка «Техника»
+  (`palette-add-appliance`) добавляет духовой шкаф по умолчанию из
+  `catalog.appliances()`, полный каталог — на вкладке «Техника».
 - `Canvas3D.vue` — императивная Three.js-сцена: рендер по требованию
   (`needsRender`), `OrbitControls` с затуханием, окружение `RoomEnvironment`
   через PMREM, режимы `solid` (`render-mode-toggle`: «Схема») / `photoreal`
-  («Фотореализм»). В фоторежиме — ACES-тонмаппинг, `EffectComposer` +
-  `GTAOPass` с MSAA-таргетом (при недоступности — fallback на прямой рендер),
+  («Фотореализм»), параметры которых заданы стратегиями `render/mode.ts`. В
+  фоторежиме — ACES-тонмаппинг, `EffectComposer` с постобработчиками из
+  `PostprocessorRegistry` (`GTAOPass` для photoreal, MSAA-таргет; при
+  недоступности — fallback на прямой рендер),
   интерьер (пол/стены/окно), процедурные текстуры ЛДСП/паркета/плитки,
   PBR-роли материалов (`steel`/`glass`/`enamel`/`counter` и др.) и закруглённые
   панели (`RoundedBoxGeometry`). Модули синхронизируются по `visualKey`
@@ -186,8 +201,8 @@ apps/web/src/
   `fabric-vendor`, `export-vendor`, `vue-vendor`), dev-сервер на `5173` с
   прокси `/api` → `http://localhost:3000`, `vite preview` на `4173` с тем же прокси.
 - `vite.worker.config.ts` — отдельная сборка `nesting.worker.ts` (`pnpm worker:build`).
-  Основное приложение в рантайме вызывает `nestParts`/`guillotineNest` синхронно;
-  worker-сборка сохранена как отдельная точка входа.
+  Worker вызывает реестр `nestParts`; основное приложение в рантайме вызывает
+  `nestParts` синхронно (смета считает листы через `guillotineNest`).
 
 ## 4. Движок (обзор)
 
@@ -196,23 +211,31 @@ apps/web/src/
 
 | Область | Модули | Роль |
 |---|---|---|
+| Модель проекта | `model/project.ts` | Чистые типы `Project`/`Module`/`Material`/`HardwareItem`/`Part`/`PanelDef`, `createEmptyProject`, `defaultProjectMaterials`, `sanitizeProject`, `emptyPurchaseVariants`; без Vue/Pinia. |
+| Каталоги (порт) | `catalog/provider.ts`, `catalog/kbBackend.ts`, `catalog/staticFixtures.ts` | `CatalogProvider` (материалы, техника, фурнитура, пресеты); KB-адаптер сортирует и маппит `/api/kb/*` без fallback, `staticFixtures` — для unit/e2e и `localQuote`. |
+| Нормы (порт) | `standards/provider.ts`, `standards/staticFixtures.ts`, `standards/kbBackend.ts` | `StandardsProvider` (`StructuralNorms`, `ErgonomicsNorms`); статические значения по умолчанию, KB-адаптер (ошибка до загрузки снимка) готов под `feature/standards-kb`. |
 | Модули и детали | `cabinet/presets.ts`, `cabinet/generator.ts`, `cabinet/custom.ts`, `cabinet/visuals.ts` | Пресеты 10 типов, генерация деталей раскроя, визуальные боксы и ключ инвалидации. |
-| Структура | `structural.ts`, `hardware/selector.ts`, `boring.ts` | План крепежа, проверка полок, автоподбор фурнитуры, присадка. |
-| Раскрой | `nesting/index.ts`, `nesting/algorithms.ts`, `nesting/guillotine.ts` | 10 идентификаторов алгоритмов, все сводятся к `guillotineNest`. |
-| Анимация и эргономика | `animation/openings.ts`, `animation/spring.ts`, `animation/collision.ts`, `ergonomics.ts` | Спецификации открытия, пружина, OBB+SAT-коллизии, проверки норм. |
-| Смета | `pricing/quote.ts`, `pricing/currency.ts`, `pricing/suppliers.ts` | DTO, сборка запроса, валюты и поставщики. |
+| Структура | `structural.ts`, `hardware/selector.ts`, `boring.ts` | План крепежа, проверка полок (нормы инъектируются), автоподбор фурнитуры, присадка. |
+| Раскрой | `nesting/index.ts`, `registry.ts`, `strategy.ts`, `guillotine.ts`, `maxRects.ts`, `skyline.ts`, `result.ts`, `algorithms.ts` | 10 Algorithm ID зарегистрированы стратегиями (`NestingRegistry`): shelf/guillotine (по умолчанию), варианты сортировки, MaxRects (BSSF/BL/BAF/BLSF), Skyline (BL/MWF). |
+| Анимация и эргономика | `animation/openings.ts`, `animation/spring.ts`, `animation/collision.ts`, `ergonomics.ts` | Спецификации открытия, пружина, OBB+SAT-коллизии, проверки норм (инъекция `StandardsProvider`). |
+| Смета | `pricing/quote.ts`, `pricing/currency.ts`, `pricing/suppliers.ts` | DTO, сборка запроса (листы через `guillotineNest`), валюты и поставщики. |
 | Техника | `appliances/catalog.ts`, `import.ts`, `imported.ts`, `module.ts` | Каталог 15 моделей (5 категорий), парсер JSON-LD, реестр импорта, преобразование в модуль. |
 | Экспорт | `export/exporters.ts`, `export/glb.ts`, `export/instructionPdf.ts`, `assembly.ts`, `viz/svg.ts` | CSV/DXF/JSON, GLB, PDF-инструкция, схемы сборки и SVG-карты. |
-| Представление | `render/photoreal.ts`, `render/textures.ts`, `plan/projection.ts`, `snap.ts`, `materials/catalog.ts` | PBR/текстуры, проекции 2D, снап, библиотека материалов. |
+| Представление | `render/mode.ts`, `render/postprocessing.ts`, `render/postprocessors.ts`, `render/photoreal.ts`, `render/textures.ts`, `plan/projection.ts`, `snap.ts`, `materials/catalog.ts` | Стратегии режимов solid/photoreal, реестр постобработчиков (GTAO), PBR/текстуры, проекции 2D, снап, библиотека материалов. |
 | Облако | `cloud/api.ts`, `pricingApi.ts`, `importApi.ts`, `oauth.ts` | Типизированные обёртки `fetch`, разбор OAuth-фрагмента, сообщения об ошибках. |
 
-Правило зависимостей: движок может импортировать типы из `@stores/project`
-(это чистые интерфейсы), но не Pinia-сторы и не Vue-компоненты; сторы и
-компоненты импортируют движок. Исключение по зависимостям от DOM/браузера:
-`export/glb.ts` (Three.js `GLTFExporter`), `export/instructionPdf.ts`
-(canvas/jsPDF), `render/textures.ts` (canvas), `appliances/imported.ts`
-(`localStorage`). Все они покрыты тестами с подменой окружения/заглушками там,
-где это возможно.
+Правило зависимостей: движок импортирует чистые типы из `@/engine/model/project`
+и не импортирует Pinia-сторы или Vue-компоненты; сторы и компоненты импортируют
+движок. Доступ к внешним каталогам и нормативам идёт через порты движка
+(`CatalogProvider`, `StandardsProvider`) и их адаптеры (`kbBackend`,
+`staticFixtures`). Статические каталоги движка — фикстуры для unit/e2e и
+`localQuote`, а не fallback рантайма. Новые алгоритмы раскроя, режимы рендера и
+постобработчики добавляются регистрацией в реестрах (`NestingRegistry`,
+`RenderModeRegistry`, `PostprocessorRegistry`) без правок вызывающего UI.
+Исключение по зависимостям от DOM/браузера: `export/glb.ts` (Three.js
+`GLTFExporter`), `export/instructionPdf.ts` (canvas/jsPDF),
+`render/textures.ts` (canvas), `appliances/imported.ts` (`localStorage`). Все
+они покрыты тестами с подменой окружения/заглушками там, где это возможно.
 
 ## 5. Бэкенд
 
@@ -326,8 +349,11 @@ web (Deployment + Service NodePort), опциональный HTTPS-блок (ce
 На момент написания документации в коде сознательно или исторически
 зафиксированы следующие упрощения (подробнее — в ENGINE_SPEC/API):
 
-- все 10 Algorithm ID раскроя на фронтенде и `POST /api/nest` сведены к
-  гильотинному shelf-алгоритму; `nesting.worker.ts` не подключён к UI;
+- фронтенд раскроя: 10 Algorithm ID зарегистрированы реальными стратегиями —
+  `guillotine` (по умолчанию, shelf), три варианта сортировки полочной укладки,
+  MaxRects (BSSF/BL/BAF/BLSF) и Skyline (BL/MWF); `sheetsNeeded` в смете
+  по-прежнему считает листы `guillotineNest`; `POST /api/nest` на бэкенде —
+  упрощённая shelf-заглушка, `nesting.worker.ts` не подключён к UI;
 - `generateCabinetParts` не различает распашные и раздвижные фасады при
   генерации деталей (двери всегда генерируются как распашные); раздвижные
   фасады корректно учитываются в визуалах, структуре (без петель) и анимации;

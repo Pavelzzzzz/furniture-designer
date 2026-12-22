@@ -242,14 +242,32 @@ corner_angled }`; `counterSlabBox(mod)` добавляет сверху плит
 
 `engine/nesting/algorithms.ts` содержит `NESTING_ALGORITHMS` — 10 описаний
 (`AlgorithmInfo`: id, label, description, bestFor и т. п.) для UI, и
-`getAlgorithmInfo(id)`. **Все идентификаторы маршрутизируются в
-`guillotineNest`** (`nestParts` в `nesting/index.ts`).
+`getAlgorithmInfo(id)`.
 
-`guillotineNest(parts, sheetWidth, sheetHeight, kerf = 3, algorithm =
-'guillotine', allowRotation = false)`:
+Раскрой построен на паттернах Strategy + Registry (`nesting/strategy.ts`,
+`nesting/registry.ts`): интерфейс `NestingStrategy { id, nest(input) }`, реестр
+`NestingRegistry` (регистрация/поиск/вызов по id) и глобальный
+`nestingRegistry` в `nesting/index.ts`. Каждый идентификатор из
+`NESTING_ALGORITHMS` зарегистрирован своей стратегией; `nestParts(parts,
+sheetWidth, sheetHeight, kerf, algorithm, allowRotation = true)` выбирает
+стратегию по id и делегирует `nest` (неизвестный id → ошибка). Новый алгоритм
+добавляется `registerNestingStrategy(strategy)` без правок UI и диспетчера.
+
+`finalizeNesting(sheets, totalParts, algorithm)` (`nesting/result.ts`) считает
+`utilization` листа = `Σ(w·h) / (sheetWidth·sheetHeight)` (доля 0..1) и
+`averageUtilization = Σплощадей деталей / Σплощадей листов · 100` (%); результат
+имеет форму `{ sheets: SheetLayout[], totalParts, totalSheets,
+averageUtilization, algorithm }`.
+
+**Guillotine (shelf, по умолчанию).** `guillotineNest(parts, sheetWidth,
+sheetHeight, kerf = 3, algorithm = 'guillotine', allowRotation = false, sort =
+'max-side')` (стратегия `guillotineStrategy` и варианты
+`guillotine-bssf-sas`/`guillotine-baf-sas` — сортировка по площади,
+`guillotine-bssf-las` — по ширине):
 
 1. Детали разворачиваются по `quantity` (`quantity` копий).
-2. Сортировка: по `max(height, width)` по убыванию (устойчивая).
+2. Сортировка: `max-side` — по `max(height, width)` по убыванию, `area` — по
+   площади, `width` — по ширине (устойчивая).
 3. Для каждой детали:
    - поворот применяется только если `allowRotation` и деталь в исходной
      ориентации не помещается на лист (`w > sheetWidth || h > sheetHeight`), а в
@@ -260,23 +278,42 @@ corner_angled }`; `counterSlabBox(mod)` добавляет сверху плит
      (предыдущий сохраняется, даже если пуст);
    - деталь ставится в `(x, y)`; `x += w + kerf`;
      `shelfHeight = max(shelfHeight, h)`.
-4. `utilization` листа = `Σ(w·h) / (sheetWidth·sheetHeight)` (доля 0..1);
-   `averageUtilization = Σплощадей деталей / Σплощадей листов · 100` (%).
-5. Возвращает `{ sheets: SheetLayout[], totalParts, totalSheets,
-   averageUtilization, algorithm }`.
+4. `utilization`/`averageUtilization` считаются `finalizeNesting`.
+
+**MaxRects.** `maxRectsNest(input, algorithm, heuristic)` (`nesting/maxRects.ts`;
+id `maxrects-bssf`/`maxrects-bl`/`maxrects-baf`/`maxrects-bl sf` → эвристики
+`bssf`/`bl`/`baf`/`blsf`): свободные прямоугольники листа расширяются на kerf
+(`sheetWidth+kerf × sheetHeight+kerf`); на каждом шаге перебираются оставшиеся
+детали, обе ориентации (если `allowRotation`) и свободные прямоугольники,
+выбирается лучший кандидат по эвристике (короткая/длинная сторона остатка,
+площадь остатка, комбинация), затем из всех пересекающихся свободных зон
+вырезается занятый прямоугольник с kerf и вложенные зоны удаляются.
+Негабаритная деталь единственная на пустом листе всё равно размещается в (0,0),
+чтобы не зациклиться.
+
+**Skyline.** `skylineNest(input, algorithm, heuristic)` (`nesting/skyline.ts`;
+id `skyline-bl` — сортировка по площади, `skyline-mwf` — по `max(width,height)`):
+лист описывается ступенчатым профилем сегментов `{ x, y, w }`; кандидаты —
+левый край каждого сегмента, покрывающий нужную ширину с `y = max` по
+сегментам; выбирается минимальный `y`, затем минимальный `x`; после установки
+профиль поднимается на высоту детали + kerf (соседние сегменты на одной высоте
+сливаются).
 
 Замечания:
 
 - `allowRotation` по умолчанию в `guillotineNest` — `false`, в `nestParts` —
   `true`.
-- `kerf` добавляется после каждой детали по X и после каждой полки по Y.
+- `kerf` учитывается между деталями по X и между полками по Y в guillotine; в
+  MaxRects/Skyline деталь занимает `w+kerf × h+kerf` (крайняя деталь может
+  касаться кромки листа).
 - Если деталь физически больше листа в обеих ориентациях, она всё равно
-  размещается (алгоритм не отбраковывает негабарит).
+  размещается (алгоритмы не отбраковывают негабарит).
 
 `workers/nesting.worker.ts` — отдельная точка входа (сборка
 `vite.worker.config.ts`): принимает `{ id, parts, sheetWidth, sheetHeight, kerf,
-algorithm?, allowRotation? }`, вызывает `guillotineNest` и отвечает
-`{ id, result }` либо `{ id, error }`. В рантайме UI воркер не используется.
+algorithm?, allowRotation? }`, вызывает `nestParts` (тот же реестр стратегий) и
+отвечает `{ id, result }` либо `{ id, error }`. В рантайме UI воркер не
+используется.
 
 Серверный `POST /api/nest` (`backend/src/routes/nesting.rs`) решает ту же задачу
 упрощённо: сортировка по `height` убыв., при `allow_rotation && w > h` стороны
@@ -570,10 +607,20 @@ algorithm?, allowRotation? }`, вызывает `guillotineNest` и отвеча
   - `defaultInteriorTheme()`: `wall 0xF1EDE4`, `floor 0xB08968`,
     `windowLight 0xFFF6E0`, `sunIntensity 1.6`.
 - `render/textures.ts` — процедурные canvas-текстуры (ЛДСП, паркет, плитка);
-- `Canvas3D.vue` — рендер по требованию, режимы `solid` (схема) и `photoreal`
-  (ACES-тонмаппинг, окружение `RoomEnvironment` через PMREM, `EffectComposer`
-  + `GTAOPass` с MSAA-таргетом и fallback на прямой рендер при недоступности,
-  закруглённые панели `RoundedBoxGeometry`).
+- `render/mode.ts` — `RenderModeStrategy` и `RenderModeRegistry`: `solid`
+  (фон `0xF8FAFC`, без окружения/постобработки/закруглений, видны сетка/оси/
+  рёбра/пол) и `photoreal` (фон `0xEEE8DD`, окружение `RoomEnvironment` через
+  PMREM с интенсивностью 0.65, физические материалы, закруглённые панели,
+  интерьер); `getRenderModeStrategy(unknown)` трактует неизвестный режим как
+  `photoreal`.
+- `render/postprocessing.ts`, `render/postprocessors.ts` — `PostprocessorDefinition`
+  и `PostprocessorRegistry` (порядок `order`, фильтр по `modes`); зарегистрирован
+  `gtao` (`GTAOPass`, только `photoreal`, blend 0.55, MSAA-таргет `samples: 4`,
+  fallback на прямой рендер при недоступности контекста).
+- `Canvas3D.vue` — рендер по требованию, режимы `solid`/`photoreal` выбираются
+  стратегией, постобработка — реестром; ACES-тонмаппинг, `EffectComposer` +
+  `GTAOPass` с MSAA-таргетом и fallback на прямой рендер при недоступности,
+  закруглённые панели `RoundedBoxGeometry`.
 
 ## 13. Материалы — `materials/catalog.ts`
 
@@ -597,9 +644,10 @@ algorithm?, allowRotation? }`, вызывает `guillotineNest` и отвеча
 3. **Имена деталей — контракт.** Присадка (`classifyPartRole`) и смета зависят
    от имён `Боковина`, `Дверь …`, `Полка …`, `Дверь …` без «раздвиж».
    Переименование деталей требует синхронного обновления `boring.ts` и тестов.
-4. **Единые формулы раскроя.** `sheetsNeeded` в смете и UI раскроя должны
-   использовать один и тот же `guillotineNest` (через `nestParts`) и одинаковые
-   `sheetSize`/`kerf`.
+4. **Единые формулы раскроя.** `sheetsNeeded` в смете использует
+   `guillotineNest`; UI раскроя по умолчанию вызывает тот же `guillotine` через
+   `nestParts`, а выбор другой зарегистрированной стратегии меняет только
+   карту раскроя UI (не смету). Размер листа и kerf должны совпадать.
 5. **Курсы валют.** На фронтенде — units per BYN, в запросе к бэкенду —
    множители BYN (обратные); не смешивать направления.
 6. **Смета-контракт.** `localQuote` и бэкенд обязаны возвращать совместимый

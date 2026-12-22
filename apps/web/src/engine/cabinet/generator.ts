@@ -1,4 +1,4 @@
-import type { Module, Part } from '@/stores/project'
+import type { Module, Part } from '@/engine/model/project'
 import { paramNum } from '@/utils/params'
 import { generateCustomParts } from './custom'
 

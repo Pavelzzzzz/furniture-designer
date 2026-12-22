@@ -1,5 +1,5 @@
 import type { ExchangeRates } from './currency'
-import type { Module, Part, Project, ServiceRates } from '@/stores/project'
+import type { Module, Part, Project, ServiceRates } from '@/engine/model/project'
 import { describe, expect, it } from 'vitest'
 import { applianceById } from '@/engine/appliances/catalog'
 import { countBoringHoles } from '@/engine/boring'

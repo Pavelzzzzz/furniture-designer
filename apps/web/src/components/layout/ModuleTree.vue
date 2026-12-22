@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { modulePreset } from '@/engine/cabinet/presets'
+import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
+const kbStore = useKbStore()
+const catalog = kbStore.catalog
+
+function presetIcon(type: string): string {
+  return (catalog.presetFor(type) ?? modulePreset(type)).icon
+}
 const uiStore = useUIStore()
 
 function removeModule(id: string) {
@@ -53,7 +60,7 @@ function onTreeClick(id: string, e: MouseEvent) {
         :data-testid="`tree-module-${mod.id}`"
         @click="onTreeClick(mod.id, $event)"
       >
-        <span class="icon">{{ modulePreset(mod.type).icon }}</span>
+        <span class="icon">{{ presetIcon(mod.type) }}</span>
         <span class="tree-name">{{ mod.name }}</span>
         <span class="tree-dims">{{ mod.dimensions.width }}×{{ mod.dimensions.height }}×{{
           mod.dimensions.depth

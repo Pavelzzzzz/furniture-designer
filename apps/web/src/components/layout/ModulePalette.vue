@@ -10,22 +10,23 @@ import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
 const kbStore = useKbStore()
+const catalog = kbStore.catalog
 const uiStore = useUIStore()
 
 /** Пресеты модулей из базы знаний (backend /api/kb/presets). */
-const palettePresets = computed(() => kbStore.enginePresets)
+const palettePresets = computed(() => catalog.presets())
 
 function findPreset(type: ModuleType) {
   // Fallback к статическому пресету — для неизвестных бэкендом типов.
-  return palettePresets.value.find(p => p.type === type) ?? modulePreset(type)
+  return catalog.presetFor(type) ?? modulePreset(type)
 }
 
 function addModule(type: ModuleType) {
   // Кнопка «Техника» в палитре добавляет модель по умолчанию из каталога
   // (духовой шкаф); полный каталог — на вкладке «Техника».
   if (type === 'appliance') {
-    const model = kbStore.engineAppliances.find(m => m.category === 'oven')
-      ?? kbStore.engineAppliances[0]
+    const models = catalog.appliances()
+    const model = models.find(m => m.category === 'oven') ?? models[0]
     if (model) {
       const id = projectStore.addModule(
         applianceToModule(model, projectStore.modules),

@@ -2,13 +2,13 @@
 import type { OpeningSpec } from '@/engine/animation/openings'
 import type { SpringState } from '@/engine/animation/spring'
 import type { VisualBox, VisualRole } from '@/engine/cabinet/visuals'
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
+import type { RenderMode } from '@/engine/render/mode'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
@@ -16,13 +16,13 @@ import { applyOpening, collectModuleOpenings } from '@/engine/animation/openings
 import { createSpring, stepSpring } from '@/engine/animation/spring'
 import { buildCounterRuns, type CounterRun } from '@/engine/cabinet/counterRuns'
 import { buildModuleVisuals, visualKey } from '@/engine/cabinet/visuals'
+import { getRenderModeStrategy } from '@/engine/render/mode'
 import { defaultInteriorTheme, materialForRole, pbrParamsForRole } from '@/engine/render/photoreal'
+import { resolvePostprocessorsForMode } from '@/engine/render/postprocessors'
 import { makeLdspTexture, makeParquetTexture, makeTileTexture } from '@/engine/render/textures'
 import { magnetSnap, toSnapBox } from '@/engine/snap'
 import { useAnimationStore } from '@/stores/animation'
 import { useProjectStore } from '@/stores/project'
-
-type RenderMode = 'solid' | 'photoreal'
 
 const props = withDefaults(defineProps<{ mode?: RenderMode }>(), {
   mode: 'photoreal',
@@ -219,8 +219,11 @@ function renderFrame() {
 
 function setupPostprocessing() {
   disposePostprocessing()
-  // GTAO + EffectComposer gives soft contact shadows in photoreal mode.
+  // Постобработчики выбираются реестром по режиму (GTAO — только photoreal).
   // Fallback to direct render if the setup fails (e.g. unsupported context).
+  const definitions = resolvePostprocessorsForMode(props.mode)
+  if (!definitions.length)
+    return
   try {
     const w = container.value?.clientWidth ?? 800
     const h = container.value?.clientHeight ?? 600
@@ -233,12 +236,17 @@ function setupPostprocessing() {
     c.setPixelRatio(renderer.getPixelRatio())
     c.setSize(w, h)
     c.addPass(new RenderPass(scene, camera))
-    const gtao = new GTAOPass(scene, camera, w, h)
-    gtao.output = GTAOPass.OUTPUT.Default
-    gtao.blendIntensity = 0.55
-    gtao.updateGtaoMaterial({ radius: 0.18, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 16 })
-    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, radiusExponent: 1, rings: 2, samples: 16 })
-    c.addPass(gtao)
+    for (const definition of definitions) {
+      const pass = definition.create({
+        renderer,
+        scene,
+        camera,
+        width: w,
+        height: h,
+      })
+      if (pass)
+        c.addPass(pass)
+    }
     c.addPass(new OutputPass())
     composer = c
   } catch {
@@ -343,26 +351,26 @@ function cachedTexture(key: string, make: () => HTMLCanvasElement | null): THREE
 function applyMode() {
   if (!scene || !renderer)
     return
-  const photoreal = props.mode === 'photoreal'
-  scene.background = new THREE.Color(photoreal ? 0xEEE8DD : 0xF8FAFC)
-  scene.environment = photoreal ? envTexture : null
-  scene.environmentIntensity = photoreal ? 0.65 : 0
-  renderer.toneMappingExposure = photoreal ? 1.0 : 1.0
-  useComposer = photoreal && composer !== null
+  const strategy = getRenderModeStrategy(props.mode)
+  scene.background = new THREE.Color(strategy.background)
+  scene.environment = strategy.useEnvironment ? envTexture : null
+  scene.environmentIntensity = strategy.environmentIntensity
+  renderer.toneMappingExposure = strategy.toneMappingExposure
+  useComposer = strategy.usePostprocessing && composer !== null
   if (gridHelper)
-    gridHelper.visible = !photoreal
+    gridHelper.visible = strategy.showGrid
   if (axesHelper)
-    axesHelper.visible = !photoreal
+    axesHelper.visible = strategy.showAxes
   if (interiorGroup)
-    interiorGroup.visible = photoreal
+    interiorGroup.visible = strategy.showInterior
   if (groundMesh)
-    groundMesh.visible = !photoreal
+    groundMesh.visible = strategy.showGround
   // Перестроить материалы модулей под режим
   for (const group of moduleObjects.values()) {
     group.userData.visualKey = ''
     const edges = group.userData.edges as THREE.LineSegments | undefined
     if (edges)
-      edges.visible = !photoreal
+      edges.visible = strategy.showEdges
   }
   // Плиты рядов: материал зависит от режима — пересоздать целиком.
   for (const mesh of counterSlabs.values()) {
@@ -379,7 +387,7 @@ function applyMode() {
  * габарит модулей с отступом 0.8 м. Вызывается из syncModules.
  */
 function rebuildInterior() {
-  if (!interiorGroup || props.mode !== 'photoreal')
+  if (!interiorGroup || !getRenderModeStrategy(props.mode).showInterior)
     return
   const modules = projectStore.modules
   let minX = Infinity
@@ -556,7 +564,7 @@ const ROLE_COLORS: Record<VisualRole, number> = {
 const HIGHLIGHT_COLOR = 0x2563EB
 
 function createMaterial(role: VisualRole): THREE.MeshStandardMaterial {
-  if (props.mode !== 'photoreal') {
+  if (!getRenderModeStrategy(props.mode).usePhysicalMaterials) {
     return new THREE.MeshStandardMaterial({
       color: ROLE_COLORS[role],
       roughness: 0.75,
@@ -618,7 +626,7 @@ function disposeParts(group: THREE.Group) {
  */
 function buildParts(group: THREE.Group, mod: Module, skipCounter = false) {
   disposeParts(group)
-  const photoreal = props.mode === 'photoreal'
+  const strategy = getRenderModeStrategy(props.mode)
   const materialsByRole = new Map<VisualRole, THREE.MeshStandardMaterial>()
   const materials: THREE.MeshStandardMaterial[] = []
   const parts: THREE.Mesh[] = []
@@ -637,7 +645,7 @@ function buildParts(group: THREE.Group, mod: Module, skipCounter = false) {
     const w = b.width / 1000
     const h = b.height / 1000
     const d = b.depth / 1000
-    const geometry: THREE.BufferGeometry = photoreal
+    const geometry: THREE.BufferGeometry = strategy.useRoundedPanels
       ? roundedBox(w, h, d)
       : new THREE.BoxGeometry(w, h, d)
     const mesh = new THREE.Mesh(geometry, material)
@@ -760,7 +768,7 @@ function syncModules() {
     if (!group) {
       group = new THREE.Group()
       const edges = new THREE.LineSegments()
-      edges.visible = props.mode !== 'photoreal'
+      edges.visible = getRenderModeStrategy(props.mode).showEdges
       group.add(edges)
       group.userData.edges = edges
       group.userData.visualKey = ''
@@ -1030,7 +1038,10 @@ function onResize() {
 
 watch(() => projectStore.modules, syncModules, { deep: true })
 watch(() => projectStore.selectedModuleIds, syncModules)
-watch(() => props.mode, applyMode)
+watch(() => props.mode, () => {
+  setupPostprocessing()
+  applyMode()
+})
 
 /** Снимок текущего вида в PNG (data URL) — для кнопки «Снимок» в тулбаре. */
 function screenshot(): string | null {

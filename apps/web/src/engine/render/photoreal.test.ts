@@ -1,4 +1,4 @@
-import type { Material } from '@/stores/project'
+import type { Material } from '@/engine/model/project'
 import { describe, expect, it } from 'vitest'
 import {
   defaultInteriorTheme,

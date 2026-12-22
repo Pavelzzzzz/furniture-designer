@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { BoredPart } from '@/engine/boring'
+import type { Part } from '@/engine/model/project'
 import type { NestingResult, SheetLayout } from '@/engine/nesting'
-import type { Part } from '@/stores/project'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { boringMapsForParts, countBoringHoles, HINGE_CUP, SYSTEM_32 } from '@/engine/boring'
 import { nestParts } from '@/engine/nesting'
 import { getAlgorithmInfo, NESTING_ALGORITHMS, type NestingAlgorithm } from '@/engine/nesting/algorithms'
@@ -94,9 +94,32 @@ const totalWasteM2 = computed(() => {
 
 // === Вкладка «Присадка» ===
 
+// Все типы деталей проекта (включая детали без присадки — полки, верх/низ,
+// задние стенки): пользователь видит полный список, а не только «дырявые».
+const allBoredParts = computed<BoredPart[]>(() => boringMapsForParts(projectStore.parts))
+
+// Детали с отверстиями — первыми; внутри группы — по имени.
 const boredParts = computed<BoredPart[]>(() =>
-  boringMapsForParts(projectStore.parts).filter(p => p.holes.length > 0),
+  [...allBoredParts.value].sort(
+    (a, b) =>
+      (b.holes.length > 0 ? 1 : 0) - (a.holes.length > 0 ? 1 : 0)
+      || a.name.localeCompare(b.name, 'ru'),
+  ),
 )
+
+/** Деталь, открытая в модальном детальном просмотре. */
+const modalBoringPart = ref<BoredPart | null>(null)
+
+watch(modalBoringPart, (part, _prev, onClean) => {
+  if (!part)
+    return
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape')
+      modalBoringPart.value = null
+  }
+  window.addEventListener('keydown', onKey)
+  onClean(() => window.removeEventListener('keydown', onKey))
+})
 
 const totalHoles = computed(() => countBoringHoles(projectStore.parts))
 
@@ -106,20 +129,22 @@ function svgForSheets(sheets: SheetLayout[]): string {
   return sheetMapSvg(sheets, { scale: 0.09, labels: true })
 }
 
-function svgForBoring(part: BoredPart): string {
-  // Подгоняем масштаб под читаемый размер карточки, а не под общий 0.09:
-  // узкие высокие боковины и фасады получаются крупными и с различимыми значками.
-  const targetH = 460
-  const targetW = 520
-  const scale = Math.max(
+/** Масштаб карты присадки: панель вписывается в заданный бокс. */
+function fitScale(part: BoredPart, maxH: number, maxW: number): number {
+  return Math.max(
     0.05,
-    Math.min(
-      0.6,
-      targetH / Math.max(part.height, 1),
-      targetW / Math.max(part.width, 1),
-    ),
+    Math.min(0.6, maxH / Math.max(part.height, 1), maxW / Math.max(part.width, 1)),
   )
-  return boringMapSvg([part], { scale })
+}
+
+/** Превью-значок для компактной карточки: без заголовка и легенды. */
+function previewSvg(part: BoredPart): string {
+  return boringMapSvg([part], { scale: fitScale(part, 132, 150), labels: false })
+}
+
+/** Детальная карта в модальном окне: с подписями и легендой, крупно. */
+function detailSvg(part: BoredPart): string {
+  return boringMapSvg([part], { scale: fitScale(part, 560, 620) })
 }
 
 function exportResult() {
@@ -307,30 +332,83 @@ function exportResult() {
         На схеме синие кружки — отверстия 32-й системы Ø5, красные с перекрестием — чашки петель Ø35.
       </p>
 
-      <p v-if="boredParts.length === 0" class="text-muted">
-        Нет деталей с присадкой. Добавьте модули в проект.
+      <p v-if="allBoredParts.length === 0" class="text-muted">
+        Нет деталей. Добавьте модули в проект.
       </p>
 
+      <p v-else class="text-sm text-muted mb-4">
+        Нажмите на карточку детали, чтобы открыть детальный просмотр схемы присадки.
+      </p>
+
+      <div class="boring-grid" data-testid="boring-grid">
+        <button
+          v-for="part in boredParts"
+          :key="part.name"
+          class="boring-card card"
+          :class="{ empty: part.holes.length === 0 }"
+          :data-testid="`boring-part-${part.name}`"
+          :title="`Открыть детальный просмотр: ${part.name}`"
+          @click="modalBoringPart = part"
+        >
+          <div class="boring-card-head">
+            <span class="font-semibold truncate">{{ part.name }}</span>
+            <span class="badge" :class="part.holes.length === 0 ? 'badge-plain' : 'badge-holes'">
+              {{ part.holes.length > 0 ? `${part.holes.length} отв./шт` : 'без присадки' }}
+            </span>
+          </div>
+          <div class="text-xs text-muted">
+            {{ part.width }}×{{ part.height }} мм · {{ part.quantity }} шт · всего
+            {{ part.holes.length * part.quantity }} отв.
+          </div>
+          <div class="boring-thumb" data-testid="boring-map">
+            <span v-if="part.holes.length === 0" class="text-xs text-muted">без присадки</span>
+            <span v-else v-html="previewSvg(part)" />
+          </div>
+        </button>
+      </div>
+
+      <!-- Детальный просмотр по клику на карточку -->
       <div
-        v-for="part in boredParts"
-        :key="part.name"
-        class="card mb-6"
-        :data-testid="`boring-part-${part.name}`"
+        v-if="modalBoringPart"
+        class="boring-modal-overlay"
+        data-testid="boring-modal"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`Присадка: ${modalBoringPart.name}`"
+        @click.self="modalBoringPart = null"
       >
-        <div class="flex items-center justify-between mb-2">
-          <h3 class="font-semibold">
-            {{ part.name }}
-          </h3>
-          <div class="text-sm text-muted">
-            {{ part.width }}×{{ part.height }} мм · {{ part.holes.length }} отв./шт ·
-            {{ part.quantity }} шт · всего {{ part.holes.length * part.quantity }}
+        <div class="boring-modal card">
+          <div class="boring-modal-head">
+            <div>
+              <h3 class="font-semibold">
+                {{ modalBoringPart.name }}
+              </h3>
+              <div class="text-sm text-muted">
+                {{ modalBoringPart.width }}×{{ modalBoringPart.height }} мм ·
+                {{ modalBoringPart.holes.length }} отв./шт ·
+                {{ modalBoringPart.quantity }} шт · всего
+                {{ modalBoringPart.holes.length * modalBoringPart.quantity }}
+              </div>
+            </div>
+            <button
+              class="btn btn-secondary boring-modal-close"
+              data-testid="boring-modal-close"
+              aria-label="Закрыть"
+              @click="modalBoringPart = null"
+            >
+              ✕
+            </button>
+          </div>
+          <div class="boring-modal-body overflow-auto border rounded bg-white p-3 flex justify-center">
+            <span
+              v-if="modalBoringPart.holes.length === 0"
+              class="text-sm text-muted"
+            >
+              Деталь без присадки по 32-й системе (полка, задняя стенка и т. п.).
+            </span>
+            <span v-else v-html="detailSvg(modalBoringPart)" />
           </div>
         </div>
-        <div
-          class="overflow-x-auto border rounded bg-white p-3 flex justify-center"
-          data-testid="boring-map"
-          v-html="svgForBoring(part)"
-        />
       </div>
     </template>
   </div>
@@ -341,5 +419,113 @@ function exportResult() {
   padding: 24px;
   height: 100%;
   overflow-y: auto;
+}
+
+/* Компактная сетка карточек присадки: много колонок, карточки кликабельны. */
+.boring-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.boring-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+
+.boring-card:hover,
+.boring-card:focus-visible {
+  border-color: var(--c-primary, #2563eb);
+  box-shadow: 0 2px 8px rgb(37 99 235 / 0.2);
+  transform: translateY(-1px);
+}
+
+.boring-card.empty {
+  opacity: 0.65;
+}
+
+.boring-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.badge {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-holes {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.badge-plain {
+  background: var(--c-bg-muted, #e5e7eb);
+  color: #4b5563;
+}
+
+/* Значок схемы вписывается в фиксированный бокс превью. */
+.boring-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 136px;
+  overflow: hidden;
+  border: 1px solid var(--c-border, #e5e7eb);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.boring-thumb :deep(svg) {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Модальный детальный просмотр: поверх шапки (z-index 100), ниже тостов (2000). */
+.boring-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(15 23 42 / 0.55);
+}
+
+.boring-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(860px, 100%);
+  max-height: 90vh;
+}
+
+.boring-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.boring-modal-close {
+  flex-shrink: 0;
+}
+
+.boring-modal-body {
+  max-height: calc(90vh - 120px);
 }
 </style>

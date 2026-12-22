@@ -1,6 +1,8 @@
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
+import type { StandardsProvider, StructuralNorms } from '@/engine/standards/provider'
 import { buildCounterRuns } from '@/engine/cabinet/counterRuns'
 import { doorTypeOf } from '@/engine/cabinet/presets'
+import { STATIC_STANDARDS_PROVIDER, STATIC_STRUCTURAL_NORMS } from '@/engine/standards/staticFixtures'
 import { paramNum } from '@/utils/params'
 
 /**
@@ -45,36 +47,32 @@ const CARCASS_TYPES = new Set([
   'cargo',
 ])
 
-/** Нормативная нагрузка на полку по назначению модуля (кг/м). */
-const DEFAULT_SHELF_LOAD: Record<string, number> = {
-  cabinet: 30, // посуда
-  base_cabinet: 30,
-  wall_cabinet: 25,
-  corner_cabinet: 30,
-  corner_angled: 30,
-  cargo: 15, // корзины лёгкие
-}
-
 /** Базовый норматив, на который рассчитаны пределы пролёта (кг/м). */
-export const SHELF_BASE_LOAD = 30
+export const SHELF_BASE_LOAD = STATIC_STRUCTURAL_NORMS.shelfBaseLoadKgPerM
 
 /**
- * Предел пролёта полки для толщины ЛДСП при нагрузке SHELF_BASE_LOAD.
+ * Предел пролёта полки для толщины ЛДСП при базовой нагрузке (`norms`).
  * Прогиб ∝ q·L⁴/t³, поэтому допустимый пролёт при другой нагрузке:
  * L = L₀·(q₀/q)^¼ — жёсткость растёт как куб толщины, нагрузка линейна.
  */
-export function maxShelfSpan(thicknessMm: number): number {
-  if (thicknessMm >= 25)
-    return 1100
-  if (thicknessMm >= 18)
-    return 1000
-  return 900 // 16 мм и тоньше — с запасом для посуды ~30 кг/м
+export function maxShelfSpan(
+  thicknessMm: number,
+  norms: StructuralNorms = STATIC_STRUCTURAL_NORMS,
+): number {
+  const preset = norms.shelfSpanPresets.find(p => thicknessMm >= p.minThicknessMm)
+  return preset?.maxSpanMm ?? norms.shelfSpanPresets.at(-1)?.maxSpanMm ?? 900
 }
 
 /** Допустимый пролёт полки с учётом фактической нагрузки (кг/м). */
-export function maxShelfSpanForLoad(thicknessMm: number, loadKgPerMeter: number): number {
+export function maxShelfSpanForLoad(
+  thicknessMm: number,
+  loadKgPerMeter: number,
+  norms: StructuralNorms = STATIC_STRUCTURAL_NORMS,
+): number {
   const q = Math.max(loadKgPerMeter, 1)
-  return Math.round(maxShelfSpan(thicknessMm) * (SHELF_BASE_LOAD / q) ** 0.25)
+  return Math.round(
+    maxShelfSpan(thicknessMm, norms) * (norms.shelfBaseLoadKgPerM / q) ** 0.25,
+  )
 }
 
 /** Конфирматов на одно соединение «боковина ↔ крышка/дно» по глубине корпуса. */
@@ -149,27 +147,33 @@ export interface ShelfCheck {
 }
 
 /** Проверка полок модуля: пролёт, толщина, нагрузка и допустимый предел. */
-export function shelfCheckForModule(mod: Module): ShelfCheck | null {
+export function shelfCheckForModule(
+  mod: Module,
+  norms: StructuralNorms = STATIC_STRUCTURAL_NORMS,
+): ShelfCheck | null {
   const shelves = Math.max(0, paramNum(mod.parameters.shelfCount, 0))
   if (shelves <= 0 || !CARCASS_TYPES.has(mod.type))
     return null
 
-  const thicknessMm = paramNum(mod.parameters.thickness, 16)
+  const thicknessMm = paramNum(mod.parameters.thickness, norms.defaultThicknessMm)
   const loadKgPerMeter = paramNum(
     mod.parameters.shelfLoadKgPerMeter,
-    DEFAULT_SHELF_LOAD[mod.type] ?? SHELF_BASE_LOAD,
+    norms.shelfLoadByModuleType[mod.type] ?? norms.shelfBaseLoadKgPerM,
   )
   return {
     spanMm: mod.dimensions.width - 2 * thicknessMm,
     thicknessMm,
     loadKgPerMeter,
-    limitMm: maxShelfSpanForLoad(thicknessMm, loadKgPerMeter),
+    limitMm: maxShelfSpanForLoad(thicknessMm, loadKgPerMeter, norms),
   }
 }
 
 /** Проверка одной полки модуля: пролёт между боковинами vs допустимый. */
-function shelfSpanIssue(mod: Module): StructuralIssue | null {
-  const check = shelfCheckForModule(mod)
+function shelfSpanIssue(
+  mod: Module,
+  norms: StructuralNorms = STATIC_STRUCTURAL_NORMS,
+): StructuralIssue | null {
+  const check = shelfCheckForModule(mod, norms)
   if (!check || check.spanMm <= check.limitMm)
     return null
 
@@ -214,11 +218,15 @@ function counterDepthIssues(modules: Module[]): StructuralIssue[] {
 }
 
 /** Все структурные замечания проекта для вкладки «Конструктор». */
-export function structuralIssuesForProject(modules: Module[]): StructuralIssue[] {
+export function structuralIssuesForProject(
+  modules: Module[],
+  standards: StandardsProvider = STATIC_STANDARDS_PROVIDER,
+): StructuralIssue[] {
+  const norms = standards.structural()
   const issues: StructuralIssue[] = []
   issues.push(...counterDepthIssues(modules))
   for (const mod of modules) {
-    const span = shelfSpanIssue(mod)
+    const span = shelfSpanIssue(mod, norms)
     if (span)
       issues.push(span)
 

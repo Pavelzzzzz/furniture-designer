@@ -1,5 +1,5 @@
 import type { ApplianceModel } from './catalog'
-import type { Module } from '@/stores/project'
+import type { Module } from '@/engine/model/project'
 import {
   APPLIANCE_ELEVATION,
   applianceBestOffer,
