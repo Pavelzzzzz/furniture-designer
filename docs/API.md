@@ -443,25 +443,6 @@ axum/serde; формат тела ошибки может отличаться �
 хранятся в `kb_materials`: они проецируются из `material_prices` по
 `kb_material_id` (если цены нет — `null`).
 
-```json
-{
-  "id": "cat-egger-w980-16",
-  "section": "ldsp",
-  "name": "ЛДСП EGGER W980 16 мм",
-  "type": "ldsp",
-  "thickness_mm": 16,
-  "color": null,
-  "price_per_sheet": 340,
-  "currency": "BYN",
-  "sheet_width_mm": 2800,
-  "sheet_height_mm": 2070,
-  "vendor": "EGGER",
-  "supplier_id": "egger",
-  "decor_code": "W980",
-  "sort_order": 10
-}
-```
-
 ### `PUT /api/kb/materials/:id`
 
 Upsert материала (`id` в пути, ≤128 символов). Тело — те же поля без `id`;
@@ -486,28 +467,6 @@ Upsert материала (`id` в пути, ≤128 символов). Тело 
 `offers` в camelCase-полях (`storeId`, `storeName`, `url`, `price`, `currency`)
 из таблицы `kb_appliance_offers` (сортировка по `sort_order`); `price`/`currency`
 опускаются в JSON, если в БД `NULL`.
-
-```json
-{
-  "id": "samsung-rb34t602eww",
-  "category": "fridge",
-  "brand": "Samsung",
-  "model": "RB34T602EWW",
-  "name": "Холодильник Samsung RB34T602EWW",
-  "width_mm": 595,
-  "height_mm": 1853,
-  "depth_mm": 658,
-  "finish": "white",
-  "energy_class": "A++",
-  "power_w": null,
-  "features": ["No Frost", "Две камеры", "Inverter"],
-  "elevation_mm": 0,
-  "offers": [
-    { "storeId": "5element", "storeName": "5element.by", "url": "https://5element.by", "price": 1899, "currency": "BYN" }
-  ],
-  "sort_order": 0
-}
-```
 
 ### `PUT /api/kb/appliances/:id`
 
