@@ -10,6 +10,8 @@ import { NestingRegistry } from './registry'
 function makePart(id: string, width: number, height: number, quantity = 1): Part {
   return {
     id,
+    number: 1,
+    moduleId: 'mat-1',
     name: id,
     width,
     height,

@@ -90,6 +90,8 @@ describe('boringMapsForParts / countBoringHoles', () => {
   function part(overrides: Partial<Part> = {}): Part {
     return {
       id: 'p1',
+      number: 1,
+      moduleId: 'mat-1',
       name: 'Боковина',
       width: 560,
       height: 720,
@@ -104,16 +106,28 @@ describe('boringMapsForParts / countBoringHoles', () => {
 
   it('группирует карты по имени и суммирует quantity', () => {
     const maps = boringMapsForParts([
-      part({ id: 'a', name: 'Боковина', quantity: 2 }),
-      part({ id: 'b', name: 'Боковина', quantity: 3 }),
-      part({ id: 'c', name: 'Дверь 1', width: 400, height: 700, quantity: 1 }),
+      part({ id: 'a', name: 'Боковина', quantity: 2, number: 1 }),
+      part({ id: 'b', name: 'Боковина', quantity: 3, number: 2 }),
+      part({ id: 'c', name: 'Дверь 1', width: 400, height: 700, quantity: 1, number: 3 }),
     ])
     expect(maps).toHaveLength(2)
     const side = maps.find(m => m.name === 'Боковина')!
     expect(side.quantity).toBe(5)
+    expect(side.numbers).toEqual([1, 2])
     expect(side.holes.length).toBe(system32Positions(720).length)
     const door = maps.find(m => m.name === 'Дверь 1')!
     expect(door.holes).toHaveLength(2)
+    expect(door.numbers).toEqual([3])
+  })
+
+  it('numbers собирает номера всех деталей при объединении по имени', () => {
+    const maps = boringMapsForParts([
+      part({ id: 'a', name: 'Боковина', quantity: 1, number: 1 }),
+      part({ id: 'b', name: 'Боковина', quantity: 1, number: 4 }),
+      part({ id: 'c', name: 'Боковина', quantity: 1, number: 7 }),
+    ])
+    expect(maps).toHaveLength(1)
+    expect(maps[0]!.numbers).toEqual([1, 4, 7])
   })
 
   it('countBoringHoles учитывает quantity и роли', () => {

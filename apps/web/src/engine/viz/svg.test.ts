@@ -10,8 +10,8 @@ function sheetFixture(): SheetLayout[] {
       sheetHeight: 2070,
       utilization: 42.5,
       parts: [
-        { partId: 'a', name: 'Боковина', x: 0, y: 0, width: 560, height: 720, rotated: false },
-        { partId: 'b', name: 'Дверь <1>', x: 600, y: 0, width: 400, height: 700, rotated: true },
+        { partId: 'a', name: 'Боковина', number: 1, x: 0, y: 0, width: 560, height: 720, rotated: false },
+        { partId: 'b', name: 'Дверь <1>', number: 2, x: 600, y: 0, width: 400, height: 700, rotated: true },
       ],
     },
     {
@@ -28,6 +28,7 @@ function boredFixture(): BoredPart[] {
     {
       partId: 's1',
       name: 'Боковина',
+      numbers: [1, 2],
       width: 560,
       height: 720,
       quantity: 2,
@@ -39,6 +40,7 @@ function boredFixture(): BoredPart[] {
     {
       partId: 'd1',
       name: 'Дверь 1',
+      numbers: [3],
       width: 400,
       height: 700,
       quantity: 1,

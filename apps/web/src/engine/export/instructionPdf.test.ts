@@ -5,6 +5,7 @@ import { buildInstructionPages } from './instructionPdf'
 function makeModule(id: string, overrides: Partial<Module> = {}): Module {
   return {
     id,
+    number: 1,
     type: 'base_cabinet',
     name: `Модуль ${id}`,
     position: { x: 0, y: 0, z: 0 },

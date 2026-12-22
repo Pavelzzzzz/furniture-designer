@@ -351,7 +351,7 @@ function exportResult() {
           @click="modalBoringPart = part"
         >
           <div class="boring-card-head">
-            <span class="font-semibold truncate">{{ part.name }}</span>
+            <span class="font-semibold truncate">№{{ part.numbers.join(', ') }} {{ part.name }}</span>
             <span class="badge" :class="part.holes.length === 0 ? 'badge-plain' : 'badge-holes'">
               {{ part.holes.length > 0 ? `${part.holes.length} отв./шт` : 'без присадки' }}
             </span>
@@ -381,7 +381,7 @@ function exportResult() {
           <div class="boring-modal-head">
             <div>
               <h3 class="font-semibold">
-                {{ modalBoringPart.name }}
+                №{{ modalBoringPart.numbers.join(', ') }} {{ modalBoringPart.name }}
               </h3>
               <div class="text-sm text-muted">
                 {{ modalBoringPart.width }}×{{ modalBoringPart.height }} мм ·

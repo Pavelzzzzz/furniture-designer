@@ -12,6 +12,16 @@ export function cloneModules(list: Module[]): Module[] {
   }))
 }
 
+/**
+ * Перенумеровать модули проекта: 1..N в порядке массива.
+ * Номер модуля — пользовательская идентичность; источник истины — порядок
+ * в `project.modules`, поэтому после любой вставки/удаления массив
+ * перенумеровывается этим хелпером.
+ */
+export function renumberModules(project: Project): void {
+  project.modules = project.modules.map((m, i) => ({ ...m, number: i + 1 }))
+}
+
 /** Добавить модуль, заменив ссылку массива (для watchers/computed). */
 export function appendModule(project: Project, module: Module): void {
   project.modules = [...project.modules, module]
