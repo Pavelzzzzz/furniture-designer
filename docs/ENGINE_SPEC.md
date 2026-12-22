@@ -68,7 +68,7 @@
 - `qty` у полок/дверей равна 1 на запись; общее количество учитывается при
   агрегации раскроя/сметы.
 
-### 3.2 Диспетчер `generateAllParts(modules, defaultMaterialId)`
+### 3.2 Диспетчер `generateAllParts(modules, defaultMaterialId, options?)`
 
 Обрабатывает типы:
 
@@ -84,6 +84,11 @@
 
 Типы `appliance`, `shelf`, `drawer`, `door_swing`, `door_sliding` **не дают
 деталей** (их `case` отсутствует).
+
+Опция `options.countertopMaterial` (формат `CountertopMaterialSpec`:
+`id`, `thickness`, `sheetSize`) добавляет детали столешниц — см. 3.5; без неё
+столешницы не генерируются (совместимость прямых вызовов). Стор проекта
+передаёт материал из `settings.countertopMaterialId` (или первый `countertop`).
 
 ### 3.3 Тумба с ящиками — `generateDrawerUnitParts`
 
@@ -119,6 +124,33 @@
   `name = p.name || 'Панель'`.
 - `generateCustomParts(mod, materialId)` — `map` панелей `mod.panels ?? []`;
   отсутствие панелей → пустой список.
+
+### 3.5 Столешницы — `countertop.ts`
+
+`engine/cabinet/countertop.ts` строит детали столешниц из той же геометрии,
+что и 3D-плиты (`counterRuns.ts` + `COUNTER_TYPES`):
+
+- `splitCountertopLength(length, maxLength)` — равномерно делит длину на
+  части, помещающиеся в плиту (`4000/3000 → [2000, 2000]`); неположительные
+  длины → `[]`.
+- `buildCountertopSlabs(modules, material)`:
+  - для каждого ряда `buildCounterRuns` — одна плита `run.width × run.depth`;
+  - повёрнутые на 90°/270° модули `COUNTER_TYPES` вне рядов — отдельная плита
+    по габариту модуля;
+  - длина/глубина режутся до `material.sheetSize` (fallback 3000×600);
+  - толщина плиты — `material.thickness`, если положительная, иначе визуальная
+    `counterSlabThickness(height)`.
+- `generateCountertopParts(modules, material)` → `Part[]` с именами
+  `Столешница N`, `width = длина`, `height = глубина`, `depth = толщина`,
+  `materialId = material.id`, `quantity = 1`, без кромки, `grainDirection:
+  'none'`, `metadata = { kind: 'countertop', moduleIds }`.
+
+`engine/materials/countertop.ts`: `resolveBaseMaterial` / `resolveCountertopMaterial`,
+`countertopSlabSizes(materials, selected?)` (уникальные размеры плит каталога и
+проекта), `materialIdentity` / `materialMatchesPrice` (совпадение с прайс-буком
+по `decorCode`/`name` и толщине), `supplierOptionsForMaterial` (варианты
+поставщиков из `/api/prices` + вендор каталога), `supplierPriceFor`.
+Материал столешницы никогда не назначается деталям корпуса.
 
 ## 4. Визуальные боксы
 
@@ -467,9 +499,10 @@ algorithm?, allowRotation? }`, вызывает `nestParts` (тот же рее�
 
 ### 10.4 Выбор поставщика и итоги
 
-- `materialRowKey(row) = row.article?.trim() || row.name.trim()` — ключ выбора
-  в `PurchaseVariants.materials`; для фурнитуры ключ — `category`, для услуг —
-  `service`.
+- `materialSelectionKey(article, name) = article?.trim() || name.trim()` и
+  `materialRowKey(row)` — ключ выбора в `PurchaseVariants.materials`; для
+  фурнитуры ключ — `category`, для услуг — `service`. Выбор поставщика
+  столешницы в панели материалов пишется тем же ключом (`decorCode`/`name`).
 - `rowTotalWithSelection(variants, bestTotal, selectedSupplierId)` — сумма
   выбранного поставщика или `bestTotal`, если выбор пуст/не найден.
 - `quoteTotals(quote, selection)` → `{ best, selected }` (сумма по всем строкам).
@@ -599,11 +632,11 @@ algorithm?, allowRotation? }`, вызывает `nestParts` (тот же рее�
   - `back`: `0xBC8F5E`, roughness 0.82, metalness 0, без текстуры;
   - `body`: `0xD4A574`, roughness 0.72, metalness 0.02, `textured: true`.
   - `facadeRoughness`: `acrylic 0.08`, `glass 0.05`, `mdf 0.45`, иначе `0.6`.
-  - `materialForRole(materials, role, defaultMaterialId)` выбирает материал:
-    фасад — выбранный фасадный (`acrylic`/`glass`/`mdf`) либо первый фасадный,
-    иначе листовой; корпус/спинка — выбранный ЛДСП либо первый ЛДСП;
-    столешница — выбранный/первый `countertop`; `handle/steel/glass/enamel` —
-    `undefined` (собственные материалы).
+  - `materialForRole(materials, role, defaultMaterialId, countertopMaterialId?)`
+    выбирает материал: фасад — выбранный фасадный (`acrylic`/`glass`/`mdf`)
+    либо первый фасадный, иначе листовой; корпус/спинка — выбранный ЛДСП либо
+    первый ЛДСП; столешница — `countertopMaterialId`/первый `countertop`;
+    `handle/steel/glass/enamel` — `undefined` (собственные материалы).
   - `defaultInteriorTheme()`: `wall 0xF1EDE4`, `floor 0xB08968`,
     `windowLight 0xFFF6E0`, `sunIntensity 1.6`.
 - `render/textures.ts` — процедурные canvas-текстуры (ЛДСП, паркет, плитка);
@@ -628,7 +661,9 @@ algorithm?, allowRotation? }`, вызывает `nestParts` (тот же рее�
   (Кромка), `countertop` (Столешницы).
 - `MATERIAL_CATALOG` — `CatalogEntry[] { section, material }`, цены в валюте
   поставщика (`supplierCurrency(vendor.toLowerCase())`), размер листа 2800×2070
-  для листовых; поставщики — EGGER, Kronospan, Lamarty, Swisspan и др.
+  для листовых; поставщики — EGGER, Kronospan, Lamarty, Swisspan, а для
+  столешниц — также Caesarstone, Laplamell и др.; у столешниц заданы
+  `supplierId` и артикул `decorCode` для сопоставления с прайс-буком.
 - `catalogBySection(section)` возвращает `Material[]` раздела; добавление
   материала в проект (копирование) выполняет UI/стор, каталог сам не мутирует
   `project.materials`.

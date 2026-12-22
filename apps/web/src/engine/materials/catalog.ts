@@ -347,6 +347,7 @@ export const MATERIAL_CATALOG: CatalogEntry[] = [
       sheetSize: { width: 3000, height: 600 },
       vendor: 'Egger',
       supplierId: 'egger',
+      decorCode: 'TOP-PF-WHITE-38',
     },
   },
   {
@@ -361,6 +362,8 @@ export const MATERIAL_CATALOG: CatalogEntry[] = [
       priceCurrency: 'BYN',
       sheetSize: { width: 3200, height: 600 },
       vendor: 'Caesarstone',
+      supplierId: 'caesarstone',
+      decorCode: 'TOP-QZ-GREY-20',
     },
   },
   {
@@ -375,6 +378,8 @@ export const MATERIAL_CATALOG: CatalogEntry[] = [
       priceCurrency: 'BYN',
       sheetSize: { width: 3200, height: 600 },
       vendor: 'Laplamell',
+      supplierId: 'laplamell',
+      decorCode: 'TOP-CER-12',
     },
   },
 ]

@@ -57,12 +57,12 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 | Движок модулей | `engine/cabinet/generator.test.ts`, `visuals.test.ts` | Детали корпусов/ящиков/`corner_angled`/`cargo`, панели `custom`, визуальные боксы и `visualKey` (включая legacy-типы дверей). |
 | Структура и фурнитура | `engine/structural.test.ts`, `engine/ergonomics.test.ts`, `engine/hardware/selector.test.ts`, `engine/boring.test.ts` | План крепежа, пределы полок, замечания, подбор фурнитуры (без петель для раздвижных), 32-я система, чашки петель, карты присадки. |
 | Порты/адаптеры | `engine/catalog/providers.test.ts`, `engine/standards/providers.test.ts` | `CatalogProvider`/`StandardsProvider`: маппинг KB-DTO, сортировка без локального fallback, статические фикстуры, инъекция норм в проверки. |
-| Раскрой | `engine/nesting/guillotine.test.ts`, `engine/nesting/strategies.test.ts` | Упаковка, повороты, kerf, число листов, утилизация; реестр всех 10 стратегий, инварианты размещения без пересечений, совместимость guillotine. |
+| Раскрой | `engine/nesting/guillotine.test.ts`, `engine/nesting/strategies.test.ts`, `engine/cabinet/countertop.test.ts` | Упаковка, повороты, kerf, число листов, утилизация; реестр всех 10 стратегий, инварианты размещения без пересечений, совместимость guillotine; плиты столешниц по рядам, деление по размеру листа. |
 | Анимация | `engine/animation/{openings,spring,collision}.test.ts` | Спецификации открытий; интегратор пружины; OBB+SAT. |
 | Техника | `engine/appliances/{catalog,import,imported,module}.test.ts` | Каталог (5 категорий/15 моделей), JSON-LD парсер и негативные сценарии, реестр импорта, преобразование в модуль. |
 | Смета | `engine/pricing/{quote,currency}.test.ts` | `buildQuoteRequest`, `localQuote`, итоги/выбор поставщика, курсы. |
 | Экспорт | `engine/export/{exporters,instructionPdf}.test.ts`, `engine/viz/svg.test.ts`, `engine/assembly.test.ts` | CSV/DXF/JSON, страницы PDF, SVG-карты, схема сборки. |
-| Представление | `engine/plan/projection.test.ts`, `engine/snap.test.ts`, `engine/render/photoreal.test.ts`, `engine/render/mode.test.ts`, `engine/materials/catalog.test.ts` | Проекции, магнитный снап, PBR-параметры, стратегии режимов и реестр постобработки, каталог материалов. |
+| Представление | `engine/plan/projection.test.ts`, `engine/snap.test.ts`, `engine/render/photoreal.test.ts`, `engine/render/mode.test.ts`, `engine/materials/catalog.test.ts`, `engine/materials/countertop.test.ts` | Проекции, магнитный снап, PBR-параметры, стратегии режимов и реестр постобработки, каталог материалов, выбор размеров/поставщиков столешниц и сопоставление с прайсом. |
 | Облако | `engine/cloud/{api,oauth}.test.ts` | Нормализация `apiBase`, `CloudApiError`, разбор OAuth-фрагмента и сообщения. |
 | Сторы/UI | `stores/project.test.ts`, `stores/project/{history,modules}.test.ts`, `stores/appliances.test.ts`, `stores/animation.test.ts`, `stores/standards.test.ts`, `engine/model/project.test.ts`, `views/SettingsView.test.ts`, `components/layout/AppliancePanel.test.ts` | Санитизация/персист/история проекта, срезы истории и модулей, чистая модель, стор норм, стор техники, анимации, настройки (happy-dom), панель техники. |
 
@@ -128,6 +128,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 | `openings.spec.ts` | Анимация открытия/закрытия подвижных элементов; эргономика узкого прохода между встречными рядами. |
 | `constructor-assembly.spec.ts` | Замечания конструктора, нагрузка полок, схема сборки, PDF-инструкция. |
 | `ushape-kitchen.spec.ts` | П-образная кухня через UI: расчёт, экспорт производства; смета с реальными поставщиками из бэкенда. |
+| `countertop.spec.ts` | Столешницы через UI: добавление из каталога, выбор размера плиты и поставщика, плиты в раскрое/CSV, строка столешницы и варианты поставщиков в смете живого бэкенда. |
 | `showcase-kitchen.spec.ts` | Витринная кухня: разные модули, раскрой, смета; опциональные скриншоты. |
 | `showcase-gallery.spec.ts` | Галерея сценариев (линейная кухня, остров, колонна с техникой, гардероб в нише, П-образная гардеробная, шкаф с раздвижными дверями) + свой модуль из конструктора. |
 | `helpers/kitchen.ts` | Общие хелперы: `startNewProject`, `setRenderMode`, `addModulesFromPalette`, `addAppliances`, `placeModule`/`placeAll`, `screenshot`, `SAVE_SHOTS`. |

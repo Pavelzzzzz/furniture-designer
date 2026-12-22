@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_COUNTERTOP_MATERIAL_ID } from '@/engine/model/project'
 import { useCloudStore } from './cloud'
 import { useProjectStore } from './project'
 
@@ -441,5 +442,135 @@ describe('project store reactive updates', () => {
     for (const x of [100, 200, 300])
       store.moveModule(id, { x, y: 0, z: 0 })
     expect(spy).toHaveBeenCalledTimes(4) // add + 3 move
+  })
+})
+
+describe('project store countertops', () => {
+  function addBaseCabinet(store: ReturnType<typeof useProjectStore>, leftMm: number, id?: string) {
+    return store.addModule(baseModule({
+      ...(id ? { id } : {}),
+      type: 'base_cabinet',
+      position: { x: leftMm + 300, y: 0, z: 0 },
+      dimensions: { width: 600, height: 850, depth: 560 },
+    }))
+  }
+
+  it('generates countertop parts with the selected countertop material, not the body material', () => {
+    const store = useProjectStore()
+    addBaseCabinet(store, 0)
+    addBaseCabinet(store, 600)
+    store.setDefaultMaterial('ldsp-18-oak')
+    store.generateParts()
+
+    const tops = store.project.parts.filter(p => p.metadata?.kind === 'countertop')
+    expect(tops).toHaveLength(1)
+    expect(tops[0]).toMatchObject({
+      width: 1200,
+      height: 560,
+      depth: 38,
+      materialId: DEFAULT_COUNTERTOP_MATERIAL_ID,
+    })
+    const body = store.project.parts.filter(p => p.metadata?.kind !== 'countertop')
+    expect(body.length).toBeGreaterThan(0)
+    expect(body.every(p => p.materialId === 'ldsp-18-oak')).toBe(true)
+  })
+
+  it('setDefaultMaterial rejects countertop and edge materials', () => {
+    const store = useProjectStore()
+    expect(store.setDefaultMaterial(DEFAULT_COUNTERTOP_MATERIAL_ID)).toBe(false)
+    expect(store.setDefaultMaterial('edge-white-08')).toBe(false)
+    expect(store.project.settings.defaultMaterialId).toBe('')
+
+    expect(store.setDefaultMaterial('ldsp-18-oak')).toBe(true)
+    expect(store.project.settings.defaultMaterialId).toBe('ldsp-18-oak')
+  })
+
+  it('addMaterial selects a new countertop and setCountertopMaterial regenerates parts', () => {
+    const store = useProjectStore()
+    addBaseCabinet(store, 0)
+    store.generateParts()
+
+    const quartz = {
+      id: 'cat-top-quartz-grey-20',
+      name: 'Столешница кварц 20мм серая',
+      type: 'countertop' as const,
+      thickness: 20,
+      sheetSize: { width: 3200, height: 600 },
+      decorCode: 'TOP-QZ-GREY-20',
+    }
+    expect(store.addMaterial(quartz)).toBe(true)
+    expect(store.project.settings.countertopMaterialId).toBe(quartz.id)
+    expect(store.project.parts.filter(p => p.metadata?.kind === 'countertop')[0])
+      .toMatchObject({ materialId: quartz.id, depth: 20, height: 560 })
+    // Копирование размеров плиты не делит объект с каталогом.
+    expect(store.addMaterial(quartz)).toBe(false)
+
+    expect(store.setCountertopMaterial(DEFAULT_COUNTERTOP_MATERIAL_ID)).toBe(true)
+    expect(store.project.parts.filter(p => p.metadata?.kind === 'countertop')[0])
+      .toMatchObject({ materialId: DEFAULT_COUNTERTOP_MATERIAL_ID, depth: 38 })
+    expect(store.setCountertopMaterial('ldsp-16-white')).toBe(false)
+  })
+
+  it('setCountertopSlabSize updates the slab and resplits generated countertop parts', () => {
+    const store = useProjectStore()
+    addBaseCabinet(store, 0)
+    addBaseCabinet(store, 600)
+    store.generateParts()
+    expect(store.project.parts.filter(p => p.metadata?.kind === 'countertop')).toHaveLength(1)
+
+    expect(store.setCountertopSlabSize(1000, 600)).toBe(true)
+    const material = store.project.materials.find(m => m.id === DEFAULT_COUNTERTOP_MATERIAL_ID)!
+    expect(material.sheetSize).toEqual({ width: 1000, height: 600 })
+    const tops = store.project.parts.filter(p => p.metadata?.kind === 'countertop')
+    expect(tops).toHaveLength(2)
+    expect(tops.map(p => p.width)).toEqual([600, 600])
+
+    expect(store.setCountertopSlabSize(0, 600)).toBe(false)
+    expect(store.setCountertopSlabSize(Number.NaN, 600)).toBe(false)
+    expect(material.sheetSize).toEqual({ width: 1000, height: 600 })
+  })
+
+  it('setCountertopSupplier stores supplier and purchase variant by decor article', () => {
+    const store = useProjectStore()
+    expect(store.setCountertopSupplier({
+      id: 'lamarty',
+      name: 'Lamarty',
+      fromPriceBook: true,
+    })).toBe(true)
+    const material = store.project.materials.find(m => m.id === DEFAULT_COUNTERTOP_MATERIAL_ID)!
+    expect(material.supplierId).toBe('lamarty')
+    expect(material.vendor).toBe('Lamarty')
+    expect(store.project.purchaseVariants.materials['TOP-PF-WHITE-38']).toBe('lamarty')
+
+    expect(store.setCountertopSupplier({
+      id: 'vendor:Местный',
+      name: 'Местный',
+      fromPriceBook: false,
+    })).toBe(true)
+    expect(material.supplierId).toBeUndefined()
+    expect(material.vendor).toBe('Местный')
+    expect(store.project.purchaseVariants.materials['TOP-PF-WHITE-38']).toBeUndefined()
+  })
+
+  it('removeMaterial updates the selected countertop and regenerates or drops countertop parts', () => {
+    const store = useProjectStore()
+    addBaseCabinet(store, 0)
+    const quartz = {
+      id: 'cat-top-quartz-grey-20',
+      name: 'Кварц',
+      type: 'countertop' as const,
+      thickness: 20,
+      sheetSize: { width: 3200, height: 600 },
+    }
+    store.addMaterial(quartz)
+    store.generateParts()
+    expect(store.removeMaterial(quartz.id)).toBe(true)
+    expect(store.project.settings.countertopMaterialId).toBe(DEFAULT_COUNTERTOP_MATERIAL_ID)
+    expect(store.project.parts.filter(p => p.metadata?.kind === 'countertop')[0])
+      .toMatchObject({ materialId: DEFAULT_COUNTERTOP_MATERIAL_ID })
+
+    expect(store.removeMaterial(DEFAULT_COUNTERTOP_MATERIAL_ID)).toBe(true)
+    expect(store.project.settings.countertopMaterialId).toBe('')
+    expect(store.project.parts.some(p => p.metadata?.kind === 'countertop')).toBe(false)
   })
 })

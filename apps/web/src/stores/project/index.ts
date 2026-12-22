@@ -1,4 +1,6 @@
+import type { SupplierOption } from '@/engine/materials/countertop'
 import type {
+  Material,
   Module,
   PurchaseVariants,
   ServiceRates,
@@ -7,12 +9,17 @@ import type { CurrencyCode } from '@/engine/pricing/currency'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { generateAllParts } from '@/engine/cabinet/generator'
+import {
+  resolveBaseMaterial,
+  resolveCountertopMaterial,
+} from '@/engine/materials/countertop'
 import { createEmptyProject, sanitizeProject } from '@/engine/model/project'
 import {
   convertAmount,
   sanitizeCurrency,
   sanitizeExchangeRates,
 } from '@/engine/pricing/currency'
+import { materialSelectionKey } from '@/engine/pricing/quote'
 import { useCloudStore } from '../cloud'
 import { createUndoHistory } from './history'
 import {
@@ -155,14 +162,165 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function generateParts() {
+    const baseMaterial = resolveBaseMaterial(
+      project.value.materials,
+      project.value.settings.defaultMaterialId,
+    )
     const materialId
-      = project.value.settings.defaultMaterialId
+      = baseMaterial?.id
+        || project.value.settings.defaultMaterialId
         || project.value.materials[0]?.id
         || ''
-    project.value.parts = generateAllParts(project.value.modules, materialId)
+    const countertopMaterial = resolveCountertopMaterial(
+      project.value.materials,
+      project.value.settings.countertopMaterialId,
+    )
+    project.value.parts = generateAllParts(project.value.modules, materialId, {
+      countertopMaterial,
+    })
     project.value.updatedAt = Date.now()
     persist()
     return project.value.parts.length
+  }
+
+  /** Добавить материал в проект; новая столешница сразу становится выбранной. */
+  function addMaterial(material: Material): boolean {
+    if (project.value.materials.some(m => m.id === material.id))
+      return false
+    project.value.materials.push({
+      ...material,
+      ...(material.sheetSize ? { sheetSize: { ...material.sheetSize } } : {}),
+    })
+    const isCountertop = material.type === 'countertop'
+    if (isCountertop)
+      project.value.settings.countertopMaterialId = material.id
+    project.value.updatedAt = Date.now()
+    if (isCountertop && project.value.parts.length > 0)
+      generateParts()
+    else
+      persist()
+    return true
+  }
+
+  /** Удалить материал проекта, поправив выбранные материалы корпуса/столешницы. */
+  function removeMaterial(id: string): boolean {
+    const index = project.value.materials.findIndex(m => m.id === id)
+    if (index < 0)
+      return false
+    const [removed] = project.value.materials.splice(index, 1)
+    const wasUsed = project.value.parts.some(p => p.materialId === id)
+    if (project.value.settings.defaultMaterialId === id) {
+      project.value.settings.defaultMaterialId
+        = resolveBaseMaterial(project.value.materials, '')?.id ?? ''
+    }
+    if (project.value.settings.countertopMaterialId === id) {
+      project.value.settings.countertopMaterialId
+        = project.value.materials.find(m => m.type === 'countertop')?.id ?? ''
+    }
+    project.value.updatedAt = Date.now()
+    if (wasUsed && project.value.parts.length > 0)
+      generateParts()
+    else
+      persist()
+    return Boolean(removed)
+  }
+
+  /** Выбрать основной материал корпуса/фасадов (не столешницу и не кромку). */
+  function setDefaultMaterial(id: string): boolean {
+    const material = project.value.materials.find(m => m.id === id)
+    if (!material || material.type === 'countertop' || material.type === 'edge')
+      return false
+    if (project.value.settings.defaultMaterialId !== id) {
+      project.value.settings.defaultMaterialId = id
+      project.value.updatedAt = Date.now()
+      if (project.value.parts.length > 0)
+        generateParts()
+      else
+        persist()
+    }
+    return true
+  }
+
+  /** Выбрать материал столешницы (независимо от материала корпуса). */
+  function setCountertopMaterial(id: string): boolean {
+    const material = project.value.materials.find(
+      m => m.id === id && m.type === 'countertop',
+    )
+    if (!material)
+      return false
+    if (project.value.settings.countertopMaterialId !== id) {
+      project.value.settings.countertopMaterialId = id
+      project.value.updatedAt = Date.now()
+      if (project.value.parts.length > 0)
+        generateParts()
+      else
+        persist()
+    }
+    return true
+  }
+
+  /** Размер плиты выбранной столешницы; при наличии деталей пересчитывает раскрой. */
+  function setCountertopSlabSize(width: number, height: number): boolean {
+    if (
+      !Number.isFinite(width)
+      || !Number.isFinite(height)
+      || width <= 0
+      || height <= 0
+    ) {
+      return false
+    }
+    const material = resolveCountertopMaterial(
+      project.value.materials,
+      project.value.settings.countertopMaterialId,
+    )
+    if (!material)
+      return false
+    const next = { width: Math.round(width), height: Math.round(height) }
+    if (
+      material.sheetSize?.width === next.width
+      && material.sheetSize?.height === next.height
+    ) {
+      return true
+    }
+    material.sheetSize = next
+    project.value.updatedAt = Date.now()
+    if (project.value.parts.length > 0)
+      generateParts()
+    else
+      persist()
+    return true
+  }
+
+  /** Выбрать поставщика выбранной столешницы (и вариант в смете). */
+  function setCountertopSupplier(option: Pick<
+    SupplierOption,
+    'id' | 'name' | 'fromPriceBook'
+  >): boolean {
+    const material = resolveCountertopMaterial(
+      project.value.materials,
+      project.value.settings.countertopMaterialId,
+    )
+    if (!material || !option.id)
+      return false
+    const isVendorFallback = option.id.startsWith('vendor:')
+    if (isVendorFallback) {
+      delete material.supplierId
+      material.vendor = option.name
+    } else {
+      material.supplierId = option.id
+      material.vendor = option.name
+    }
+    const key = materialSelectionKey(material.decorCode, material.name)
+    const variants = project.value.purchaseVariants
+    const map = { ...variants.materials }
+    if (isVendorFallback)
+      delete map[key]
+    else
+      map[key] = option.id
+    project.value.purchaseVariants = { ...variants, materials: map }
+    project.value.updatedAt = Date.now()
+    persist()
+    return true
   }
 
   function exportProject(): string {
@@ -266,6 +424,12 @@ export const useProjectStore = defineStore('project', () => {
     setExchangeRate,
     setServiceRate,
     setVariantSelection,
+    addMaterial,
+    removeMaterial,
+    setDefaultMaterial,
+    setCountertopMaterial,
+    setCountertopSlabSize,
+    setCountertopSupplier,
     addModule,
     updateModule,
     deleteModule,

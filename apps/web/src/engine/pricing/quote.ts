@@ -173,9 +173,17 @@ export function ratesToBynMultipliers(
   return out
 }
 
+/** Ключ строки материала: артикул (если задан), иначе название. */
+export function materialSelectionKey(
+  article: string | null | undefined,
+  name: string,
+): string {
+  return article?.trim() || name.trim()
+}
+
 /** Ключ строки выбора закупки: материал — по артикулу/названию. */
 export function materialRowKey(row: MaterialQuoteLineDto): string {
-  return row.article?.trim() || row.name.trim()
+  return materialSelectionKey(row.article, row.name)
 }
 
 /** Сумма по строке с учётом выбранного пользователем варианта (или лучшей). */

@@ -97,6 +97,7 @@ export function materialForRole(
   materials: Material[],
   role: VisualRole,
   defaultMaterialId: string,
+  countertopMaterialId = '',
 ): Material | undefined {
   const byId = materials.find(m => m.id === defaultMaterialId)
   switch (role) {
@@ -121,6 +122,11 @@ export function materialForRole(
       return undefined // ручки и корпуса техники — собственные материалы
     case 'counter': {
       // Столешница берёт выбранный материал типа countertop или первый из проекта.
+      const selectedCountertop = materials.find(
+        m => m.id === countertopMaterialId && m.type === 'countertop',
+      )
+      if (selectedCountertop)
+        return selectedCountertop
       if (byId?.type === 'countertop')
         return byId
       return materials.find(m => m.type === 'countertop')

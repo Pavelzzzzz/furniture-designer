@@ -573,6 +573,7 @@ function createMaterial(role: VisualRole): THREE.MeshStandardMaterial {
     projectStore.project.materials,
     role,
     projectStore.project.settings.defaultMaterialId,
+    projectStore.project.settings.countertopMaterialId,
   )
   const params = pbrParamsForRole(role, material)
   const mat = new THREE.MeshPhysicalMaterial({
@@ -666,6 +667,7 @@ function buildParts(group: THREE.Group, mod: Module, skipCounter = false) {
 function rebuildCounterSlabs(runs: CounterRun[]) {
   if (!scene)
     return
+  const materialKey = materialSignature()
   const seen = new Set<string>()
   for (const run of runs) {
     seen.add(run.id)
@@ -688,8 +690,14 @@ function rebuildCounterSlabs(runs: CounterRun[]) {
       mesh.castShadow = true
       mesh.receiveShadow = true
       mesh.userData.boundsKey = ''
+      mesh.userData.materialKey = materialKey
       counterSlabs.set(run.id, mesh)
       scene.add(mesh)
+    }
+    if (mesh.userData.materialKey !== materialKey) {
+      mesh.userData.materialKey = materialKey
+      ;(mesh.material as THREE.Material | undefined)?.dispose()
+      mesh.material = createMaterial('counter')
     }
     if (mesh.userData.boundsKey !== boundsKey) {
       mesh.userData.boundsKey = boundsKey
@@ -738,6 +746,20 @@ function applyHighlight(group: THREE.Group, selected: boolean) {
     lineMat.color.setHex(selected ? 0x1D4ED8 : 0x92400E)
 }
 
+/** Подпись материалов проекта: смена декора/столешницы перестраивает меши. */
+function materialSignature(): string {
+  const { settings, materials } = projectStore.project
+  const list = materials
+    .map(m => `${m.id}:${m.type}:${m.color ?? ''}:${m.thickness}`)
+    .join(',')
+  return [
+    settings.defaultMaterialId,
+    settings.countertopMaterialId,
+    settings.grainDirection,
+    list,
+  ].join('|')
+}
+
 /**
  * Reconcile scene objects with the store modules in place:
  * geometries are rebuilt only when dimensions or layout parameters change,
@@ -745,6 +767,7 @@ function applyHighlight(group: THREE.Group, selected: boolean) {
  * GPU resources.
  */
 function syncModules() {
+  const materialsKey = materialSignature()
   if (!scene)
     return
 
@@ -779,9 +802,9 @@ function syncModules() {
 
     const edges = group.userData.edges as THREE.LineSegments
 
-    // Panel meshes only depend on type, dimensions, layout parameters
-    // и того, входит ли модуль в ряд единой столешницы.
-    const key = visualKey(mod) + (runModuleIds.has(mod.id) ? '|run' : '')
+    // Panel meshes depend on type, dimensions, layout parameters,
+    // участия в ряду единой столешницы и выбранных материалов проекта.
+    const key = `${visualKey(mod)}${runModuleIds.has(mod.id) ? '|run' : ''}|${materialsKey}`
     if (group.userData.visualKey !== key) {
       group.userData.visualKey = key
       buildParts(group, mod, runModuleIds.has(mod.id))
@@ -986,6 +1009,7 @@ function onResize() {
 }
 
 watch(() => projectStore.modules, syncModules, { deep: true })
+watch(() => [projectStore.project.materials, projectStore.project.settings], syncModules, { deep: true })
 watch(() => projectStore.currentModuleId, syncModules)
 watch(() => props.mode, () => {
   setupPostprocessing()

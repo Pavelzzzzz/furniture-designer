@@ -1,27 +1,113 @@
 <script setup lang="ts">
 import type { MaterialSection } from '@/engine/materials/catalog'
+import type { SupplierOption } from '@/engine/materials/countertop'
+import type { Material } from '@/engine/model/project'
 import type { CurrencyCode } from '@/engine/pricing/currency'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { MATERIAL_SECTIONS } from '@/engine/materials/catalog'
+import {
+  countertopSlabSizes,
+  resolveCountertopMaterial,
+  supplierOptionsForMaterial,
+  supplierPriceFor,
+} from '@/engine/materials/countertop'
 import { formatPrice } from '@/engine/pricing/currency'
-import { useCloudStore } from '@/stores/cloud'
+import { materialSelectionKey } from '@/engine/pricing/quote'
 import { useKbStore } from '@/stores/kb'
+import { usePricingStore } from '@/stores/pricing'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const projectStore = useProjectStore()
 const kbStore = useKbStore()
 const catalog = kbStore.catalog
-const cloudStore = useCloudStore()
+const pricingStore = usePricingStore()
 const uiStore = useUIStore()
 
 const activeSection = ref<MaterialSection | 'project'>('project')
+
+onMounted(() => {
+  if (!pricingStore.priceBook && !pricingStore.loading)
+    void pricingStore.loadPriceBook()
+})
 
 const sectionMaterials = computed(() =>
   activeSection.value === 'project'
     ? []
     : catalog.materialsBySection(activeSection.value),
 )
+
+const countertopMaterials = computed(() =>
+  projectStore.materials.filter(m => m.type === 'countertop'),
+)
+
+const catalogCountertopMaterials = computed(() =>
+  catalog.materialsBySection('countertop'),
+)
+
+const selectedCountertop = computed(() =>
+  resolveCountertopMaterial(
+    projectStore.materials,
+    projectStore.project.settings.countertopMaterialId,
+  ),
+)
+
+const slabSizes = computed(() =>
+  countertopSlabSizes(
+    [...catalogCountertopMaterials.value, ...projectStore.materials],
+    selectedCountertop.value,
+  ),
+)
+
+function sizeKey(width: number, height: number): string {
+  return `${Math.round(width)}x${Math.round(height)}`
+}
+
+const currentSlabKey = computed(() => {
+  const size = selectedCountertop.value?.sheetSize
+  return size ? sizeKey(size.width, size.height) : ''
+})
+
+const slabPresetValue = computed(() =>
+  slabSizes.value.some(s => sizeKey(s.width, s.height) === currentSlabKey.value)
+    ? currentSlabKey.value
+    : 'custom',
+)
+
+const supplierOptions = computed<SupplierOption[]>(() => {
+  const material = selectedCountertop.value
+  if (!material)
+    return []
+  return supplierOptionsForMaterial(
+    material,
+    pricingStore.priceBook,
+    catalogCountertopMaterials.value,
+  )
+})
+
+const selectedSupplierValue = computed(() => {
+  const material = selectedCountertop.value
+  if (!material)
+    return ''
+  const key = materialSelectionKey(material.decorCode, material.name)
+  const chosen = projectStore.project.purchaseVariants.materials[key]
+  if (chosen && supplierOptions.value.some(o => o.id === chosen))
+    return chosen
+  if (material.supplierId) {
+    const byId = supplierOptions.value.find(o => o.id === material.supplierId)
+    if (byId)
+      return byId.id
+  }
+  return supplierOptions.value.find(o => o.name === material.vendor)?.id ?? ''
+})
+
+const selectedSupplierPrice = computed(() => {
+  const material = selectedCountertop.value
+  const supplierId = selectedSupplierValue.value
+  if (!material || !supplierId)
+    return undefined
+  return supplierPriceFor(material, supplierId, pricingStore.priceBook)
+})
 
 function priceOf(
   price: number | undefined,
@@ -35,6 +121,19 @@ function priceOf(
   )
 }
 
+function isSelectedMaterial(mat: Material): boolean {
+  if (mat.type === 'countertop')
+    return selectedCountertop.value?.id === mat.id
+  return projectStore.project.settings.defaultMaterialId === mat.id
+}
+
+function selectMaterial(mat: Material) {
+  if (mat.type === 'countertop')
+    projectStore.setCountertopMaterial(mat.id)
+  else if (mat.type !== 'edge')
+    projectStore.setDefaultMaterial(mat.id)
+}
+
 function isInProject(id: string): boolean {
   return projectStore.materials.some(m => m.id === id)
 }
@@ -43,22 +142,49 @@ function addFromCatalog(id: string) {
   const entry = sectionMaterials.value.find(m => m.id === id)
   if (!entry || isInProject(id))
     return
-  projectStore.project.materials.push({ ...entry })
-  cloudStore.scheduleAutosave()
+  projectStore.addMaterial(entry)
   uiStore.addToast('success', `Добавлено в проект: ${entry.name}`)
 }
 
 function removeMaterial(id: string) {
-  const idx = projectStore.project.materials.findIndex(m => m.id === id)
-  if (idx < 0)
+  const name = projectStore.materials.find(m => m.id === id)?.name ?? id
+  if (!projectStore.removeMaterial(id))
     return
-  const [removed] = projectStore.project.materials.splice(idx, 1)
-  if (projectStore.project.settings.defaultMaterialId === id) {
-    projectStore.project.settings.defaultMaterialId
-      = projectStore.project.materials[0]?.id || ''
+  uiStore.addToast('info', `Материал удалён: ${name}`)
+}
+
+function onCountertopMaterialChange(e: Event) {
+  projectStore.setCountertopMaterial((e.target as HTMLSelectElement).value)
+}
+
+function onSlabPresetChange(e: Event) {
+  const value = (e.target as HTMLSelectElement).value
+  const [width, height] = value.split('x').map(Number)
+  if (
+    width !== undefined
+    && height !== undefined
+    && Number.isFinite(width)
+    && Number.isFinite(height)
+  ) {
+    projectStore.setCountertopSlabSize(width, height)
   }
-  cloudStore.scheduleAutosave()
-  uiStore.addToast('info', `Материал удалён: ${removed?.name ?? id}`)
+}
+
+function onSlabSizeInput(dimension: 'width' | 'height', e: Event) {
+  const value = Number.parseFloat((e.target as HTMLInputElement).value)
+  const current = selectedCountertop.value?.sheetSize ?? { width: 3000, height: 600 }
+  if (dimension === 'width')
+    projectStore.setCountertopSlabSize(value, current.height)
+  else
+    projectStore.setCountertopSlabSize(current.width, value)
+}
+
+function onSupplierChange(e: Event) {
+  const option = supplierOptions.value.find(
+    o => o.id === (e.target as HTMLSelectElement).value,
+  )
+  if (option)
+    projectStore.setCountertopSupplier(option)
 }
 
 function addCustomMaterial() {
@@ -71,7 +197,7 @@ function addCustomMaterial() {
     prompt('Цена за лист (в валюте проекта):') || '0',
   )
   /* eslint-enable no-alert */
-  projectStore.project.materials.push({
+  projectStore.addMaterial({
     id: crypto.randomUUID(),
     name,
     type: 'ldsp',
@@ -100,6 +226,7 @@ function addCustomMaterial() {
         <button
           class="mat-tab"
           :class="{ active: activeSection === 'project' }"
+          data-testid="material-tab-project"
           @click="activeSection = 'project'"
         >
           В проекте
@@ -109,23 +236,140 @@ function addCustomMaterial() {
           :key="s.id"
           class="mat-tab"
           :class="{ active: activeSection === s.id }"
+          :data-testid="`material-tab-${s.id}`"
           @click="activeSection = s.id"
         >
           {{ s.label }}
         </button>
       </div>
 
-      <!-- Materials already in the project -->
+      <!-- Материалы уже в проекте -->
       <div v-if="activeSection === 'project'" class="flex flex-col gap-2">
+        <section
+          class="panel countertop-config"
+          data-testid="countertop-config"
+        >
+          <div class="countertop-head">
+            <span class="countertop-title">Столешница</span>
+            <span class="text-xs text-muted">
+              раскрой и смета
+            </span>
+          </div>
+
+          <p v-if="countertopMaterials.length === 0" class="text-xs text-muted">
+            Добавьте материал в разделе «Столешницы» — он попадёт в раскрой.
+          </p>
+
+          <template v-else-if="selectedCountertop">
+            <label class="countertop-field">
+              <span>Материал</span>
+              <select
+                class="input input-sm"
+                data-testid="countertop-material-select"
+                :value="selectedCountertop.id"
+                @change="onCountertopMaterialChange"
+              >
+                <option
+                  v-for="mat in countertopMaterials"
+                  :key="mat.id"
+                  :value="mat.id"
+                >
+                  {{ mat.name }}
+                </option>
+              </select>
+            </label>
+
+            <label class="countertop-field">
+              <span>Размер плиты, мм</span>
+              <select
+                class="input input-sm"
+                data-testid="countertop-slab-preset"
+                :value="slabPresetValue"
+                @change="onSlabPresetChange"
+              >
+                <option
+                  v-for="size in slabSizes"
+                  :key="sizeKey(size.width, size.height)"
+                  :value="sizeKey(size.width, size.height)"
+                >
+                  {{ size.width }} × {{ size.height }}
+                </option>
+                <option v-if="slabPresetValue === 'custom'" value="custom">
+                  Свой размер
+                </option>
+              </select>
+            </label>
+
+            <div class="countertop-size-row">
+              <label class="countertop-field">
+                <span>Длина</span>
+                <input
+                  class="input input-sm"
+                  type="number"
+                  min="1"
+                  step="10"
+                  data-testid="countertop-slab-width"
+                  :value="selectedCountertop.sheetSize?.width ?? ''"
+                  @change="onSlabSizeInput('width', $event)"
+                >
+              </label>
+              <label class="countertop-field">
+                <span>Глубина</span>
+                <input
+                  class="input input-sm"
+                  type="number"
+                  min="1"
+                  step="10"
+                  data-testid="countertop-slab-height"
+                  :value="selectedCountertop.sheetSize?.height ?? ''"
+                  @change="onSlabSizeInput('height', $event)"
+                >
+              </label>
+            </div>
+
+            <label class="countertop-field">
+              <span>Поставщик</span>
+              <select
+                class="input input-sm"
+                data-testid="countertop-supplier-select"
+                :value="selectedSupplierValue"
+                @change="onSupplierChange"
+              >
+                <option
+                  v-if="!selectedSupplierValue"
+                  value=""
+                  disabled
+                >
+                  {{ supplierOptions.length ? 'Выберите поставщика' : 'Нет предложений' }}
+                </option>
+                <option
+                  v-for="option in supplierOptions"
+                  :key="option.id"
+                  :value="option.id"
+                >
+                  {{ option.name }}{{ option.fromPriceBook ? ' · прайс' : '' }}
+                </option>
+              </select>
+              <span
+                v-if="selectedSupplierPrice"
+                class="text-xs text-muted"
+                data-testid="countertop-supplier-price"
+              >
+                Цена прайса: {{ priceOf(selectedSupplierPrice.price, selectedSupplierPrice.currency) }}
+              </span>
+            </label>
+          </template>
+        </section>
+
         <div
           v-for="mat in projectStore.materials"
           :key="mat.id"
           class="panel p-3 flex items-center justify-between cursor-pointer hover:shadow-md transition-shadow"
           :class="{
-            'border-l-4 border-l-blue-500':
-              projectStore.project.settings.defaultMaterialId === mat.id,
+            'border-l-4 border-l-blue-500': isSelectedMaterial(mat),
           }"
-          @click="projectStore.project.settings.defaultMaterialId = mat.id"
+          :data-testid="`material-row-${mat.id}`"
+          @click="selectMaterial(mat)"
         >
           <div class="flex items-center gap-3 min-w-0">
             <div
@@ -137,14 +381,18 @@ function addCustomMaterial() {
                 {{ mat.name }}
               </div>
               <div class="text-xs text-muted truncate">
-                {{ mat.thickness }}мм · {{ mat.vendor || "—" }} ·
+                {{ mat.thickness }}мм ·
+                <template v-if="mat.sheetSize">
+                  {{ mat.sheetSize.width }}×{{ mat.sheetSize.height }} ·
+                </template>
+                {{ mat.vendor || "—" }} ·
                 {{ priceOf(mat.pricePerSheet, mat.priceCurrency) }}
               </div>
             </div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
             <span
-              v-if="projectStore.project.settings.defaultMaterialId === mat.id"
+              v-if="isSelectedMaterial(mat)"
               class="text-blue-500"
             >✓</span>
             <button
@@ -189,7 +437,11 @@ function addCustomMaterial() {
                 {{ mat.name }}
               </div>
               <div class="text-xs text-muted truncate">
-                {{ mat.thickness }}мм · {{ mat.vendor || "—" }} ·
+                {{ mat.thickness }}мм ·
+                <template v-if="mat.sheetSize">
+                  {{ mat.sheetSize.width }}×{{ mat.sheetSize.height }} ·
+                </template>
+                {{ mat.vendor || "—" }} ·
                 {{ priceOf(mat.pricePerSheet, mat.priceCurrency) }}
               </div>
             </div>
@@ -197,6 +449,7 @@ function addCustomMaterial() {
           <button
             v-if="!isInProject(mat.id)"
             class="btn btn-secondary btn-sm shrink-0"
+            :data-testid="`material-add-${mat.id}`"
             @click="addFromCatalog(mat.id)"
           >
             + В проект
@@ -219,6 +472,35 @@ function addCustomMaterial() {
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
   font-size: 11px;
+}
+.countertop-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 4px;
+}
+.countertop-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.countertop-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+.countertop-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--color-text-muted);
+}
+.countertop-size-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 .mat-tabs {
   display: flex;

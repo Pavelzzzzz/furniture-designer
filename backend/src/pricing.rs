@@ -400,6 +400,73 @@ mod tests {
     }
 
     #[test]
+    fn countertop_article_matches_suppliers_and_thickness() {
+        let mut b = book();
+        b.material_prices.push(MaterialPrice {
+            id: 30,
+            supplier_id: "egger".into(),
+            article: Some("TOP-PF-WHITE-38".into()),
+            name: "Столешница постформинг 38мм белая".into(),
+            thickness_mm: 38.0,
+            price: 70.0,
+            currency: "EUR".into(),
+            unit: "sheet".into(),
+            note: None,
+        });
+        b.material_prices.push(MaterialPrice {
+            id: 31,
+            supplier_id: "lamarty".into(),
+            article: Some("TOP-PF-WHITE-38".into()),
+            name: "Столешница постформинг 38мм белая".into(),
+            thickness_mm: 38.0,
+            price: 235.0,
+            currency: "BYN".into(),
+            unit: "sheet".into(),
+            note: None,
+        });
+        // Другая толщина не должна попадать в предложения 38 мм.
+        b.material_prices.push(MaterialPrice {
+            id: 32,
+            supplier_id: "lamarty".into(),
+            article: Some("TOP-PF-WHITE-38".into()),
+            name: "Столешница постформинг 38мм белая".into(),
+            thickness_mm: 20.0,
+            price: 100.0,
+            currency: "BYN".into(),
+            unit: "sheet".into(),
+            note: None,
+        });
+        let req = QuoteRequest {
+            materials: vec![QuoteMaterialLine {
+                article: Some("TOP-PF-WHITE-38".into()),
+                name: "Столешница постформинг 38мм белая".into(),
+                thickness_mm: Some(38.0),
+                sheets: 2.0,
+            }],
+            hardware: vec![],
+            services: QuoteServiceLines::default(),
+            rates: [("EUR".to_string(), 3.35)].into_iter().collect(),
+        };
+        let resp = calculate_quote(&req, &b);
+        let line = &resp.materials[0];
+        assert_eq!(line.variants.len(), 2);
+        let egger = line
+            .variants
+            .iter()
+            .find(|v| v.supplier_id == "egger")
+            .unwrap();
+        let lamarty = line
+            .variants
+            .iter()
+            .find(|v| v.supplier_id == "lamarty")
+            .unwrap();
+        assert_eq!(egger.total, 469.0);
+        assert_eq!(lamarty.total, 470.0);
+        assert!(egger.is_best && !lamarty.is_best);
+        assert_eq!(line.best_total, 469.0);
+    }
+
+    #[test]
     fn hardware_best_variant_chosen() {
         let req = QuoteRequest {
             materials: vec![],
