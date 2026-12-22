@@ -4,9 +4,10 @@ use std::fmt;
 use uuid::Uuid;
 
 /// Валюты прайс-листа и каталогов (PostgreSQL ENUM `currency_code`).
+/// Варианты намеренно верхним регистром — это коды валют ISO 4217.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(type_name = "currency_code")]
-#[allow(non_camel_case_types)]
+#[allow(non_camel_case_types, clippy::upper_case_acronyms)]
 pub enum Currency {
     BYN,
     RUB,

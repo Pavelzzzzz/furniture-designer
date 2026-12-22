@@ -87,9 +87,7 @@ pub async fn list_materials(
     State(state): State<Arc<AppState>>,
 ) -> AppResult<Json<Vec<KbMaterial>>> {
     let sql = format!("{SELECT_MATERIALS} ORDER BY m.section, m.sort_order, m.name");
-    let rows: Vec<KbMaterial> = sqlx::query_as(&sql)
-        .fetch_all(state.db.pool())
-        .await?;
+    let rows: Vec<KbMaterial> = sqlx::query_as(&sql).fetch_all(state.db.pool()).await?;
     Ok(Json(rows))
 }
 
@@ -158,13 +156,15 @@ async fn load_offers_map(pool: &PgPool) -> AppResult<HashMap<String, Vec<KbAppli
     .await?;
     let mut map: HashMap<String, Vec<KbApplianceOffer>> = HashMap::new();
     for row in rows {
-        map.entry(row.appliance_id).or_default().push(KbApplianceOffer {
-            store_id: row.store_id,
-            store_name: row.store_name,
-            url: row.url,
-            price: row.price,
-            currency: row.currency,
-        });
+        map.entry(row.appliance_id)
+            .or_default()
+            .push(KbApplianceOffer {
+                store_id: row.store_id,
+                store_name: row.store_name,
+                url: row.url,
+                price: row.price,
+                currency: row.currency,
+            });
     }
     Ok(map)
 }
@@ -186,9 +186,7 @@ pub async fn list_appliances(
     State(state): State<Arc<AppState>>,
 ) -> AppResult<Json<Vec<KbAppliance>>> {
     let sql = format!("{SELECT_APPLIANCES} ORDER BY category, sort_order, name");
-    let rows: Vec<KbApplianceRow> = sqlx::query_as(&sql)
-        .fetch_all(state.db.pool())
-        .await?;
+    let rows: Vec<KbApplianceRow> = sqlx::query_as(&sql).fetch_all(state.db.pool()).await?;
     let mut offers = load_offers_map(state.db.pool()).await?;
     let appliances = rows
         .into_iter()
@@ -398,13 +396,11 @@ pub async fn upsert_material(
             )
             .ok_or_else(|| {
                 AppError::BadRequest(
-                    "Для цены материала укажите supplier_id — цена хранится в прайс-листе"
-                        .into(),
+                    "Для цены материала укажите supplier_id — цена хранится в прайс-листе".into(),
                 )
             })?;
-            let currency = requested_currency.unwrap_or_else(|| {
-                supplier_currency.unwrap_or(Currency::BYN)
-            });
+            let currency =
+                requested_currency.unwrap_or_else(|| supplier_currency.unwrap_or(Currency::BYN));
             let linked: Option<(i64,)> =
                 sqlx::query_as("SELECT id FROM material_prices WHERE kb_material_id = $1")
                     .bind(id)
@@ -463,10 +459,12 @@ pub async fn upsert_material(
         None => {
             // Цена снята: отвязываем строку прайс-листа; сам оффер остаётся
             // в прайс-листе (цена — его свойство, а не каталога).
-            sqlx::query("UPDATE material_prices SET kb_material_id = NULL WHERE kb_material_id = $1")
-                .bind(id)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "UPDATE material_prices SET kb_material_id = NULL WHERE kb_material_id = $1",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         }
     }
 
@@ -538,8 +536,8 @@ impl UpsertAppliance {
     }
 
     fn parsed_offers(&self) -> AppResult<Vec<KbApplianceOffer>> {
-        let offers: Vec<KbApplianceOffer> = serde_json::from_value(self.offers.clone())
-            .map_err(|e| {
+        let offers: Vec<KbApplianceOffer> =
+            serde_json::from_value(self.offers.clone()).map_err(|e| {
                 AppError::BadRequest(format!("Некорректные предложения магазинов: {e}"))
             })?;
         if offers

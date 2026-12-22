@@ -303,7 +303,11 @@ async fn material_price_lives_in_price_book_and_projects_to_catalog() {
 
     // Upsert создаёт строку прайс-листа со ссылкой kb_material_id.
     let (status, body) = app
-        .put(&format!("/api/kb/materials/{id}"), material.clone(), Some(&token))
+        .put(
+            &format!("/api/kb/materials/{id}"),
+            material.clone(),
+            Some(&token),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "upsert failed: {body}");
     assert_eq!(body["price_per_sheet"], json!(42.5));
@@ -324,7 +328,11 @@ async fn material_price_lives_in_price_book_and_projects_to_catalog() {
     material["price_per_sheet"] = json!(55.0);
     material["currency"] = json!("EUR");
     let (status, body) = app
-        .put(&format!("/api/kb/materials/{id}"), material.clone(), Some(&token))
+        .put(
+            &format!("/api/kb/materials/{id}"),
+            material.clone(),
+            Some(&token),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "price update failed: {body}");
     assert_eq!(body["price_per_sheet"], json!(55.0));
@@ -355,7 +363,11 @@ async fn material_price_lives_in_price_book_and_projects_to_catalog() {
     material["price_per_sheet"] = Value::Null;
     material["currency"] = Value::Null;
     let (status, body) = app
-        .put(&format!("/api/kb/materials/{id}"), material.clone(), Some(&token))
+        .put(
+            &format!("/api/kb/materials/{id}"),
+            material.clone(),
+            Some(&token),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "price clear failed: {body}");
     assert!(body["price_per_sheet"].is_null());
@@ -389,7 +401,11 @@ async fn material_price_requires_known_supplier() {
     let mut material = sample_material();
     material["supplier_id"] = json!("no-such-supplier");
     let (status, body) = app
-        .put("/api/kb/materials/kb-test-badsupplier", material, Some(&token))
+        .put(
+            "/api/kb/materials/kb-test-badsupplier",
+            material,
+            Some(&token),
+        )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "unknown supplier: {body}");
 }
@@ -413,7 +429,11 @@ async fn appliance_offers_are_normalized_and_cascade_on_delete() {
         ]
     });
     let (status, body) = app
-        .put(&format!("/api/kb/appliances/{id}"), appliance.clone(), Some(&token))
+        .put(
+            &format!("/api/kb/appliances/{id}"),
+            appliance.clone(),
+            Some(&token),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "appliance upsert failed: {body}");
     let offers = body["offers"].as_array().unwrap();
@@ -421,13 +441,12 @@ async fn appliance_offers_are_normalized_and_cascade_on_delete() {
     assert_eq!(offers[0]["storeId"], json!("5element"));
     assert_eq!(offers[1]["price"], json!(1299.0));
 
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM kb_appliance_offers WHERE appliance_id = $1",
-    )
-    .bind(&id)
-    .fetch_one(app.state.db.pool())
-    .await
-    .unwrap();
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM kb_appliance_offers WHERE appliance_id = $1")
+            .bind(&id)
+            .fetch_one(app.state.db.pool())
+            .await
+            .unwrap();
     assert_eq!(count, 2);
 
     // Замена предложений перезаписывает строки таблицы.
@@ -457,19 +476,22 @@ async fn appliance_offers_are_normalized_and_cascade_on_delete() {
     let (status, body) = app
         .put(&format!("/api/kb/appliances/{id}"), bad, Some(&token))
         .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "bad offer currency: {body}");
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "bad offer currency: {body}"
+    );
 
     // Удаление техники каскадно удаляет её предложения.
     let (status, _) = app
         .delete(&format!("/api/kb/appliances/{id}"), Some(&token))
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM kb_appliance_offers WHERE appliance_id = $1",
-    )
-    .bind(&id)
-    .fetch_one(app.state.db.pool())
-    .await
-    .unwrap();
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM kb_appliance_offers WHERE appliance_id = $1")
+            .bind(&id)
+            .fetch_one(app.state.db.pool())
+            .await
+            .unwrap();
     assert_eq!(count, 0);
 }
