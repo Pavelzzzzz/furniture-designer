@@ -17,12 +17,29 @@ function removeModule(id: string) {
   projectStore.deleteModule(id)
   uiStore.addToast('info', 'Модуль удалён')
 }
+
+/** Клик по строке дерева: обычный выбор, Ctrl/Cmd — переключение, Shift — диапазон. */
+function onTreeClick(id: string, e: MouseEvent) {
+  if (e.ctrlKey || e.metaKey)
+    projectStore.toggleModuleSelection(id)
+  else if (e.shiftKey)
+    projectStore.selectRangeTo(id)
+  else
+    projectStore.setCurrentModule(id)
+}
 </script>
 
 <template>
   <div class="tree-wrap">
     <div class="toolbar-title">
       Дерево модулей
+      <span
+        v-if="projectStore.selectedModuleIds.length > 1"
+        class="text-xs text-muted"
+        data-testid="tree-selection-count"
+      >
+        выбрано: {{ projectStore.selectedModuleIds.length }}
+      </span>
     </div>
 
     <div v-if="projectStore.modules.length === 0" class="empty">
@@ -39,9 +56,9 @@ function removeModule(id: string) {
         v-for="mod in projectStore.modules"
         :key="mod.id"
         class="tree-item"
-        :class="{ selected: projectStore.currentModuleId === mod.id }"
+        :class="{ selected: projectStore.selectedModuleIds.includes(mod.id) }"
         :data-testid="`tree-module-${mod.id}`"
-        @click="projectStore.setCurrentModule(mod.id)"
+        @click="onTreeClick(mod.id, $event)"
       >
         <span class="icon">{{ presetIcon(mod.type) }}</span>
         <span class="tree-name">{{ mod.name }}</span>

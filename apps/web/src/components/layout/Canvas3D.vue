@@ -71,6 +71,8 @@ const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const planeHit = new THREE.Vector3()
 
 let dragModuleId: string | null = null
+/** Начальные позиции всех модулей тащимой группы (групповое перетаскивание). */
+let dragGroupOrigins: Array<{ id: string, x: number, y: number, z: number }> = []
 let dragOriginY = 0
 let dragStartX = 0
 let dragStartY = 0
@@ -811,7 +813,7 @@ function syncModules() {
     }
 
     // Selection appearance
-    applyHighlight(group, mod.id === projectStore.currentModuleId)
+    applyHighlight(group, projectStore.selectedModuleIds.includes(mod.id))
 
     // Transform: X/Z are horizontal (mm → m), Y is elevation above the floor.
     group.position.set(
@@ -871,16 +873,34 @@ function onPointerDown(e: PointerEvent) {
   updatePointerNdc(e)
   const id = pickModule()
   if (id) {
-    // Select immediately and arm the drag; disabling controls here (capture
-    // phase, before OrbitControls' bubble handler) suppresses orbiting.
-    projectStore.setCurrentModule(id)
+    const ctrl = e.ctrlKey || e.metaKey
+    const inMultiSelection
+      = projectStore.selectedModuleIds.includes(id)
+        && projectStore.selectedModuleIds.length > 1
+    if (ctrl) {
+      // Ctrl/Cmd-клик меняет состав выделения; перетаскивание не запускаем.
+      projectStore.toggleModuleSelection(id)
+      dragModuleId = null
+      dragGroupOrigins = []
+      pendingDeselect = false
+      return
+    }
+    // Одиночный клик по уже множественно выделенному модулю сохраняет
+    // группу (запуск группового перетаскивания), иначе сводит выделение к одному.
+    if (!inMultiSelection)
+      projectStore.setCurrentModule(id)
     dragModuleId = id
-    const mod = projectStore.modules.find(m => m.id === id)
-    dragOriginY = mod?.position.y ?? 0
+    dragGroupOrigins = projectStore.selectedModuleIds
+      .map(sid => projectStore.modules.find(m => m.id === sid))
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
+      .map(m => ({ id: m.id, x: m.position.x, y: m.position.y, z: m.position.z }))
+    dragOriginY = projectStore.modules.find(m => m.id === id)?.position.y ?? 0
     dragStartX = e.clientX
     dragStartY = e.clientY
     dragMoved = false
     pendingDeselect = false
+    // Отключаем контролы здесь (фаза capture, до bubbler'а OrbitControls) —
+    // перетаскивание модуля подавляет орбиту камеры.
     controls.enabled = false
     renderer.domElement.style.cursor = 'grabbing'
     renderer.domElement.setPointerCapture(e.pointerId)
@@ -911,26 +931,56 @@ function onPointerMove(e: PointerEvent) {
       const x = snapMm(planeHit.x * 1000, e.shiftKey)
       const z = snapMm(planeHit.z * 1000, e.shiftKey)
       // Magnets win over the grid: align edges/centers to neighbours and walls.
-      const dragged = projectStore.modules.find(m => m.id === dragModuleId)
-      if (dragged) {
-        const others = projectStore.modules
-          .filter(m => m.id !== dragModuleId)
-          .map(toSnapBox)
-        const mag = magnetSnap(
-          toSnapBox({
-            position: { ...dragged.position, x, z },
-            dimensions: dragged.dimensions,
-          }),
-          others,
-          { axes: { x: true, z: true } },
+      // Магниты игнорируют весь выделенный набор — цель snapping только
+      // для невыделенных соседей.
+      const others = projectStore.modules
+        .filter(m => !projectStore.selectedModuleIds.includes(m.id))
+        .map(toSnapBox)
+      if (dragGroupOrigins.length > 1) {
+        // Групповое перетаскивание: захватчик притягивается магнитами,
+        // остальная группа едет на той же дельте одним шагом undo.
+        const grabbed = dragGroupOrigins.find(g => g.id === dragModuleId)
+        const dragged = projectStore.modules.find(m => m.id === dragModuleId)
+        let dx = 0
+        let dz = 0
+        if (grabbed && dragged && others.length > 0) {
+          const mag = magnetSnap(
+            toSnapBox({
+              position: { ...dragged.position, x, z },
+              dimensions: dragged.dimensions,
+            }),
+            others,
+            { axes: { x: true, z: true } },
+          )
+          dx = mag.x - grabbed.x
+          dz = mag.z - grabbed.z
+        }
+        projectStore.moveModules(
+          dragGroupOrigins.map(g => ({
+            id: g.id,
+            position: { x: g.x + dx, y: g.y, z: g.z + dz },
+          })),
+          'move-group',
         )
-        projectStore.moveModule(dragModuleId, {
-          x: mag.x,
-          y: dragOriginY,
-          z: mag.z,
-        })
       } else {
-        projectStore.moveModule(dragModuleId, { x, y: dragOriginY, z })
+        const dragged = projectStore.modules.find(m => m.id === dragModuleId)
+        if (dragged) {
+          const mag = magnetSnap(
+            toSnapBox({
+              position: { ...dragged.position, x, z },
+              dimensions: dragged.dimensions,
+            }),
+            others,
+            { axes: { x: true, z: true } },
+          )
+          projectStore.moveModule(dragModuleId, {
+            x: mag.x,
+            y: dragOriginY,
+            z: mag.z,
+          })
+        } else {
+          projectStore.moveModule(dragModuleId, { x, y: dragOriginY, z })
+        }
       }
     }
     return
@@ -948,6 +998,7 @@ function finishDrag() {
   controls.enabled = true
   // Autosave to the cloud is debounced inside updateModule — nothing to flush here.
   dragModuleId = null
+  dragGroupOrigins = []
   dragMoved = false
 }
 
@@ -986,7 +1037,7 @@ function onResize() {
 }
 
 watch(() => projectStore.modules, syncModules, { deep: true })
-watch(() => projectStore.currentModuleId, syncModules)
+watch(() => projectStore.selectedModuleIds, syncModules)
 watch(() => props.mode, () => {
   setupPostprocessing()
   applyMode()

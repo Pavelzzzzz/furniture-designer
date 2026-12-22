@@ -41,8 +41,19 @@ const HISTORY_COALESCE_MS = 800
 
 export const useProjectStore = defineStore('project', () => {
   const project = ref(createEmptyProject())
-  const selection = createSelectionSlice()
-  const { currentModuleId, setCurrentModule } = selection
+  const selection = createSelectionSlice(() => project.value.modules)
+  const {
+    currentModuleId,
+    selectedModuleIds,
+    setCurrentModule,
+    setSelection,
+    toggleModuleSelection,
+    selectRangeTo,
+    selectAllModules,
+    clearSelection,
+    resetSelection,
+    pruneSelection,
+  } = selection
 
   /**
    * Автосохранение проекта в облако (с debounce; без сессии — no-op).
@@ -72,6 +83,7 @@ export const useProjectStore = defineStore('project', () => {
     const ok = history.undo(cloneModules(project.value.modules), (snapshot) => {
       project.value.modules = snapshot
       project.value.updatedAt = Date.now()
+      pruneSelection()
       persist()
     })
     return ok
@@ -81,6 +93,7 @@ export const useProjectStore = defineStore('project', () => {
     const ok = history.redo(cloneModules(project.value.modules), (snapshot) => {
       project.value.modules = snapshot
       project.value.updatedAt = Date.now()
+      pruneSelection()
       persist()
     })
     return ok
@@ -120,6 +133,7 @@ export const useProjectStore = defineStore('project', () => {
     loaded.updatedAt = Date.now()
     project.value = loaded
     resetHistory()
+    resetSelection()
     return true
   }
 
@@ -139,6 +153,20 @@ export const useProjectStore = defineStore('project', () => {
     updateModule(id, { position })
   }
 
+  /**
+   * Move several modules (group drag / nudge) as ONE undo step.
+   * A non-empty tag coalesces consecutive calls (continuous gesture) —
+   * unlike per-module `moveModule`, here the tag is shared by the whole group.
+   */
+  function moveModules(
+    items: Array<{ id: string, position: { x: number, y: number, z: number } }>,
+    tag = '',
+  ) {
+    commitHistory(tag)
+    for (const { id, position } of items)
+      updateModule(id, { position })
+  }
+
   /** Rotate a module around the Y axis (degrees). Rapid calls for one module coalesce. */
   function rotateModuleY(id: string, y: number) {
     commitHistory(`rotate-${id}`)
@@ -151,6 +179,33 @@ export const useProjectStore = defineStore('project', () => {
     commitHistory()
     deleteModuleRecursiveFrom(project.value, id)
     project.value.updatedAt = Date.now()
+    pruneSelection()
+    persist()
+  }
+
+  /** Удалить все выделенные модули (рекурсивно вместе с дочерними) одним шагом undo. */
+  function deleteSelected() {
+    if (selectedModuleIds.value.length === 0)
+      return
+    commitHistory()
+    // Собираем замыкание потомков выбранных модулей, чтобы не удалить
+    // один и тот же ребёнок дважды и не оставить «висячих» parentId.
+    const toDelete = new Set<string>()
+    const queue = [...selectedModuleIds.value]
+    while (queue.length > 0) {
+      const id = queue.pop()!
+      if (toDelete.has(id))
+        continue
+      toDelete.add(id)
+      for (const m of project.value.modules) {
+        if (m.parentId === id)
+          queue.push(m.id)
+      }
+    }
+    project.value.modules = project.value.modules.filter(m => !toDelete.has(m.id))
+    selectedModuleIds.value = []
+    project.value.updatedAt = Date.now()
+    pruneSelection()
     persist()
   }
 
@@ -177,6 +232,7 @@ export const useProjectStore = defineStore('project', () => {
       project.value = imported
       project.value.updatedAt = Date.now()
       resetHistory()
+      resetSelection()
       persist()
       return true
     } catch {
@@ -187,6 +243,7 @@ export const useProjectStore = defineStore('project', () => {
   function newProject() {
     project.value = createEmptyProject()
     resetHistory()
+    resetSelection()
     persist()
   }
 
@@ -269,7 +326,9 @@ export const useProjectStore = defineStore('project', () => {
     addModule,
     updateModule,
     deleteModule,
+    deleteSelected,
     moveModule,
+    moveModules,
     rotateModuleY,
     setCloudId,
     loadCloudProject,
@@ -278,6 +337,12 @@ export const useProjectStore = defineStore('project', () => {
     undo,
     redo,
     setCurrentModule,
+    selectedModuleIds,
+    setSelection,
+    toggleModuleSelection,
+    selectRangeTo,
+    selectAllModules,
+    clearSelection,
     generateParts,
     exportProject,
     importProject,
