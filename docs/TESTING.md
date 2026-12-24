@@ -45,10 +45,10 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
   - алиасы путей те же, что в `vite.config.ts` (`@`, `@engine`, `@stores`,
     `@components`, `@composables`).
 - **Команды:**
-  - `pnpm test` → `vitest run` (все 55 файлов, один прогон);
+  - `pnpm test` → `vitest run` (все 56 файлов, один прогон);
   - `pnpm test:ui` → интерактивный UI Vitest.
-- **Расположение:** тесты лежат рядом с кодом (`*.test.ts`). Всего 55 файлов
-  (последний известный прогон — 513 тестов).
+- **Расположение:** тесты лежат рядом с кодом (`*.test.ts`). Всего 56 файлов
+  (последний известный прогон — 522 тестов).
 
 Покрытие по областям:
 
@@ -66,6 +66,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 | Представление | `engine/plan/projection.test.ts`, `engine/snap.test.ts`, `engine/render/photoreal.test.ts`, `engine/render/mode.test.ts`, `engine/materials/catalog.test.ts`, `engine/materials/countertop.test.ts` | Проекции, магнитный снап, PBR-параметры, стратегии режимов и реестр постобработки, каталог материалов, выбор размеров/поставщиков столешниц и сопоставление с прайсом. |
 | Облако и сообщество | `engine/cloud/{api,oauth}.test.ts`, `stores/community.test.ts` | Нормализация `apiBase`, `CloudApiError`, разбор OAuth-фрагмента и сообщения; галерея, ссылки, публикация, лайки, открытие по `?share=`. |
 | Сторы/UI | `stores/project.test.ts`, `stores/project/{history,modules}.test.ts`, `stores/appliances.test.ts`, `stores/animation.test.ts`, `stores/standards.test.ts`, `stores/renderPrefs.test.ts`, `stores/community.test.ts`, `engine/model/project.test.ts`, `views/SettingsView.test.ts`, `components/layout/AppliancePanel.test.ts`, `components/layout/HardwarePanel.test.ts` | Санитизация/персист (гостевой черновик и миграция)/история проекта, срезы истории и модулей, чистая модель, стор норм, стор техники, анимации, настройки рендера, сообщество, настройки (happy-dom), панели техники/фурнитуры. |
+| Локализация | `i18n/i18n.test.ts` | Паритет ключей ru/en (все значения непустые), переключение локали через `setLocale`, `<html lang>`, персист выбора в `localStorage` и восстановление при новом импорте модулей, интерполяция параметров. |
 
 Правила написания unit-тестов:
 
@@ -118,7 +119,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 - **Артефакты:** `playwright-report/` и `test-results/`; CI загружает их как
   артефакт при падении (retention 7 дней).
 
-Состав e2e-сценариев (37 тестов в 15 файлах):
+Состав e2e-сценариев (38 тестов в 16 файлах):
 
 | Файл | Сценарии |
 |---|---|
@@ -138,6 +139,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 | `numbering.spec.ts` | Сквозная нумерация модулей «М{n}» и деталей «№{n}» в дереве/раскрое/присадке. |
 | `multi-select.spec.ts` | Множественное выделение и групповые операции в редакторе. |
 | `production-scroll.spec.ts` | Производственные вкладки и прокрутка длинных списков. |
+| `i18n.spec.ts` | Смена языка: дефолт ru (точные русские строки), переключение на en (`html lang`, строки интерфейса), персистентность после reload, возврат на ru. |
 | `helpers/kitchen.ts` | Общие хелперы: `startNewProject`, `setRenderMode`, `addModulesFromPalette`, `addAppliances`, `placeModule`/`placeAll`, `screenshot`, `SAVE_SHOTS`. |
 
 Особенности e2e-хелперов:

@@ -81,7 +81,7 @@
 - **Производство**: размерные чертежи деталей PDF, G-code ЧПУ (GRBL/Mach3/LinuxCNC) с симуляцией, коммерческое предложение PDF, презентация проекта PDF, план помещения SVG.
 - **Сообщество**: публикация/снятие с публикации, ссылки-приглашения, read-only просмотр по ссылке, галерея с поиском, сортировкой и лайками; миграция `009_community.sql`.
 - **UX**: мастера-сценарии «Кухня по стене»/«Гардероб в нишу» (один шаг undo), гостевой черновик в localStorage с миграцией в облако при входе, тач-управление камерой, лендинг `/welcome` и SEO-страницы решений.
-- **Границы**: локализация ru/en (словари vue-i18n) остаётся отдельной задачей; UI на русском.
+- **Локализация**: ru/en через `vue-i18n` (composition mode) — синглтон `src/i18n/index.ts`, обёртка `t(key, params)`, словари `src/i18n/locales/{ru,en}.ts` (паритет ключей проверяется unit-тестом); переключатель в шапке и настройках, выбор персистится в `localStorage` (`furniture-locale`), `<html lang>` синхронен; дефолт — `ru`.
 
 ## 4. Нефункциональные требования
 
@@ -102,6 +102,7 @@
 |---|---|---|
 | **Build/Dev** | Vite 5 + TypeScript 5 | Быстрый HMR, нативный TS, оптимизация prod |
 | **Framework** | Vue 3 (Composition API, `<script setup>`) | Меньше boilerplate, отличный DX, reactivity |
+| **i18n** | vue-i18n 11 (composition mode, `legacy: false`) | Рантайм-переключение ru/en, ленивые словари, интерполяция параметров |
 | **3D** | Three.js r160 + @vueuse/three / TresJS | Декларативный Three.js в Vue, Typescript-first |
 | **2D Canvas** | Fabric.js 6 / Konva | Интерактивные раскройные карты, drag, zoom |
 | **State** | Pinia 2 | Простой, типизированный, SSR-ready |
@@ -141,6 +142,7 @@ furniture-designer/
 │       │   │   ├── layout/    # Header, Sidebar, CanvasToolbar
 │       │   │   └── feedback/  # Toasts, loaders, progress
 │       │   ├── composables/   # Vue composables (useCanvas, useNesting, etc.)
+│       │   ├── i18n/          # vue-i18n: синглтон, t(), словари locales/{ru,en}.ts
 │       │   ├── stores/        # Pinia stores (project, materials, hardware, ui)
 │       │   ├── engine/        # Core logic (не Vue-specific)
 │       │   │   ├── geometry/  # 2D/3D primitives, transforms, CSG
