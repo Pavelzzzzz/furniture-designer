@@ -6,13 +6,11 @@ import {
   decorModel,
 } from '@/engine/decor/catalog'
 import {
-  FLOOR_STYLE_LABELS,
-  LIGHT_KIND_LABELS,
   lightingRig,
-  WALL_LABELS,
   WALL_SIDES,
   wallLength,
 } from '@/engine/room/room'
+import { t } from '@/i18n'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
@@ -22,19 +20,31 @@ const uiStore = useUIStore()
 const room = computed(() => projectStore.project.room)
 const decor = computed(() => projectStore.project.decor)
 
-const WALL_PRESETS = [
-  { name: 'Светлая', color: '#F1EDE4' },
-  { name: 'Белая', color: '#FAFAFA' },
-  { name: 'Серая', color: '#D5D8DC' },
-  { name: 'Оливковая', color: '#B8C2A8' },
-  { name: 'Терракот', color: '#D9A38B' },
-]
-const FLOOR_PRESETS = [
-  { name: 'Дуб', color: '#B08968' },
-  { name: 'Орех', color: '#7A5C43' },
-  { name: 'Светлый', color: '#D8C3A5' },
-  { name: 'Серый', color: '#9CA3AF' },
-]
+const FLOOR_STYLES: FloorStyle[] = ['parquet', 'tile', 'concrete']
+const LIGHT_KINDS: RoomLightKind[] = ['ceiling', 'spot', 'led']
+
+const WALL_PRESETS = computed(() => [
+  { name: t('room.wallPresets.light'), color: '#F1EDE4' },
+  { name: t('room.wallPresets.white'), color: '#FAFAFA' },
+  { name: t('room.wallPresets.gray'), color: '#D5D8DC' },
+  { name: t('room.wallPresets.olive'), color: '#B8C2A8' },
+  { name: t('room.wallPresets.terracotta'), color: '#D9A38B' },
+])
+const FLOOR_PRESETS = computed(() => [
+  { name: t('room.floorPresets.oak'), color: '#B08968' },
+  { name: t('room.floorPresets.walnut'), color: '#7A5C43' },
+  { name: t('room.floorPresets.light'), color: '#D8C3A5' },
+  { name: t('room.floorPresets.gray'), color: '#9CA3AF' },
+])
+
+function wallLabel(wall: WallSide): string {
+  return t(`room.wallsMap.${wall}`)
+}
+
+function decorLabel(kind: string): string {
+  const model = decorModel(kind)
+  return model ? t(`room.decorNames.${model.kind}`) : kind
+}
 
 const wallSizes = computed(() => ({
   back: wallLength(room.value, 'back'),
@@ -109,7 +119,7 @@ function addDecor(kind: string) {
   // Новый декор появляется рядом с центром комнаты; координаты правятся ниже.
   const id = projectStore.addDecor(kind, { x: 0, y: 0, z: 0 })
   if (id)
-    uiStore.addToast('success', `Добавлен декор: ${decorModel(kind)?.name ?? kind}`)
+    uiStore.addToast('success', t('room.addedDecor', { name: decorLabel(kind) }))
 }
 
 function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value: number) {
@@ -123,7 +133,7 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
   <div class="room-panel">
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Комната
+        {{ t('room.title') }}
       </div>
       <label class="check-row">
         <input
@@ -132,11 +142,11 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           data-testid="room-enabled"
           @change="projectStore.updateRoom({ enabled: ($event.target as HTMLInputElement).checked })"
         >
-        Показывать помещение в 3D
+        {{ t('room.show') }}
       </label>
       <div class="grid-3">
         <div class="form-group">
-          <label class="form-label">Ширина</label>
+          <label class="form-label">{{ t('room.width') }}</label>
           <input
             class="form-input"
             type="number"
@@ -148,7 +158,7 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           >
         </div>
         <div class="form-group">
-          <label class="form-label">Глубина</label>
+          <label class="form-label">{{ t('room.depth') }}</label>
           <input
             class="form-input"
             type="number"
@@ -160,7 +170,7 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           >
         </div>
         <div class="form-group">
-          <label class="form-label">Высота</label>
+          <label class="form-label">{{ t('room.height') }}</label>
           <input
             class="form-input"
             type="number"
@@ -178,7 +188,7 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           data-testid="room-fit"
           @click="projectStore.fitRoom()"
         >
-          Подогнать под мебель
+          {{ t('room.fit') }}
         </button>
         <label class="check-row">
           <input
@@ -187,17 +197,17 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
             data-testid="room-ceiling"
             @change="projectStore.updateRoom({ showCeiling: ($event.target as HTMLInputElement).checked })"
           >
-          Потолок
+          {{ t('room.ceiling') }}
         </label>
       </div>
     </div>
 
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Отделка
+        {{ t('room.finish') }}
       </div>
       <div class="form-group">
-        <label class="form-label">Стены</label>
+        <label class="form-label">{{ t('room.walls') }}</label>
         <div class="swatches">
           <button
             v-for="p in WALL_PRESETS"
@@ -218,7 +228,7 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
         </div>
       </div>
       <div class="form-group">
-        <label class="form-label">Пол</label>
+        <label class="form-label">{{ t('room.floor') }}</label>
         <div class="swatches">
           <button
             v-for="p in FLOOR_PRESETS"
@@ -243,8 +253,8 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           data-testid="room-floor-style"
           @change="projectStore.updateRoom({ floorStyle: ($event.target as HTMLSelectElement).value as FloorStyle })"
         >
-          <option v-for="(label, style) in FLOOR_STYLE_LABELS" :key="style" :value="style">
-            {{ label }}
+          <option v-for="style in FLOOR_STYLES" :key="style" :value="style">
+            {{ t(`room.floorStyles.${style}`) }}
           </option>
         </select>
       </div>
@@ -252,10 +262,10 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
 
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Освещение
+        {{ t('room.lighting') }}
       </div>
       <div class="form-group">
-        <label class="form-label">Сценарий</label>
+        <label class="form-label">{{ t('room.scenario') }}</label>
         <select
           class="form-input"
           :value="room.lighting"
@@ -263,22 +273,22 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           @change="projectStore.updateRoom({ lighting: ($event.target as HTMLSelectElement).value as LightingMode })"
         >
           <option value="day">
-            Дневной свет
+            {{ t('room.day') }}
           </option>
           <option value="evening">
-            Вечерний свет (включены светильники)
+            {{ t('room.evening') }}
           </option>
         </select>
         <div class="hint">
-          Яркость светильников ×{{ lightingRig(room.lighting).roomLightScale.toFixed(2) }}
+          {{ t('room.brightness', { value: lightingRig(room.lighting).roomLightScale.toFixed(2) }) }}
         </div>
       </div>
 
       <div class="list">
         <div v-for="(light, i) in room.lights" :key="light.id" class="list-card">
           <div class="list-head">
-            <span>Светильник {{ i + 1 }}</span>
-            <button class="btn btn-ghost btn-sm" title="Удалить" @click="removeLight(light.id)">
+            <span>{{ t('room.lightN', { n: i + 1 }) }}</span>
+            <button class="btn btn-ghost btn-sm" :title="t('room.remove')" @click="removeLight(light.id)">
               ✕
             </button>
           </div>
@@ -287,29 +297,29 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
             :value="light.kind"
             @change="updateLight(light.id, { kind: ($event.target as HTMLSelectElement).value as RoomLightKind, y: ($event.target as HTMLSelectElement).value === 'led' ? 1400 : room.height })"
           >
-            <option v-for="(label, kind) in LIGHT_KIND_LABELS" :key="kind" :value="kind">
-              {{ label }}
+            <option v-for="kind in LIGHT_KINDS" :key="kind" :value="kind">
+              {{ t(`room.lightKinds.${kind}`) }}
             </option>
           </select>
           <div class="grid-3">
             <input
               class="form-input"
               type="number"
-              title="X, мм"
+              :title="t('room.x')"
               :value="light.x"
               @change="updateLight(light.id, { x: +($event.target as HTMLInputElement).value })"
             >
             <input
               class="form-input"
               type="number"
-              title="Y, мм"
+              :title="t('room.y')"
               :value="light.y"
               @change="updateLight(light.id, { y: +($event.target as HTMLInputElement).value })"
             >
             <input
               class="form-input"
               type="number"
-              title="Z, мм"
+              :title="t('room.z')"
               :value="light.z"
               @change="updateLight(light.id, { z: +($event.target as HTMLInputElement).value })"
             >
@@ -321,32 +331,32 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
             max="3"
             step="0.1"
             :value="light.intensity"
-            title="Яркость"
+            :title="t('room.intensity')"
             @input="updateLight(light.id, { intensity: +($event.target as HTMLInputElement).value })"
           >
         </div>
       </div>
       <div class="row-actions">
         <button class="btn btn-secondary btn-sm" data-testid="room-add-ceiling" @click="addLight('ceiling')">
-          + Потолочный
+          {{ t('room.addCeiling') }}
         </button>
         <button class="btn btn-secondary btn-sm" data-testid="room-add-spot" @click="addLight('spot')">
-          + Точечный
+          {{ t('room.addSpot') }}
         </button>
         <button class="btn btn-secondary btn-sm" data-testid="room-add-led" @click="addLight('led')">
-          + LED
+          {{ t('room.addLed') }}
         </button>
       </div>
     </div>
 
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Окна и двери
+        {{ t('room.openings') }}
       </div>
       <div v-for="(win, i) in room.windows" :key="win.id" class="list-card">
         <div class="list-head">
-          <span>Окно {{ i + 1 }}</span>
-          <button class="btn btn-ghost btn-sm" title="Удалить" @click="removeOpening('windows', win.id)">
+          <span>{{ t('room.windowN', { n: i + 1 }) }}</span>
+          <button class="btn btn-ghost btn-sm" :title="t('room.remove')" @click="removeOpening('windows', win.id)">
             ✕
           </button>
         </div>
@@ -357,32 +367,32 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           @change="updateOpening('windows', win.id, { wall: ($event.target as HTMLSelectElement).value as WallSide })"
         >
           <option v-for="w in WALL_SIDES" :key="w" :value="w">
-            {{ WALL_LABELS[w] }}
+            {{ wallLabel(w) }}
           </option>
         </select>
         <div class="grid-2">
-          <label class="mini">Смещение
+          <label class="mini">{{ t('room.offset') }}
             <input class="form-input" type="number" :value="win.offset" @change="updateOpening('windows', win.id, { offset: +($event.target as HTMLInputElement).value })">
           </label>
-          <label class="mini">Ширина
+          <label class="mini">{{ t('room.widthShort') }}
             <input class="form-input" type="number" :value="win.width" @change="updateOpening('windows', win.id, { width: +($event.target as HTMLInputElement).value })">
           </label>
-          <label class="mini">Высота
+          <label class="mini">{{ t('room.heightShort') }}
             <input class="form-input" type="number" :value="win.height" @change="updateOpening('windows', win.id, { height: +($event.target as HTMLInputElement).value })">
           </label>
-          <label class="mini">Подоконник
+          <label class="mini">{{ t('room.sill') }}
             <input class="form-input" type="number" :value="win.sill" @change="updateOpening('windows', win.id, { sill: +($event.target as HTMLInputElement).value })">
           </label>
         </div>
       </div>
       <button class="btn btn-secondary btn-sm" data-testid="room-add-window" @click="addOpening('windows')">
-        + Окно
+        {{ t('room.addWindow') }}
       </button>
 
       <div v-for="(door, i) in room.doors" :key="door.id" class="list-card">
         <div class="list-head">
-          <span>Дверь {{ i + 1 }}</span>
-          <button class="btn btn-ghost btn-sm" title="Удалить" @click="removeOpening('doors', door.id)">
+          <span>{{ t('room.doorN', { n: i + 1 }) }}</span>
+          <button class="btn btn-ghost btn-sm" :title="t('room.remove')" @click="removeOpening('doors', door.id)">
             ✕
           </button>
         </div>
@@ -392,29 +402,29 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           @change="updateOpening('doors', door.id, { wall: ($event.target as HTMLSelectElement).value as WallSide })"
         >
           <option v-for="w in WALL_SIDES" :key="w" :value="w">
-            {{ WALL_LABELS[w] }}
+            {{ wallLabel(w) }}
           </option>
         </select>
         <div class="grid-2">
-          <label class="mini">Смещение
+          <label class="mini">{{ t('room.offset') }}
             <input class="form-input" type="number" :value="door.offset" @change="updateOpening('doors', door.id, { offset: +($event.target as HTMLInputElement).value })">
           </label>
-          <label class="mini">Ширина
+          <label class="mini">{{ t('room.widthShort') }}
             <input class="form-input" type="number" :value="door.width" @change="updateOpening('doors', door.id, { width: +($event.target as HTMLInputElement).value })">
           </label>
-          <label class="mini">Высота
+          <label class="mini">{{ t('room.heightShort') }}
             <input class="form-input" type="number" :value="door.height" @change="updateOpening('doors', door.id, { height: +($event.target as HTMLInputElement).value })">
           </label>
         </div>
       </div>
       <button class="btn btn-secondary btn-sm" data-testid="room-add-door" @click="addOpening('doors')">
-        + Дверь
+        {{ t('room.addDoor') }}
       </button>
     </div>
 
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Декор
+        {{ t('room.decor') }}
       </div>
       <div class="palette-grid">
         <button
@@ -422,17 +432,17 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           :key="d.kind"
           class="decor-btn"
           :data-testid="`decor-add-${d.kind}`"
-          :title="d.name"
+          :title="decorLabel(d.kind)"
           @click="addDecor(d.kind)"
         >
           <span>{{ d.icon }}</span>
-          <span>{{ d.name }}</span>
+          <span>{{ decorLabel(d.kind) }}</span>
         </button>
       </div>
       <div v-for="d in decor" :key="d.id" class="list-card">
         <div class="list-head">
-          <span>{{ decorModel(d.kind)?.icon }} {{ decorModel(d.kind)?.name }}</span>
-          <button class="btn btn-ghost btn-sm" title="Удалить" @click="projectStore.removeDecor(d.id)">
+          <span>{{ decorModel(d.kind)?.icon }} {{ decorLabel(d.kind) }}</span>
+          <button class="btn btn-ghost btn-sm" :title="t('room.remove')" @click="projectStore.removeDecor(d.id)">
             ✕
           </button>
         </div>

@@ -20,6 +20,7 @@ import {
 } from '@/engine/appliances/imported'
 import { CloudApiError } from '@/engine/cloud/api'
 import { importApi } from '@/engine/cloud/importApi'
+import { t } from '@/i18n'
 import { useCloudStore } from './cloud'
 
 function describeError(e: unknown): string {
@@ -27,7 +28,7 @@ function describeError(e: unknown): string {
     return e.message
   if (e instanceof Error)
     return e.message
-  return 'Неизвестная ошибка'
+  return t('stores.unknownError')
 }
 
 export const useApplianceStore = defineStore('appliances', () => {
@@ -46,7 +47,7 @@ export const useApplianceStore = defineStore('appliances', () => {
   async function importFromUrl(rawUrl: string): Promise<ApplianceModel | undefined> {
     const url = rawUrl.trim()
     if (!url) {
-      error.value = 'Укажите ссылку на страницу товара'
+      error.value = t('stores.appliances.invalidUrl')
       return undefined
     }
     importing.value = true

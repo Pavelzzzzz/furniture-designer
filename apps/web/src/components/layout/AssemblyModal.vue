@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { assemblySvg } from '@/engine/assembly'
+import { t } from '@/i18n'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 import { downloadSvg, downloadSvgAsPng } from '@/utils/svgExport'
@@ -22,7 +23,7 @@ function exportSvgFile() {
   if (!mod.value)
     return
   downloadSvg(svg.value, `assembly-${slug(mod.value.name)}.svg`)
-  uiStore.addToast('success', 'Схема сборки выгружена (SVG)')
+  uiStore.addToast('success', t('assembly.svgExported'))
 }
 
 async function exportPngFile() {
@@ -30,10 +31,10 @@ async function exportPngFile() {
     return
   try {
     await downloadSvgAsPng(svg.value, `assembly-${slug(mod.value.name)}.png`)
-    uiStore.addToast('success', 'Схема сборки выгружена (PNG)')
+    uiStore.addToast('success', t('assembly.pngExported'))
   } catch (e) {
     console.error('PNG export failed:', e)
-    uiStore.addToast('error', 'Ошибка экспорта PNG')
+    uiStore.addToast('error', t('assembly.pngFailed'))
   }
 }
 </script>
@@ -43,11 +44,11 @@ async function exportPngFile() {
     <div class="modal panel">
       <div class="modal-head">
         <h3 class="modal-title">
-          Схема сборки: {{ mod.name }}
+          {{ t('assembly.title', { name: mod.name }) }}
         </h3>
         <button
           class="modal-close"
-          title="Закрыть"
+          :title="t('assembly.close')"
           data-testid="assembly-close"
           @click="uiStore.openAssembly(null)"
         >
@@ -63,14 +64,14 @@ async function exportPngFile() {
           data-testid="assembly-export-svg"
           @click="exportSvgFile"
         >
-          Скачать SVG
+          {{ t('assembly.downloadSvg') }}
         </button>
         <button
           class="btn btn-secondary btn-sm"
           data-testid="assembly-export-png"
           @click="exportPngFile"
         >
-          Скачать PNG
+          {{ t('assembly.downloadPng') }}
         </button>
       </div>
     </div>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { modulePreset } from '@/engine/cabinet/presets'
+import { t } from '@/i18n'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
@@ -15,7 +16,7 @@ const uiStore = useUIStore()
 
 function removeModule(id: string) {
   projectStore.deleteModule(id)
-  uiStore.addToast('info', 'Модуль удалён')
+  uiStore.addToast('info', t('tree.removed'))
 }
 
 /** Клик по строке дерева: обычный выбор, Ctrl/Cmd — переключение, Shift — диапазон. */
@@ -32,22 +33,22 @@ function onTreeClick(id: string, e: MouseEvent) {
 <template>
   <div class="tree-wrap">
     <div class="toolbar-title">
-      Дерево модулей
+      {{ t('tree.title') }}
       <span
         v-if="projectStore.selectedModuleIds.length > 1"
         class="text-xs text-muted"
         data-testid="tree-selection-count"
       >
-        выбрано: {{ projectStore.selectedModuleIds.length }}
+        {{ t('tree.selected', { n: projectStore.selectedModuleIds.length }) }}
       </span>
     </div>
 
     <div v-if="projectStore.modules.length === 0" class="empty">
       <p class="text-muted text-sm">
-        Нет модулей.
+        {{ t('tree.empty') }}
       </p>
       <p class="text-xs text-muted">
-        Добавьте на вкладке «Модули».
+        {{ t('tree.emptyAdd') }}
       </p>
     </div>
 
@@ -61,14 +62,14 @@ function onTreeClick(id: string, e: MouseEvent) {
         @click="onTreeClick(mod.id, $event)"
       >
         <span class="icon">{{ presetIcon(mod.type) }}</span>
-        <span class="tree-number" :data-testid="`module-number-${mod.id}`">М{{ mod.number }}</span>
+        <span class="tree-number" :data-testid="`module-number-${mod.id}`">{{ t('tree.moduleNumber', { n: mod.number }) }}</span>
         <span class="tree-name">{{ mod.name }}</span>
         <span class="tree-dims">{{ mod.dimensions.width }}×{{ mod.dimensions.height }}×{{
           mod.dimensions.depth
         }}</span>
         <button
           class="tree-assembly"
-          title="Схема сборки"
+          :title="t('tree.assemblyTitle')"
           :data-testid="`assembly-open-${mod.id}`"
           @click.stop="uiStore.openAssembly(mod.id)"
         >
@@ -76,7 +77,7 @@ function onTreeClick(id: string, e: MouseEvent) {
         </button>
         <button
           class="tree-del"
-          title="Удалить"
+          :title="t('tree.deleteTitle')"
           @click.stop="removeModule(mod.id)"
         >
           ✕
@@ -90,7 +91,7 @@ function onTreeClick(id: string, e: MouseEvent) {
         data-testid="generate-parts"
         @click="projectStore.generateParts()"
       >
-        Рассчитать детали
+        {{ t('tree.calculate') }}
       </button>
     </div>
   </div>

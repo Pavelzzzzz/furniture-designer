@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { t } from '@/i18n'
 import { useUIStore } from '@/stores/ui'
 
 const route = useRoute()
@@ -14,56 +15,56 @@ interface LandingPage {
   cta: string
 }
 
-const PAGES: LandingPage[] = [
+const PAGES = computed<LandingPage[]>(() => [
   {
     slug: 'kitchen',
-    title: 'Онлайн-конструктор кухни',
-    lead: 'Спроектируйте кухню с точностью до миллиметра: расстановка модулей, столешницы, техника, свет и фотореалистичный рендер прямо в браузере.',
+    title: t('landing.pages.kitchen.title'),
+    lead: t('landing.pages.kitchen.lead'),
     bullets: [
-      'Готовые сценарии «Кухня по стене» и привязка модулей к стенам помещения',
-      'Автоматический расчёт деталей, кромки, присадки и раскроя листа',
-      'Смета по материалам, фурнитуре и услугам производства',
-      'Панорама 360°, видеооблёт и презентация PDF для клиента',
+      t('landing.pages.kitchen.b1'),
+      t('landing.pages.kitchen.b2'),
+      t('landing.pages.kitchen.b3'),
+      t('landing.pages.kitchen.b4'),
     ],
-    cta: 'Собрать кухню',
+    cta: t('landing.pages.kitchen.cta'),
   },
   {
     slug: 'wardrobe',
-    title: 'Проектирование шкафов и гардеробных',
-    lead: 'Высота до потолка, наполнение полками и штангами, распашные и раздвижные двери — всё в едином проекте с точными чертежами.',
+    title: t('landing.pages.wardrobe.title'),
+    lead: t('landing.pages.wardrobe.lead'),
     bullets: [
-      'Сценарий «Гардероб в нишу» с подгонкой под габариты комнаты',
-      'Схемы присадки по системе 32 мм и чашки петель',
-      'Размерные чертежи деталей в PDF',
-      'Гостевой черновик: начните проект без регистрации',
+      t('landing.pages.wardrobe.b1'),
+      t('landing.pages.wardrobe.b2'),
+      t('landing.pages.wardrobe.b3'),
+      t('landing.pages.wardrobe.b4'),
     ],
-    cta: 'Начать гардероб',
+    cta: t('landing.pages.wardrobe.cta'),
   },
   {
     slug: 'nesting',
-    title: 'Раскрой и присадка деталей',
-    lead: 'Автоматическая раскладка деталей на листах ЛДСП с учётом текстуры, кромки и отходов. Присадка выводится отдельными картами.',
+    title: t('landing.pages.nesting.title'),
+    lead: t('landing.pages.nesting.lead'),
     bullets: [
-      'Оптимизация раскроя листов и расчёт расхода материала',
-      'Карты присадки с диаметрами и координатами отверстий',
-      'G-code для ЧПУ: GRBL, Mach3, LinuxCNC с симуляцией',
-      'Экспорт CSV, DXF и GLB',
+      t('landing.pages.nesting.b1'),
+      t('landing.pages.nesting.b2'),
+      t('landing.pages.nesting.b3'),
+      t('landing.pages.nesting.b4'),
     ],
-    cta: 'Открыть раскрой',
+    cta: t('landing.pages.nesting.cta'),
   },
   {
     slug: 'quote',
-    title: 'Смета и коммерческое предложение',
-    lead: 'Считайте стоимость корпуса, фасадов, фурнитуры и услуг в BYN, RUB, USD и EUR. Готовьте КП клиенту за пару кликов.',
+    title: t('landing.pages.quote.title'),
+    lead: t('landing.pages.quote.lead'),
     bullets: [
-      'Живая смета с выбором поставщиков и валют',
-      'Коммерческое предложение PDF с составом проекта',
-      'Презентация проекта со снимками и планом помещения',
-      'Публикация в галерее сообщества и ссылка-приглашение',
+      t('landing.pages.quote.b1'),
+      t('landing.pages.quote.b2'),
+      t('landing.pages.quote.b3'),
+      t('landing.pages.quote.b4'),
     ],
-    cta: 'Рассчитать стоимость',
+    cta: t('landing.pages.quote.cta'),
   },
-]
+])
 
 const slug = computed(() => {
   const param = route.params.slug
@@ -71,7 +72,7 @@ const slug = computed(() => {
 })
 
 const page = computed(() =>
-  PAGES.find(p => p.slug === slug.value) ?? null,
+  PAGES.value.find(p => p.slug === slug.value) ?? null,
 )
 
 const showNotFound = computed(() => slug.value !== '' && !page.value)
@@ -81,25 +82,25 @@ const showNotFound = computed(() => slug.value !== '' && !page.value)
   <div class="landing" data-testid="landing-view">
     <header class="landing-hero">
       <div class="landing-logo">
-        ▣ МебельКонструктор
+        ▣ {{ t('landing.brand') }}
       </div>
       <nav class="landing-nav">
         <router-link :to="{ name: 'editor' }">
-          Конструктор
+          {{ t('landing.navConstructor') }}
         </router-link>
         <router-link :to="{ name: 'community' }">
-          Сообщество
+          {{ t('landing.navCommunity') }}
         </router-link>
-        <a href="#features">Возможности</a>
-        <a href="#pages">Решения</a>
+        <a href="#features">{{ t('landing.navFeatures') }}</a>
+        <a href="#pages">{{ t('landing.navSolutions') }}</a>
       </nav>
       <button
         class="btn btn-primary btn-sm"
         data-testid="landing-open-app"
-        @click="uiStore.addToast('info', 'Откройте конструктор и начните проект')"
+        @click="uiStore.addToast('info', t('landing.toastOpen'))"
       >
         <router-link :to="{ name: 'editor' }" class="landing-cta-link">
-          Открыть конструктор
+          {{ t('landing.openApp') }}
         </router-link>
       </button>
     </header>
@@ -123,82 +124,76 @@ const showNotFound = computed(() => slug.value !== '' && !page.value)
 
     <template v-else-if="showNotFound">
       <section class="landing-section landing-page-hero" data-testid="landing-not-found">
-        <h1>Страница не найдена</h1>
+        <h1>{{ t('landing.notFoundTitle') }}</h1>
         <p class="landing-lead">
-          Такого раздела нет. Выберите одно из решений ниже.
+          {{ t('landing.notFoundText') }}
         </p>
         <router-link :to="{ name: 'landing' }" class="btn btn-secondary">
-          На главную
+          {{ t('landing.toHome') }}
         </router-link>
       </section>
     </template>
 
     <template v-else>
       <section class="landing-section landing-hero-main">
-        <h1>Проектируйте мебель онлайн — от идеи до станка</h1>
+        <h1>{{ t('landing.heroTitle') }}</h1>
         <p class="landing-lead">
-          Планировка помещения, расстановка модулей, раскрой, присадка,
-          смета, рендер и документация для клиента и производства в одном
-          приложении.
+          {{ t('landing.heroLead') }}
         </p>
         <div class="landing-hero-actions">
           <router-link :to="{ name: 'editor' }" class="btn btn-primary" data-testid="landing-start">
-            Начать проект бесплатно
+            {{ t('landing.startFree') }}
           </router-link>
           <router-link :to="{ name: 'community' }" class="btn btn-secondary">
-            Смотреть проекты сообщества
+            {{ t('landing.seeCommunity') }}
           </router-link>
         </div>
       </section>
 
       <section id="features" class="landing-section">
-        <h2>Возможности</h2>
+        <h2>{{ t('landing.featuresTitle') }}</h2>
         <div class="landing-features">
           <div class="panel landing-feature">
             <div class="landing-feature-icon">
               ◧
             </div>
-            <h3>3D-конструктор и помещение</h3>
+            <h3>{{ t('landing.features.f1title') }}</h3>
             <p class="text-sm text-muted">
-              Комната с окнами, дверями и светом, привязка модулей к стенам,
-              режим «Полёт» и линейка.
+              {{ t('landing.features.f1text') }}
             </p>
           </div>
           <div class="panel landing-feature">
             <div class="landing-feature-icon">
               ▤
             </div>
-            <h3>Раскрой, присадка и ЧПУ</h3>
+            <h3>{{ t('landing.features.f2title') }}</h3>
             <p class="text-sm text-muted">
-              Оптимальный раскрой листов, карты присадки, размерные чертежи и
-              G-code для GRBL, Mach3 и LinuxCNC.
+              {{ t('landing.features.f2text') }}
             </p>
           </div>
           <div class="panel landing-feature">
             <div class="landing-feature-icon">
               ◈
             </div>
-            <h3>Рендер и документация</h3>
+            <h3>{{ t('landing.features.f3title') }}</h3>
             <p class="text-sm text-muted">
-              Фотореализм со свечением и тон-маппингом, панорама 360°, видео,
-              презентация и КП клиенту в PDF.
+              {{ t('landing.features.f3text') }}
             </p>
           </div>
           <div class="panel landing-feature">
             <div class="landing-feature-icon">
               ☷
             </div>
-            <h3>Смета и сообщество</h3>
+            <h3>{{ t('landing.features.f4title') }}</h3>
             <p class="text-sm text-muted">
-              Живая смета в разных валютах, гостевой черновик, публикация
-              проектов и ссылки-приглашения.
+              {{ t('landing.features.f4text') }}
             </p>
           </div>
         </div>
       </section>
 
       <section id="pages" class="landing-section">
-        <h2>Решения</h2>
+        <h2>{{ t('landing.solutionsTitle') }}</h2>
         <div class="landing-pages">
           <router-link
             v-for="p in PAGES"
@@ -211,14 +206,14 @@ const showNotFound = computed(() => slug.value !== '' && !page.value)
             <p class="text-sm text-muted">
               {{ p.lead }}
             </p>
-            <span class="landing-page-more">Подробнее →</span>
+            <span class="landing-page-more">{{ t('landing.more') }}</span>
           </router-link>
         </div>
       </section>
     </template>
 
     <footer class="landing-footer text-xs text-muted">
-      МебельКонструктор — проектирование корпусной мебели, раскрой и подготовка производства.
+      {{ t('landing.footer') }}
     </footer>
   </div>
 </template>

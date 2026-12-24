@@ -24,7 +24,6 @@ export const useUIStore = defineStore('ui', () => {
   /** Модуль, для которого открыта модалка схемы сборки (null — закрыта). */
   const assemblyModuleId = ref<string | null>(null)
   const theme = ref<'light' | 'dark'>('light')
-  const language = ref<'ru' | 'en'>('ru')
   const toasts = ref<
     Array<{
       id: string
@@ -87,7 +86,6 @@ export const useUIStore = defineStore('ui', () => {
     assemblyModuleId,
     openAssembly,
     theme,
-    language,
     toasts,
     toggleToolbar,
     toggleSidebar,

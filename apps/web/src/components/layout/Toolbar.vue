@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import { useCloudStore } from '@/stores/cloud'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
@@ -15,9 +16,9 @@ const hardwareCount = computed(() => catalog.hardware().length)
 async function save() {
   const ok = await cloudStore.saveCurrentProject()
   if (ok) {
-    uiStore.addToast('success', 'Проект сохранён в облако')
+    uiStore.addToast('success', t('header.savedCloud'))
   } else {
-    uiStore.addToast('error', cloudStore.error ?? 'Не удалось сохранить проект')
+    uiStore.addToast('error', cloudStore.error ?? t('header.saveFailed'))
   }
 }
 
@@ -25,7 +26,7 @@ function generate() {
   const n = projectStore.generateParts()
   uiStore.addToast(
     n > 0 ? 'success' : 'warning',
-    n > 0 ? `Рассчитано деталей: ${n}` : 'Нет модулей для расчёта',
+    n > 0 ? t('toolbar.calculated', { n }) : t('toolbar.nothingToCalculate'),
   )
 }
 </script>
@@ -34,17 +35,17 @@ function generate() {
   <div class="toolbar">
     <div class="toolbar-group">
       <button class="btn btn-primary btn-sm" @click="generate">
-        ▦ Рассчитать детали
+        {{ t('toolbar.generate') }}
       </button>
       <button class="btn btn-secondary btn-sm" @click="save">
-        💾 Сохранить
+        {{ t('toolbar.save') }}
       </button>
     </div>
 
     <div class="toolbar-group">
       <button
         class="btn btn-ghost btn-sm"
-        title="Отменить (Ctrl+Z)"
+        :title="t('toolbar.undo')"
         :disabled="!projectStore.canUndo"
         @click="projectStore.undo()"
       >
@@ -52,7 +53,7 @@ function generate() {
       </button>
       <button
         class="btn btn-ghost btn-sm"
-        title="Вернуть (Ctrl+Shift+Z)"
+        :title="t('toolbar.redo')"
         :disabled="!projectStore.canRedo"
         @click="projectStore.redo()"
       >
@@ -61,15 +62,15 @@ function generate() {
     </div>
 
     <div class="toolbar-group toolbar-meta">
-      <span class="chip">Модулей: {{ projectStore.modules.length }}</span>
-      <span class="chip">Деталей: {{ projectStore.parts.length }}</span>
-      <span class="chip">Фурнитуры: {{ hardwareCount }}</span>
+      <span class="chip">{{ t('toolbar.modulesCount', { n: projectStore.modules.length }) }}</span>
+      <span class="chip">{{ t('toolbar.partsCount', { n: projectStore.parts.length }) }}</span>
+      <span class="chip">{{ t('toolbar.hardwareCount', { n: hardwareCount }) }}</span>
     </div>
 
     <div class="toolbar-group">
       <button
         class="btn btn-ghost btn-sm"
-        title="Панель"
+        :title="t('toolbar.panel')"
         @click="uiStore.toggleSidebar"
       >
         {{ uiStore.showSidebar ? "⇥" : "⇤" }}

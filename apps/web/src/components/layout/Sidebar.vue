@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { t } from '@/i18n'
 import { useUIStore } from '@/stores/ui'
 import AnimationPanel from './AnimationPanel.vue'
 import AppliancePanel from './AppliancePanel.vue'
@@ -14,33 +16,33 @@ import RoomPanel from './RoomPanel.vue'
 
 const uiStore = useUIStore()
 
-const tabs = [
-  { id: 'modules', label: 'Модули' },
-  { id: 'tree', label: 'Дерево' },
-  { id: 'plan', label: 'План' },
-  { id: 'properties', label: 'Свойства' },
-  { id: 'materials', label: 'Материал' },
-  { id: 'hardware', label: 'Фурнитура' },
-  { id: 'appliances', label: 'Техника' },
-  { id: 'room', label: 'Комната' },
-  { id: 'animation', label: 'Анимация' },
-  { id: 'ergonomics', label: 'Эргономика' },
-  { id: 'constructor', label: 'Конструктор' },
-] as const
+const tabs = computed(() => [
+  { id: 'modules', label: t('sidebar.modules') },
+  { id: 'tree', label: t('sidebar.tree') },
+  { id: 'plan', label: t('sidebar.plan') },
+  { id: 'properties', label: t('sidebar.properties') },
+  { id: 'materials', label: t('sidebar.materials') },
+  { id: 'hardware', label: t('sidebar.hardware') },
+  { id: 'appliances', label: t('sidebar.appliances') },
+  { id: 'room', label: t('sidebar.room') },
+  { id: 'animation', label: t('sidebar.animation') },
+  { id: 'ergonomics', label: t('sidebar.ergonomics') },
+  { id: 'constructor', label: t('sidebar.constructor') },
+] as const)
 </script>
 
 <template>
   <aside class="sidebar">
     <div class="tabs">
       <button
-        v-for="t in tabs"
-        :key="t.id"
+        v-for="tb in tabs"
+        :key="tb.id"
         class="tab"
-        :class="{ active: uiStore.sidebarTab === t.id }"
-        :data-testid="`sidebar-tab-${t.id}`"
-        @click="uiStore.setSidebarTab(t.id)"
+        :class="{ active: uiStore.sidebarTab === tb.id }"
+        :data-testid="`sidebar-tab-${tb.id}`"
+        @click="uiStore.setSidebarTab(tb.id)"
       >
-        {{ t.label }}
+        {{ tb.label }}
       </button>
     </div>
 

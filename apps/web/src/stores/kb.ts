@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { createKbCatalogProvider } from '@/engine/catalog/kbBackend'
 import { kbApi } from '@/engine/cloud/kbApi'
+import { t } from '@/i18n'
 import { useCloudStore } from './cloud'
 
 export {
@@ -74,7 +75,7 @@ export const useKbStore = defineStore('kb', () => {
       return true
     } catch (e) {
       error.value
-        = e instanceof Error ? e.message : 'Не удалось загрузить базу знаний'
+        = e instanceof Error ? e.message : t('stores.kb.loadFailed')
       return false
     } finally {
       loading.value = false
@@ -86,7 +87,7 @@ export const useKbStore = defineStore('kb', () => {
   function requireToken(): string {
     const token = cloudStore.token
     if (!token)
-      throw new Error('Требуется вход в аккаунт')
+      throw new Error(t('stores.kb.loginRequired'))
     return token
   }
 

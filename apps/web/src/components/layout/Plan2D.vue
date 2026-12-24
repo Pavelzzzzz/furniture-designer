@@ -2,13 +2,14 @@
 import type { FabricObject, TPointerEventInfo } from 'fabric'
 import type { PlanViewMode } from '@/engine/plan/projection'
 import { Canvas, Point, Rect, Text } from 'fabric'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   projectModule,
   unprojectPosition,
   viewBounds,
 } from '@/engine/plan/projection'
 import { magnetSnap, toSnapBox } from '@/engine/snap'
+import { t } from '@/i18n'
 import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
@@ -18,11 +19,11 @@ const canvasEl = ref<HTMLCanvasElement>()
 const isEmpty = ref(true)
 const viewMode = ref<PlanViewMode>('plan')
 
-const VIEWS: Array<{ id: PlanViewMode, label: string }> = [
-  { id: 'plan', label: 'План' },
-  { id: 'facade', label: 'Фасад' },
-  { id: 'section', label: 'Разрез' },
-]
+const VIEWS = computed<Array<{ id: PlanViewMode, label: string }>>(() => [
+  { id: 'plan', label: t('plan.plan') },
+  { id: 'facade', label: t('plan.facade') },
+  { id: 'section', label: t('plan.section') },
+])
 
 const GRID = 50
 const GRID_FINE = 10
@@ -547,17 +548,17 @@ defineExpose({ fitToModules })
         :key="v.id"
         class="plan-view-btn"
         :class="{ active: viewMode === v.id }"
-        :title="`Вид: ${v.label}`"
+        :title="t('plan.viewTitle', { label: v.label })"
         @click="setView(v.id)"
       >
         {{ v.label }}
       </button>
     </div>
-    <button class="plan-fit" title="Вписать в экран" @click="fitToModules">
+    <button class="plan-fit" :title="t('plan.fit')" @click="fitToModules">
       ⤢
     </button>
     <div v-if="isEmpty" class="plan-empty">
-      Модулей нет — добавьте их на вкладке «Модули»
+      {{ t('plan.empty') }}
     </div>
     <div
       v-if="bandActive"

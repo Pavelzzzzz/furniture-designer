@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { KbApplianceOffer, KbMaterialSection, KbMaterialType } from '@/engine/cloud/kbApi'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { t } from '@/i18n'
 import { useCloudStore } from '@/stores/cloud'
 import { useKbStore } from '@/stores/kb'
 
@@ -15,12 +16,12 @@ const kbStore = useKbStore()
 
 type Tab = 'materials' | 'appliances' | 'hardware' | 'presets'
 const tab = ref<Tab>('materials')
-const tabs: Array<{ id: Tab, label: string }> = [
-  { id: 'materials', label: 'Материалы' },
-  { id: 'appliances', label: 'Техника' },
-  { id: 'hardware', label: 'Фурнитура' },
-  { id: 'presets', label: 'Пресеты модулей' },
-]
+const tabs = computed<Array<{ id: Tab, label: string }>>(() => [
+  { id: 'materials', label: t('admin.tabs.materials') },
+  { id: 'appliances', label: t('admin.tabs.appliances') },
+  { id: 'hardware', label: t('admin.tabs.hardware') },
+  { id: 'presets', label: t('admin.tabs.presets') },
+])
 
 const busy = ref(false)
 const actionError = ref<string | null>(null)
@@ -32,7 +33,7 @@ function runAction(fn: () => Promise<void>) {
     try {
       await fn()
     } catch (e) {
-      actionError.value = e instanceof Error ? e.message : 'Ошибка записи'
+      actionError.value = e instanceof Error ? e.message : t('admin.writeError')
     } finally {
       busy.value = false
     }
@@ -86,7 +87,7 @@ const materialEdit = runAction(async () => {
 const materialNew = runAction(async () => {
   await kbStore.saveMaterial(`custom-${Date.now()}`, {
     section: 'ldsp',
-    name: 'Новый материал',
+    name: t('admin.newMaterial'),
     type: 'ldsp',
     thickness_mm: 16,
     color: null,
@@ -148,7 +149,7 @@ const appForm = reactive({
 const applianceEdit = runAction(async () => {
   const parsed = JSON.parse(appForm.offersJson) as KbApplianceOffer[]
   if (!Array.isArray(parsed))
-    throw new Error('Предложения — это массив JSON')
+    throw new Error(t('admin.offersArrayError'))
   await kbStore.saveAppliance(appForm.id.trim(), {
     category: appForm.category,
     brand: appForm.brand.trim(),
@@ -173,7 +174,7 @@ const applianceNew = runAction(async () => {
     category: 'fridge',
     brand: '',
     model: '',
-    name: 'Новая техника',
+    name: t('admin.newAppliance'),
     width_mm: 600,
     height_mm: 850,
     depth_mm: 600,
@@ -230,7 +231,7 @@ const hwForm = reactive({
 const hardwareEdit = runAction(async () => {
   const parsed = JSON.parse(hwForm.specsJson) as Record<string, unknown>
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
-    throw new Error('Спецификации — это объект JSON')
+    throw new Error(t('admin.specsObjectError'))
   await kbStore.saveHardware(hwForm.id.trim(), {
     name: hwForm.name.trim(),
     category: hwForm.category,
@@ -247,7 +248,7 @@ const hardwareEdit = runAction(async () => {
 
 const hardwareNew = runAction(async () => {
   await kbStore.saveHardware(`custom-${Date.now()}`, {
-    name: 'Новая фурнитура',
+    name: t('admin.newHardware'),
     category: 'hinge',
     brand: 'generic',
     article: '',
@@ -296,7 +297,7 @@ const presetForm = reactive({
 const presetEdit = runAction(async () => {
   const parsed = JSON.parse(presetForm.paramsJson) as Record<string, unknown>
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
-    throw new Error('Параметры — это объект JSON')
+    throw new Error(t('admin.paramsObjectError'))
   await kbStore.savePreset(presetForm.type.trim(), {
     label: presetForm.label.trim(),
     icon: presetForm.icon,
@@ -312,7 +313,7 @@ const presetEdit = runAction(async () => {
 
 const presetNew = runAction(async () => {
   await kbStore.savePreset(`custom-${Date.now()}`, {
-    label: 'Новый пресет',
+    label: t('admin.newPreset'),
     icon: '▢',
     width_mm: 600,
     height_mm: 720,
@@ -349,13 +350,13 @@ onMounted(() => {
 
 <template>
   <div class="admin-view page">
-    <h2>База знаний — администрирование</h2>
+    <h2>{{ t('admin.title') }}</h2>
 
     <p v-if="!cloudStore.user" class="notice">
-      Требуется вход аккаунта с правами администратора (вкладка «Настройки»).
+      {{ t('admin.loginRequired') }}
     </p>
     <div v-else-if="!cloudStore.isAdmin" class="notice notice-warn" data-testid="admin-denied">
-      У вашего аккаунта нет прав администратора.
+      {{ t('admin.denied') }}
     </div>
 
     <template v-else>
@@ -366,20 +367,20 @@ onMounted(() => {
       >
         {{ kbStore.error }}
         <button class="btn btn-secondary btn-sm" @click="kbStore.load()">
-          Повторить
+          {{ t('admin.retry') }}
         </button>
       </div>
 
       <nav class="admin-tabs">
         <button
-          v-for="t in tabs"
-          :key="t.id"
+          v-for="tb in tabs"
+          :key="tb.id"
           class="tab-btn"
-          :class="{ active: tab === t.id }"
+          :class="{ active: tab === tb.id }"
           data-testid="kb-tab"
-          @click="tab = t.id"
+          @click="tab = tb.id"
         >
-          {{ t.label }} ({{ kbStore[t.id].length }})
+          {{ tb.label }} ({{ kbStore[tb.id].length }})
         </button>
       </nav>
 
@@ -387,14 +388,21 @@ onMounted(() => {
         {{ actionError }}
       </p>
       <p v-else-if="kbStore.error" class="notice notice-warn">
-        Обновление не загрузилось: {{ kbStore.error }}
+        {{ t('admin.refreshFailed', { error: kbStore.error }) }}
       </p>
 
       <!-- Материалы -->
       <section v-show="tab === 'materials'" data-testid="kb-materials">
         <table class="admin-table">
           <thead>
-            <tr><th>ID</th><th>Секция</th><th>Название</th><th>Толщина</th><th>Цена/лист</th><th /></tr>
+            <tr>
+              <th>{{ t('admin.id') }}</th>
+              <th>{{ t('admin.materials.section') }}</th>
+              <th>{{ t('admin.name') }}</th>
+              <th>{{ t('admin.materials.thickness') }}</th>
+              <th>{{ t('admin.materials.pricePerSheet') }}</th>
+              <th />
+            </tr>
           </thead>
           <tbody>
             <tr v-for="m in kbStore.materials" :key="m.id">
@@ -403,7 +411,7 @@ onMounted(() => {
               </td>
               <td>{{ m.section }}</td>
               <td>{{ m.name }}{{ m.color ? ` (${m.color})` : '' }}</td>
-              <td>{{ m.thickness_mm }} мм</td>
+              <td>{{ m.thickness_mm }} {{ t('admin.mm') }}</td>
               <td>{{ m.price_per_sheet ?? '—' }}</td>
               <td class="row-actions">
                 <button class="btn btn-ghost btn-sm" @click="materialRowEdit(m.id)">
@@ -412,7 +420,7 @@ onMounted(() => {
                 <button
                   class="btn btn-ghost btn-sm danger"
                   :disabled="busy"
-                  title="Удалить"
+                  :title="t('admin.deleteTitle')"
                   @click="materialRemove(m.id)"
                 >
                   ✕
@@ -422,49 +430,54 @@ onMounted(() => {
           </tbody>
         </table>
         <button class="btn btn-secondary btn-sm" :disabled="busy" data-testid="kb-material-new" @click="materialNew">
-          ＋ Добавить материал
+          {{ t('admin.materials.add') }}
         </button>
 
         <form v-if="matEditing" class="editor" @submit.prevent="materialEdit()">
-          <h4>Материал: {{ matForm.id || 'новый' }}</h4>
+          <h4>{{ t('admin.materials.editTitle', { id: matForm.id || t('admin.materials.newValue') }) }}</h4>
           <div class="grid">
             <label>ID<input :value="matForm.id" disabled></label>
-            <label>Секция
+            <label>{{ t('admin.materials.section') }}
               <select v-model="matForm.section">
-                <option value="ldsp">ЛДСП</option><option value="mdf">МДФ</option>
-                <option value="facade">Фасад</option><option value="edge">Кромка</option>
-                <option value="countertop">Столешница</option>
+                <option value="ldsp">{{ t('admin.materials.sections.ldsp') }}</option>
+                <option value="mdf">{{ t('admin.materials.sections.mdf') }}</option>
+                <option value="facade">{{ t('admin.materials.sections.facade') }}</option>
+                <option value="edge">{{ t('admin.materials.sections.edge') }}</option>
+                <option value="countertop">{{ t('admin.materials.sections.countertop') }}</option>
               </select>
             </label>
-            <label>Название<input v-model="matForm.name" required></label>
-            <label>Тип
+            <label>{{ t('admin.name') }}<input v-model="matForm.name" required></label>
+            <label>{{ t('admin.materials.type') }}
               <select v-model="matForm.type">
-                <option value="ldsp">ЛДСП</option><option value="mdf">МДФ</option>
-                <option value="acrylic">Акрил</option><option value="glass">Стекло</option>
-                <option value="edge">Кромка</option><option value="countertop">Столешница</option>
+                <option value="ldsp">{{ t('admin.materials.types.ldsp') }}</option>
+                <option value="mdf">{{ t('admin.materials.types.mdf') }}</option>
+                <option value="acrylic">{{ t('admin.materials.types.acrylic') }}</option>
+                <option value="glass">{{ t('admin.materials.types.glass') }}</option>
+                <option value="edge">{{ t('admin.materials.types.edge') }}</option>
+                <option value="countertop">{{ t('admin.materials.types.countertop') }}</option>
               </select>
             </label>
-            <label>Толщина, мм<input v-model.number="matForm.thickness_mm" type="number"></label>
-            <label>Цвет<input v-model="matForm.color"></label>
-            <label>Цена за лист<input v-model="matForm.price_per_sheet" type="number" step="0.01"></label>
-            <label>Валюта
+            <label>{{ t('admin.materials.thicknessMm') }}<input v-model.number="matForm.thickness_mm" type="number"></label>
+            <label>{{ t('admin.materials.color') }}<input v-model="matForm.color"></label>
+            <label>{{ t('admin.materials.pricePerSheetField') }}<input v-model="matForm.price_per_sheet" type="number" step="0.01"></label>
+            <label>{{ t('admin.currency') }}
               <select v-model="matForm.currency">
                 <option value="">—</option><option>BYN</option><option>RUB</option>
                 <option>USD</option><option>EUR</option>
               </select>
             </label>
-            <label>Ширина листа<input v-model="matForm.sheet_width_mm" type="number"></label>
-            <label>Высота листа<input v-model="matForm.sheet_height_mm" type="number"></label>
-            <label>Поставщик<input v-model="matForm.vendor"></label>
-            <label>Supplier ID<input v-model="matForm.supplier_id"></label>
-            <label>Код декора<input v-model="matForm.decor_code"></label>
-            <label>Порядок<input v-model.number="matForm.sort_order" type="number"></label>
+            <label>{{ t('admin.materials.sheetWidth') }}<input v-model="matForm.sheet_width_mm" type="number"></label>
+            <label>{{ t('admin.materials.sheetHeight') }}<input v-model="matForm.sheet_height_mm" type="number"></label>
+            <label>{{ t('admin.materials.vendor') }}<input v-model="matForm.vendor"></label>
+            <label>{{ t('admin.materials.supplierId') }}<input v-model="matForm.supplier_id"></label>
+            <label>{{ t('admin.materials.decorCode') }}<input v-model="matForm.decor_code"></label>
+            <label>{{ t('admin.order') }}<input v-model.number="matForm.sort_order" type="number"></label>
           </div>
           <button class="btn btn-primary btn-sm" :disabled="busy">
-            Сохранить
+            {{ t('admin.save') }}
           </button>
           <button class="btn btn-ghost btn-sm" type="button" @click="matEditing = false">
-            Отмена
+            {{ t('admin.cancel') }}
           </button>
         </form>
       </section>
@@ -473,7 +486,14 @@ onMounted(() => {
       <section v-show="tab === 'appliances'" data-testid="kb-appliances">
         <table class="admin-table">
           <thead>
-            <tr><th>ID</th><th>Категория</th><th>Название</th><th>Габариты</th><th>Предложений</th><th /></tr>
+            <tr>
+              <th>{{ t('admin.id') }}</th>
+              <th>{{ t('admin.appliances.category') }}</th>
+              <th>{{ t('admin.name') }}</th>
+              <th>{{ t('admin.appliances.dimensions') }}</th>
+              <th>{{ t('admin.appliances.offers') }}</th>
+              <th />
+            </tr>
           </thead>
           <tbody>
             <tr v-for="a in kbStore.appliances" :key="a.id">
@@ -482,13 +502,13 @@ onMounted(() => {
               </td>
               <td>{{ a.category }}</td>
               <td>{{ a.brand }} {{ a.model }} — {{ a.name }}</td>
-              <td>{{ a.width_mm }}×{{ a.height_mm }}×{{ a.depth_mm }} мм</td>
+              <td>{{ a.width_mm }}×{{ a.height_mm }}×{{ a.depth_mm }} {{ t('admin.mm') }}</td>
               <td>{{ a.offers.length }}</td>
               <td class="row-actions">
                 <button class="btn btn-ghost btn-sm" @click="applianceRowEdit(a.id)">
                   ✎
                 </button>
-                <button class="btn btn-ghost btn-sm danger" :disabled="busy" title="Удалить" @click="applianceRemove(a.id)">
+                <button class="btn btn-ghost btn-sm danger" :disabled="busy" :title="t('admin.deleteTitle')" @click="applianceRemove(a.id)">
                   ✕
                 </button>
               </td>
@@ -496,47 +516,51 @@ onMounted(() => {
           </tbody>
         </table>
         <button class="btn btn-secondary btn-sm" :disabled="busy" data-testid="kb-appliance-new" @click="applianceNew">
-          ＋ Добавить технику
+          {{ t('admin.appliances.add') }}
         </button>
 
         <form v-if="appEditing" class="editor" @submit.prevent="applianceEdit()">
-          <h4>Техника: {{ appForm.id }}</h4>
+          <h4>{{ t('admin.appliances.editTitle', { id: appForm.id }) }}</h4>
           <div class="grid">
             <label>ID<input :value="appForm.id" disabled></label>
-            <label>Категория
+            <label>{{ t('admin.appliances.category') }}
               <select v-model="appForm.category">
-                <option value="fridge">Холодильник</option><option value="microwave">Микроволновка</option>
-                <option value="hob">Варочная панель</option><option value="oven">Духовой шкаф</option>
-                <option value="sink">Мойка</option>
+                <option value="fridge">{{ t('admin.appliances.categories.fridge') }}</option>
+                <option value="microwave">{{ t('admin.appliances.categories.microwave') }}</option>
+                <option value="hob">{{ t('admin.appliances.categories.hob') }}</option>
+                <option value="oven">{{ t('admin.appliances.categories.oven') }}</option>
+                <option value="sink">{{ t('admin.appliances.categories.sink') }}</option>
               </select>
             </label>
-            <label>Бренд<input v-model="appForm.brand"></label>
-            <label>Модель<input v-model="appForm.model"></label>
-            <label>Название<input v-model="appForm.name" required></label>
-            <label>Ширина<input v-model.number="appForm.width_mm" type="number"></label>
-            <label>Высота<input v-model.number="appForm.height_mm" type="number"></label>
-            <label>Глубина<input v-model.number="appForm.depth_mm" type="number"></label>
-            <label>Отделка
+            <label>{{ t('admin.brand') }}<input v-model="appForm.brand"></label>
+            <label>{{ t('admin.model') }}<input v-model="appForm.model"></label>
+            <label>{{ t('admin.name') }}<input v-model="appForm.name" required></label>
+            <label>{{ t('admin.width') }}<input v-model.number="appForm.width_mm" type="number"></label>
+            <label>{{ t('admin.height') }}<input v-model.number="appForm.height_mm" type="number"></label>
+            <label>{{ t('admin.depth') }}<input v-model.number="appForm.depth_mm" type="number"></label>
+            <label>{{ t('admin.appliances.finish') }}
               <select v-model="appForm.finish">
-                <option value="white">Белый</option><option value="steel">Нержавейка</option><option value="black">Чёрный</option>
+                <option value="white">{{ t('admin.appliances.finishes.white') }}</option>
+                <option value="steel">{{ t('admin.appliances.finishes.steel') }}</option>
+                <option value="black">{{ t('admin.appliances.finishes.black') }}</option>
               </select>
             </label>
-            <label>Класс энергии<input v-model="appForm.energy_class"></label>
-            <label>Мощность, Вт<input v-model="appForm.power_w" type="number"></label>
-            <label>Высота ниши<input v-model.number="appForm.elevation_mm" type="number"></label>
-            <label>Порядок<input v-model.number="appForm.sort_order" type="number"></label>
+            <label>{{ t('admin.appliances.energyClass') }}<input v-model="appForm.energy_class"></label>
+            <label>{{ t('admin.appliances.powerW') }}<input v-model="appForm.power_w" type="number"></label>
+            <label>{{ t('admin.elevation') }}<input v-model.number="appForm.elevation_mm" type="number"></label>
+            <label>{{ t('admin.order') }}<input v-model.number="appForm.sort_order" type="number"></label>
           </div>
-          <label class="block-label">Особенности (через запятую)
+          <label class="block-label">{{ t('admin.appliances.features') }}
             <input v-model="appForm.featuresText">
           </label>
-          <label class="block-label">Предложения магазинов (JSON-массив)
+          <label class="block-label">{{ t('admin.appliances.offersJson') }}
             <textarea v-model="appForm.offersJson" rows="5" spellcheck="false" />
           </label>
           <button class="btn btn-primary btn-sm" :disabled="busy">
-            Сохранить
+            {{ t('admin.save') }}
           </button>
           <button class="btn btn-ghost btn-sm" type="button" @click="appEditing = false">
-            Отмена
+            {{ t('admin.cancel') }}
           </button>
         </form>
       </section>
@@ -545,7 +569,14 @@ onMounted(() => {
       <section v-show="tab === 'hardware'" data-testid="kb-hardware">
         <table class="admin-table">
           <thead>
-            <tr><th>ID</th><th>Категория</th><th>Название</th><th>Бренд</th><th>Цена</th><th /></tr>
+            <tr>
+              <th>{{ t('admin.id') }}</th>
+              <th>{{ t('admin.hardware.category') }}</th>
+              <th>{{ t('admin.name') }}</th>
+              <th>{{ t('admin.brand') }}</th>
+              <th>{{ t('admin.price') }}</th>
+              <th />
+            </tr>
           </thead>
           <tbody>
             <tr v-for="h in kbStore.hardware" :key="h.id">
@@ -560,7 +591,7 @@ onMounted(() => {
                 <button class="btn btn-ghost btn-sm" @click="hardwareRowEdit(h.id)">
                   ✎
                 </button>
-                <button class="btn btn-ghost btn-sm danger" :disabled="busy" title="Удалить" @click="hardwareRemove(h.id)">
+                <button class="btn btn-ghost btn-sm danger" :disabled="busy" :title="t('admin.deleteTitle')" @click="hardwareRemove(h.id)">
                   ✕
                 </button>
               </td>
@@ -568,50 +599,53 @@ onMounted(() => {
           </tbody>
         </table>
         <button class="btn btn-secondary btn-sm" :disabled="busy" data-testid="kb-hardware-new" @click="hardwareNew">
-          ＋ Добавить фурнитуру
+          {{ t('admin.hardware.add') }}
         </button>
 
         <form v-if="hwEditing" class="editor" @submit.prevent="hardwareEdit()">
-          <h4>Фурнитура: {{ hwForm.id }}</h4>
+          <h4>{{ t('admin.hardware.editTitle', { id: hwForm.id }) }}</h4>
           <div class="grid">
             <label>ID<input :value="hwForm.id" disabled></label>
-            <label>Категория
+            <label>{{ t('admin.hardware.category') }}
               <select v-model="hwForm.category">
-                <option value="hinge">Петля</option><option value="drawer_slide">Направляющая</option>
-                <option value="lift_system">Подъёмник</option><option value="sliding_door">Купе</option>
-                <option value="leg">Ножка</option><option value="connector">Коннектор</option>
-                <option value="handle">Ручка</option>
+                <option value="hinge">{{ t('admin.hardware.categories.hinge') }}</option>
+                <option value="drawer_slide">{{ t('admin.hardware.categories.drawer_slide') }}</option>
+                <option value="lift_system">{{ t('admin.hardware.categories.lift_system') }}</option>
+                <option value="sliding_door">{{ t('admin.hardware.categories.sliding_door') }}</option>
+                <option value="leg">{{ t('admin.hardware.categories.leg') }}</option>
+                <option value="connector">{{ t('admin.hardware.categories.connector') }}</option>
+                <option value="handle">{{ t('admin.hardware.categories.handle') }}</option>
               </select>
             </label>
-            <label>Название<input v-model="hwForm.name" required></label>
-            <label>Бренд
+            <label>{{ t('admin.name') }}<input v-model="hwForm.name" required></label>
+            <label>{{ t('admin.brand') }}
               <select v-model="hwForm.brand">
                 <option value="blum">Blum</option><option value="hettich">Hettich</option>
                 <option value="gtv">GTV</option><option value="boyard">Boyard</option>
-                <option value="generic">Прочее</option>
+                <option value="generic">{{ t('admin.hardware.brands.generic') }}</option>
               </select>
             </label>
-            <label>Артикул<input v-model="hwForm.article"></label>
-            <label>Цена<input v-model="hwForm.price" type="number" step="0.01"></label>
-            <label>Валюта
+            <label>{{ t('admin.article') }}<input v-model="hwForm.article"></label>
+            <label>{{ t('admin.price') }}<input v-model="hwForm.price" type="number" step="0.01"></label>
+            <label>{{ t('admin.currency') }}
               <select v-model="hwForm.currency">
                 <option value="">—</option><option>BYN</option><option>RUB</option>
                 <option>USD</option><option>EUR</option>
               </select>
             </label>
-            <label>Порядок<input v-model.number="hwForm.sort_order" type="number"></label>
+            <label>{{ t('admin.order') }}<input v-model.number="hwForm.sort_order" type="number"></label>
           </div>
-          <label class="block-label">Совместимость (ID модулей через запятую)
+          <label class="block-label">{{ t('admin.hardware.compat') }}
             <input v-model="hwForm.compatText">
           </label>
-          <label class="block-label">Характеристики (JSON-объект)
+          <label class="block-label">{{ t('admin.hardware.specsJson') }}
             <textarea v-model="hwForm.specsJson" rows="5" spellcheck="false" />
           </label>
           <button class="btn btn-primary btn-sm" :disabled="busy">
-            Сохранить
+            {{ t('admin.save') }}
           </button>
           <button class="btn btn-ghost btn-sm" type="button" @click="hwEditing = false">
-            Отмена
+            {{ t('admin.cancel') }}
           </button>
         </form>
       </section>
@@ -620,7 +654,12 @@ onMounted(() => {
       <section v-show="tab === 'presets'" data-testid="kb-presets">
         <table class="admin-table">
           <thead>
-            <tr><th>Тип</th><th>Метка</th><th>Габариты</th><th /></tr>
+            <tr>
+              <th>{{ t('admin.type') }}</th>
+              <th>{{ t('admin.label') }}</th>
+              <th>{{ t('admin.appliances.dimensions') }}</th>
+              <th />
+            </tr>
           </thead>
           <tbody>
             <tr v-for="p in kbStore.presets" :key="p.type">
@@ -628,12 +667,12 @@ onMounted(() => {
                 {{ p.icon }} {{ p.type }}
               </td>
               <td>{{ p.label }}</td>
-              <td>{{ p.width_mm }}×{{ p.height_mm }}×{{ p.depth_mm }} мм</td>
+              <td>{{ p.width_mm }}×{{ p.height_mm }}×{{ p.depth_mm }} {{ t('admin.mm') }}</td>
               <td class="row-actions">
                 <button class="btn btn-ghost btn-sm" @click="presetRowEdit(p.type)">
                   ✎
                 </button>
-                <button class="btn btn-ghost btn-sm danger" :disabled="busy" title="Удалить" @click="presetRemove(p.type)">
+                <button class="btn btn-ghost btn-sm danger" :disabled="busy" :title="t('admin.deleteTitle')" @click="presetRemove(p.type)">
                   ✕
                 </button>
               </td>
@@ -641,29 +680,29 @@ onMounted(() => {
           </tbody>
         </table>
         <button class="btn btn-secondary btn-sm" :disabled="busy" data-testid="kb-preset-new" @click="presetNew">
-          ＋ Добавить пресет
+          {{ t('admin.presets.add') }}
         </button>
 
         <form v-if="presetEditing" class="editor" @submit.prevent="presetEdit()">
-          <h4>Пресет: {{ presetForm.type }}</h4>
+          <h4>{{ t('admin.presets.editTitle', { type: presetForm.type }) }}</h4>
           <div class="grid">
-            <label>Тип<input :value="presetForm.type" disabled></label>
-            <label>Метка<input v-model="presetForm.label" required></label>
-            <label>Иконка<input v-model="presetForm.icon"></label>
-            <label>Ширина<input v-model.number="presetForm.width_mm" type="number"></label>
-            <label>Высота<input v-model.number="presetForm.height_mm" type="number"></label>
-            <label>Глубина<input v-model.number="presetForm.depth_mm" type="number"></label>
-            <label>Высота ниши<input v-model.number="presetForm.elevation_mm" type="number"></label>
-            <label>Порядок<input v-model.number="presetForm.sort_order" type="number"></label>
+            <label>{{ t('admin.type') }}<input :value="presetForm.type" disabled></label>
+            <label>{{ t('admin.label') }}<input v-model="presetForm.label" required></label>
+            <label>{{ t('admin.icon') }}<input v-model="presetForm.icon"></label>
+            <label>{{ t('admin.width') }}<input v-model.number="presetForm.width_mm" type="number"></label>
+            <label>{{ t('admin.height') }}<input v-model.number="presetForm.height_mm" type="number"></label>
+            <label>{{ t('admin.depth') }}<input v-model.number="presetForm.depth_mm" type="number"></label>
+            <label>{{ t('admin.elevation') }}<input v-model.number="presetForm.elevation_mm" type="number"></label>
+            <label>{{ t('admin.order') }}<input v-model.number="presetForm.sort_order" type="number"></label>
           </div>
-          <label class="block-label">Параметры (JSON-объект)
+          <label class="block-label">{{ t('admin.presets.paramsJson') }}
             <textarea v-model="presetForm.paramsJson" rows="5" spellcheck="false" />
           </label>
           <button class="btn btn-primary btn-sm" :disabled="busy">
-            Сохранить
+            {{ t('admin.save') }}
           </button>
           <button class="btn btn-ghost btn-sm" type="button" @click="presetEditing = false">
-            Отмена
+            {{ t('admin.cancel') }}
           </button>
         </form>
       </section>

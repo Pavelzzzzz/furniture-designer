@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ToastContainer from '@/components/feedback/ToastContainer.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AssemblyModal from '@/components/layout/AssemblyModal.vue'
+import { t } from '@/i18n'
 import { useCommunityStore } from '@/stores/community'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
@@ -115,10 +116,10 @@ async function openShareFromQuery() {
     return
   const ok = await communityStore.openSharedInEditor(shareToken.trim())
   if (ok) {
-    uiStore.addToast('success', 'Проект открыт по ссылке')
+    uiStore.addToast('success', t('app.shareOpened'))
     await router.replace({ name: 'editor' })
   } else {
-    uiStore.addToast('error', communityStore.error ?? 'Ссылка недействительна')
+    uiStore.addToast('error', communityStore.error ?? t('app.shareInvalid'))
   }
 }
 

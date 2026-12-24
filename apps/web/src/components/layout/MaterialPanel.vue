@@ -13,6 +13,7 @@ import {
 } from '@/engine/materials/countertop'
 import { formatPrice } from '@/engine/pricing/currency'
 import { materialSelectionKey } from '@/engine/pricing/quote'
+import { t } from '@/i18n'
 import { useKbStore } from '@/stores/kb'
 import { usePricingStore } from '@/stores/pricing'
 import { useProjectStore } from '@/stores/project'
@@ -143,14 +144,14 @@ function addFromCatalog(id: string) {
   if (!entry || isInProject(id))
     return
   projectStore.addMaterial(entry)
-  uiStore.addToast('success', `Добавлено в проект: ${entry.name}`)
+  uiStore.addToast('success', t('material.addedToProject', { name: entry.name }))
 }
 
 function removeMaterial(id: string) {
   const name = projectStore.materials.find(m => m.id === id)?.name ?? id
   if (!projectStore.removeMaterial(id))
     return
-  uiStore.addToast('info', `Материал удалён: ${name}`)
+  uiStore.addToast('info', t('material.removed', { name }))
 }
 
 function onCountertopMaterialChange(e: Event) {
@@ -189,12 +190,12 @@ function onSupplierChange(e: Event) {
 
 function addCustomMaterial() {
   /* eslint-disable no-alert -- нативные prompt до появления собственной формы материала */
-  const name = prompt('Название материала:')
+  const name = prompt(t('material.promptName'))
   if (!name)
     return
-  const thickness = Number.parseFloat(prompt('Толщина (мм):') || '16')
+  const thickness = Number.parseFloat(prompt(t('material.promptThickness')) || '16')
   const price = Number.parseFloat(
-    prompt('Цена за лист (в валюте проекта):') || '0',
+    prompt(t('material.promptPrice')) || '0',
   )
   /* eslint-enable no-alert */
   projectStore.addMaterial({
@@ -206,7 +207,7 @@ function addCustomMaterial() {
     priceCurrency: projectStore.project.currency,
     sheetSize: { width: 2800, height: 2070 },
   })
-  uiStore.addToast('success', `Материал добавлен: ${name}`)
+  uiStore.addToast('success', t('material.addedCustom', { name }))
 }
 </script>
 
@@ -215,10 +216,10 @@ function addCustomMaterial() {
     <div class="toolbar-section">
       <div class="flex items-center justify-between mb-2">
         <div class="toolbar-title mb-0">
-          Материалы
+          {{ t('material.title') }}
         </div>
         <button class="btn btn-ghost btn-sm" @click="addCustomMaterial">
-          + Свой
+          {{ t('material.custom') }}
         </button>
       </div>
 
@@ -229,7 +230,7 @@ function addCustomMaterial() {
           data-testid="material-tab-project"
           @click="activeSection = 'project'"
         >
-          В проекте
+          {{ t('material.inProject') }}
         </button>
         <button
           v-for="s in MATERIAL_SECTIONS"
@@ -239,7 +240,7 @@ function addCustomMaterial() {
           :data-testid="`material-tab-${s.id}`"
           @click="activeSection = s.id"
         >
-          {{ s.label }}
+          {{ t(`material.sections.${s.id}`) }}
         </button>
       </div>
 
@@ -250,19 +251,19 @@ function addCustomMaterial() {
           data-testid="countertop-config"
         >
           <div class="countertop-head">
-            <span class="countertop-title">Столешница</span>
+            <span class="countertop-title">{{ t('material.countertop') }}</span>
             <span class="text-xs text-muted">
-              раскрой и смета
+              {{ t('material.countertopHint') }}
             </span>
           </div>
 
           <p v-if="countertopMaterials.length === 0" class="text-xs text-muted">
-            Добавьте материал в разделе «Столешницы» — он попадёт в раскрой.
+            {{ t('material.countertopEmpty') }}
           </p>
 
           <template v-else-if="selectedCountertop">
             <label class="countertop-field">
-              <span>Материал</span>
+              <span>{{ t('material.materialLabel') }}</span>
               <select
                 class="input input-sm"
                 data-testid="countertop-material-select"
@@ -280,7 +281,7 @@ function addCustomMaterial() {
             </label>
 
             <label class="countertop-field">
-              <span>Размер плиты, мм</span>
+              <span>{{ t('material.slabSize') }}</span>
               <select
                 class="input input-sm"
                 data-testid="countertop-slab-preset"
@@ -295,14 +296,14 @@ function addCustomMaterial() {
                   {{ size.width }} × {{ size.height }}
                 </option>
                 <option v-if="slabPresetValue === 'custom'" value="custom">
-                  Свой размер
+                  {{ t('material.customSize') }}
                 </option>
               </select>
             </label>
 
             <div class="countertop-size-row">
               <label class="countertop-field">
-                <span>Длина</span>
+                <span>{{ t('material.length') }}</span>
                 <input
                   class="input input-sm"
                   type="number"
@@ -314,7 +315,7 @@ function addCustomMaterial() {
                 >
               </label>
               <label class="countertop-field">
-                <span>Глубина</span>
+                <span>{{ t('material.depth') }}</span>
                 <input
                   class="input input-sm"
                   type="number"
@@ -328,7 +329,7 @@ function addCustomMaterial() {
             </div>
 
             <label class="countertop-field">
-              <span>Поставщик</span>
+              <span>{{ t('material.supplier') }}</span>
               <select
                 class="input input-sm"
                 data-testid="countertop-supplier-select"
@@ -340,14 +341,14 @@ function addCustomMaterial() {
                   value=""
                   disabled
                 >
-                  {{ supplierOptions.length ? 'Выберите поставщика' : 'Нет предложений' }}
+                  {{ supplierOptions.length ? t('material.chooseSupplier') : t('material.noOffers') }}
                 </option>
                 <option
                   v-for="option in supplierOptions"
                   :key="option.id"
                   :value="option.id"
                 >
-                  {{ option.name }}{{ option.fromPriceBook ? ' · прайс' : '' }}
+                  {{ option.name }}{{ option.fromPriceBook ? t('material.priceBookSuffix') : '' }}
                 </option>
               </select>
               <span
@@ -355,7 +356,7 @@ function addCustomMaterial() {
                 class="text-xs text-muted"
                 data-testid="countertop-supplier-price"
               >
-                Цена прайса: {{ priceOf(selectedSupplierPrice.price, selectedSupplierPrice.currency) }}
+                {{ t('material.priceBookPrice', { price: priceOf(selectedSupplierPrice.price, selectedSupplierPrice.currency) }) }}
               </span>
             </label>
           </template>
@@ -381,7 +382,7 @@ function addCustomMaterial() {
                 {{ mat.name }}
               </div>
               <div class="text-xs text-muted truncate">
-                {{ mat.thickness }}мм ·
+                {{ t('material.thicknessUnit', { n: mat.thickness }) }} ·
                 <template v-if="mat.sheetSize">
                   {{ mat.sheetSize.width }}×{{ mat.sheetSize.height }} ·
                 </template>
@@ -397,7 +398,7 @@ function addCustomMaterial() {
             >✓</span>
             <button
               class="btn btn-ghost btn-sm"
-              title="Удалить из проекта"
+              :title="t('material.removeFromProjectTitle')"
               @click.stop="removeMaterial(mat.id)"
             >
               ✕
@@ -408,15 +409,15 @@ function addCustomMaterial() {
           v-if="projectStore.materials.length === 0"
           class="text-xs text-muted p-2"
         >
-          Материалов нет — добавьте из каталога ниже.
+          {{ t('material.empty') }}
         </div>
       </div>
 
       <!-- Ошибка базы знаний (backend недоступен): без fallback, только ретрай -->
       <div v-if="activeSection !== 'project' && kbStore.error" class="kb-error">
-        Каталог не загружен: {{ kbStore.error }}
+        {{ t('material.catalogNotLoaded', { error: kbStore.error }) }}
         <button class="btn btn-secondary btn-sm" @click="() => void kbStore.load()">
-          Повторить
+          {{ t('material.retry') }}
         </button>
       </div>
 
@@ -437,7 +438,7 @@ function addCustomMaterial() {
                 {{ mat.name }}
               </div>
               <div class="text-xs text-muted truncate">
-                {{ mat.thickness }}мм ·
+                {{ t('material.thicknessUnit', { n: mat.thickness }) }} ·
                 <template v-if="mat.sheetSize">
                   {{ mat.sheetSize.width }}×{{ mat.sheetSize.height }} ·
                 </template>
@@ -452,7 +453,7 @@ function addCustomMaterial() {
             :data-testid="`material-add-${mat.id}`"
             @click="addFromCatalog(mat.id)"
           >
-            + В проект
+            {{ t('material.addToProject') }}
           </button>
           <span v-else class="text-xs text-muted shrink-0">✓</span>
         </div>

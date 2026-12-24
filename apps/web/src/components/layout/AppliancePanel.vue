@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { APPLIANCE_CATEGORIES, applianceBestOffer } from '@/engine/appliances/catalog'
 import { applianceToModule } from '@/engine/appliances/module'
 import { formatPrice } from '@/engine/pricing/currency'
+import { t } from '@/i18n'
 import { useApplianceStore } from '@/stores/appliances'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
@@ -41,7 +42,7 @@ function isImported(m: ApplianceModel): boolean {
 async function doImport() {
   const model = await applianceStore.importFromUrl(importUrl.value)
   if (model) {
-    uiStore.addToast('success', `Импортирована техника: ${model.name}`)
+    uiStore.addToast('success', t('appliancePanel.imported', { name: model.name }))
     importUrl.value = ''
   }
 }
@@ -51,34 +52,33 @@ function addAppliance(model: ApplianceModel) {
     applianceToModule(model, projectStore.modules),
   )
   projectStore.setCurrentModule(id)
-  uiStore.addToast('success', `Добавлена техника: ${model.name}`)
+  uiStore.addToast('success', t('appliancePanel.added', { name: model.name }))
 }
 
 function removeImported(m: ApplianceModel) {
   applianceStore.removeImported(m.id)
-  uiStore.addToast('info', `Импортированная модель удалена: ${m.name}`)
+  uiStore.addToast('info', t('appliancePanel.importedRemoved', { name: m.name }))
 }
 </script>
 
 <template>
   <div class="appliance-panel">
     <div class="toolbar-title">
-      Каталог техники
+      {{ t('appliancePanel.title') }}
     </div>
     <p class="text-xs text-muted catalog-note">
-      Встроенные модели: цены стартовые (валюта предложения), сравнение
-      5element.by и 21vek.by. Прибор добавляется в проект как модуль техники.
+      {{ t('appliancePanel.note') }}
     </p>
 
     <div class="import-box">
-      <label class="text-xs text-muted" for="import-url">Импорт по ссылке</label>
+      <label class="text-xs text-muted" for="import-url">{{ t('appliancePanel.importByLink') }}</label>
       <div class="import-row">
         <input
           id="import-url"
           v-model="importUrl"
           class="import-input"
           type="url"
-          placeholder="https://5element.by/products/... или https://www.21vek.by/..."
+          :placeholder="t('appliancePanel.importPlaceholder')"
           data-testid="import-url-input"
           :disabled="applianceStore.importing"
           @keyup.enter="doImport"
@@ -89,15 +89,14 @@ function removeImported(m: ApplianceModel) {
           :disabled="applianceStore.importing || !importUrl.trim()"
           @click="doImport"
         >
-          {{ applianceStore.importing ? 'Импорт…' : 'Импортировать' }}
+          {{ applianceStore.importing ? t('appliancePanel.importing') : t('appliancePanel.import') }}
         </button>
       </div>
       <p v-if="applianceStore.error" class="text-xs import-error" data-testid="import-error">
         {{ applianceStore.error }}
       </p>
       <p class="text-xs text-muted import-hint">
-        Поддерживаются 5element.by и 21vek.by: модель разбирается из
-        schema.org и добавляется в каталог (хранится в браузере).
+        {{ t('appliancePanel.importHint') }}
       </p>
     </div>
 
@@ -108,7 +107,7 @@ function removeImported(m: ApplianceModel) {
         data-testid="appliance-filter-all"
         @click="activeCategory = 'all'"
       >
-        Все
+        {{ t('appliancePanel.all') }}
       </button>
       <button
         v-for="c in APPLIANCE_CATEGORIES"
@@ -118,12 +117,12 @@ function removeImported(m: ApplianceModel) {
         :data-testid="`appliance-filter-${c.id}`"
         @click="activeCategory = c.id"
       >
-        {{ c.icon }} {{ c.label }}
+        {{ c.icon }} {{ t(`appliancePanel.categories.${c.id}`) }}
       </button>
     </div>
 
     <div class="catalog-count text-xs text-muted" data-testid="appliance-count">
-      {{ models.length }} из {{ totalCount }} моделей
+      {{ t('appliancePanel.count', { shown: models.length, total: totalCount }) }}
     </div>
 
     <div v-if="models.length" class="catalog-list">
@@ -142,7 +141,7 @@ function removeImported(m: ApplianceModel) {
                 v-if="isImported(m)"
                 class="imported-badge"
                 :data-testid="`appliance-imported-badge-${m.id}`"
-              >импорт</span>
+              >{{ t('appliancePanel.importedBadge') }}</span>
             </div>
             <div class="text-xs text-muted">
               {{ m.brand }} · {{ m.model }}
@@ -151,9 +150,9 @@ function removeImported(m: ApplianceModel) {
         </div>
 
         <div class="card-specs text-xs">
-          <span>{{ m.dimensions.width }}×{{ m.dimensions.height }}×{{ m.dimensions.depth }} мм</span>
-          <span v-if="m.energyClass">кл. {{ m.energyClass }}</span>
-          <span v-if="m.powerW">{{ m.powerW }} Вт</span>
+          <span>{{ t('appliancePanel.dims', { w: m.dimensions.width, h: m.dimensions.height, d: m.dimensions.depth }) }}</span>
+          <span v-if="m.energyClass">{{ t('appliancePanel.energyClass', { cls: m.energyClass }) }}</span>
+          <span v-if="m.powerW">{{ t('appliancePanel.power', { w: m.powerW }) }}</span>
         </div>
 
         <div class="card-features text-xs text-muted">
@@ -172,10 +171,10 @@ function removeImported(m: ApplianceModel) {
             <span
               v-if="o.storeId === applianceBestOffer(m)?.storeId"
               class="best-badge"
-            >лучшая</span>
+            >{{ t('appliancePanel.best') }}</span>
           </div>
           <p v-if="!m.offers.length" class="text-xs text-muted">
-            Цена магазина недоступна — модель используется с нулевой ценой.
+            {{ t('appliancePanel.noStorePrice') }}
           </p>
         </div>
 
@@ -185,22 +184,22 @@ function removeImported(m: ApplianceModel) {
             :data-testid="`appliance-add-${m.id}`"
             @click="addAppliance(m)"
           >
-            Добавить в проект
+            {{ t('appliancePanel.addToProject') }}
           </button>
           <button
             v-if="isImported(m)"
             class="btn btn-danger btn-sm remove-btn"
             :data-testid="`appliance-remove-${m.id}`"
-            title="Удалить импортированную модель"
+            :title="t('appliancePanel.removeTitle')"
             @click="removeImported(m)"
           >
-            Удалить импорт
+            {{ t('appliancePanel.removeImport') }}
           </button>
         </div>
       </article>
     </div>
     <p v-else class="text-sm text-muted">
-      Нет моделей в выбранной категории.
+      {{ t('appliancePanel.empty') }}
     </p>
   </div>
 </template>

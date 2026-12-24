@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { formatPrice } from '@/engine/pricing/currency'
+import { t } from '@/i18n'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 
@@ -8,15 +9,15 @@ const projectStore = useProjectStore()
 const kbStore = useKbStore()
 const catalog = kbStore.catalog
 
-const categories = [
-  { key: 'hinge', label: 'Петли' },
-  { key: 'drawer_slide', label: 'Направляющие' },
-  { key: 'lift_system', label: 'Подъёмники' },
-  { key: 'sliding_door', label: 'Раздвижные системы' },
-  { key: 'leg', label: 'Ножки' },
-  { key: 'connector', label: 'Соединители' },
-  { key: 'handle', label: 'Ручки' },
-] as const
+const categories = computed(() => [
+  { key: 'hinge', label: t('hardwarePanel.categories.hinge') },
+  { key: 'drawer_slide', label: t('hardwarePanel.categories.drawer_slide') },
+  { key: 'lift_system', label: t('hardwarePanel.categories.lift_system') },
+  { key: 'sliding_door', label: t('hardwarePanel.categories.sliding_door') },
+  { key: 'leg', label: t('hardwarePanel.categories.leg') },
+  { key: 'connector', label: t('hardwarePanel.categories.connector') },
+  { key: 'handle', label: t('hardwarePanel.categories.handle') },
+] as const)
 
 // Источник фурнитуры — база знаний (backend /api/kb/hardware), не проект.
 const hardwareCatalog = computed(() => catalog.hardware())
@@ -30,19 +31,19 @@ function getByCategory(cat: string) {
   <div class="flex flex-col h-full">
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Фурнитура
+        {{ t('hardwarePanel.title') }}
         <span data-testid="hardware-count" class="text-xs text-muted">({{ hardwareCatalog.length }})</span>
       </div>
 
       <!-- Ошибка базы знаний (backend недоступен): без fallback, только ретрай -->
       <div v-if="kbStore.error" data-testid="kb-error" class="kb-error">
-        Каталог не загружен: {{ kbStore.error }}
+        {{ t('hardwarePanel.catalogNotLoaded', { error: kbStore.error }) }}
         <button
           data-testid="kb-retry"
           class="btn btn-secondary btn-sm"
           @click="() => void kbStore.load()"
         >
-          Повторить
+          {{ t('hardwarePanel.retry') }}
         </button>
       </div>
 
@@ -51,7 +52,7 @@ function getByCategory(cat: string) {
         data-testid="kb-empty"
         class="text-xs text-muted p-2"
       >
-        Каталога фурнитуры пока нет — он заполняется в админке.
+        {{ t('hardwarePanel.empty') }}
       </div>
 
       <template v-else>

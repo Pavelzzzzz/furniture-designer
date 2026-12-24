@@ -26,6 +26,7 @@ import { resolvePostprocessorsForMode } from '@/engine/render/postprocessors'
 import { makeLdspTexture, makeParquetTexture, makeTileTexture } from '@/engine/render/textures'
 import { lightingRig } from '@/engine/room/room'
 import { magnetSnap, toSnapBox } from '@/engine/snap'
+import { t } from '@/i18n'
 import { useAnimationStore } from '@/stores/animation'
 import { useProjectStore } from '@/stores/project'
 import { useRenderPrefsStore } from '@/stores/renderPrefs'
@@ -1749,7 +1750,7 @@ function setRulerActive(active: boolean) {
     clearRulerVisuals()
     rulerLabel.value = ''
   } else {
-    rulerLabel.value = 'Линейка: выберите первую точку'
+    rulerLabel.value = t('canvas.rulerFirst')
   }
   needsRender = true
 }
@@ -1793,10 +1794,10 @@ function addRulerPoint() {
   rebuildRulerVisuals()
   if (rulerPoints.length === 2) {
     const distance = Math.round(rulerPoints[0]!.distanceTo(rulerPoints[1]!) * 1000)
-    rulerLabel.value = `Линейка: ${distance} мм`
+    rulerLabel.value = t('canvas.rulerDistance', { distance })
     emit('ruler', distance)
   } else {
-    rulerLabel.value = 'Линейка: выберите вторую точку'
+    rulerLabel.value = t('canvas.rulerSecond')
   }
   needsRender = true
 }

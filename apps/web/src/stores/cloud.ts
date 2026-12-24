@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { cloudApi, CloudApiError, normalizeApiBase, oauthStartUrl } from '@/engine/cloud/api'
 import { oauthErrorMessage } from '@/engine/cloud/oauth'
+import { t } from '@/i18n'
 import { useProjectStore } from './project'
 
 const STORAGE_KEY = 'furniture-cloud'
@@ -11,14 +12,14 @@ const STORAGE_KEY = 'furniture-cloud'
 const AUTOSAVE_DEBOUNCE_MS = 1000
 
 /** Friendly Russian messages for the API error strings users can hit. */
-const API_ERROR_MESSAGES: Record<string, string> = {
-  'Invalid email': 'Некорректный email',
-  'Password must be 8-128 characters long': 'Пароль должен быть от 8 до 128 символов',
-  'Email already registered': 'Этот email уже зарегистрирован',
-  'Unauthorized': 'Неверный email или пароль',
-  'Invalid or expired code': 'Неверный или просроченный код',
-  'Too many requests, try again later': 'Слишком много попыток — попробуйте позже',
-  'Email not verified': 'Email не подтверждён',
+const API_ERROR_KEYS: Record<string, string> = {
+  'Invalid email': 'stores.cloud.invalidEmail',
+  'Password must be 8-128 characters long': 'stores.cloud.passwordLength',
+  'Email already registered': 'stores.cloud.emailRegistered',
+  'Unauthorized': 'stores.cloud.unauthorized',
+  'Invalid or expired code': 'stores.cloud.invalidCode',
+  'Too many requests, try again later': 'stores.cloud.tooManyRequests',
+  'Email not verified': 'stores.cloud.emailNotVerified',
 }
 
 interface PersistedCloud {
@@ -58,11 +59,13 @@ function loadPersisted(): PersistedCloud {
 }
 
 function describeError(e: unknown): string {
-  if (e instanceof CloudApiError)
-    return API_ERROR_MESSAGES[e.message] ?? e.message
+  if (e instanceof CloudApiError) {
+    const key = API_ERROR_KEYS[e.message]
+    return key ? t(key) : e.message
+  }
   if (e instanceof Error)
     return e.message
-  return 'Неизвестная ошибка'
+  return t('stores.unknownError')
 }
 
 export const useCloudStore = defineStore('cloud', () => {
@@ -179,8 +182,8 @@ export const useCloudStore = defineStore('cloud', () => {
       pendingEmail.value = res.email
       devCode.value = res.dev_code ?? null
       status.value = res.email_sent
-        ? `Код подтверждения отправлен на ${res.email}`
-        : `Аккаунт создан, но письмо не отправлено — запросите код повторно`
+        ? t('stores.cloud.codeSent', { email: res.email })
+        : t('stores.cloud.accountCreatedNoEmail')
       return true
     })
     return ok ?? false
@@ -189,7 +192,7 @@ export const useCloudStore = defineStore('cloud', () => {
   async function verifyEmail(code: string): Promise<boolean> {
     const email = pendingEmail.value
     if (!email) {
-      error.value = 'Нет email для подтверждения'
+      error.value = t('stores.cloud.noEmailToVerify')
       return false
     }
     const ok = await run(async () => {
@@ -197,7 +200,7 @@ export const useCloudStore = defineStore('cloud', () => {
       await loadSession(res)
       pendingEmail.value = null
       devCode.value = null
-      status.value = 'Email подтверждён'
+      status.value = t('stores.cloud.emailVerified')
       return true
     })
     return ok ?? false
@@ -206,13 +209,13 @@ export const useCloudStore = defineStore('cloud', () => {
   async function resendCode(): Promise<boolean> {
     const email = pendingEmail.value
     if (!email) {
-      error.value = 'Нет email для подтверждения'
+      error.value = t('stores.cloud.noEmailToVerify')
       return false
     }
     const ok = await run(async () => {
       const res = await cloudApi.resendCode(apiBase.value, email)
       devCode.value = res.dev_code ?? null
-      status.value = `Код отправлен повторно на ${email}`
+      status.value = t('stores.cloud.codeResent', { email })
       return true
     })
     return ok ?? false
@@ -226,7 +229,7 @@ export const useCloudStore = defineStore('cloud', () => {
         pendingEmail.value = null
         resetEmail.value = null
         devCode.value = null
-        status.value = 'Вход выполнен'
+        status.value = t('stores.cloud.loggedIn')
         return true
       } catch (e) {
         if (e instanceof CloudApiError && e.status === 403) {
@@ -235,9 +238,9 @@ export const useCloudStore = defineStore('cloud', () => {
           try {
             const sent = await cloudApi.resendCode(apiBase.value, email)
             devCode.value = sent.dev_code ?? null
-            error.value = 'Email не подтверждён — код отправлен повторно'
+            error.value = t('stores.cloud.emailNotVerifiedResent')
           } catch {
-            error.value = 'Email не подтверждён — запросите код повторно'
+            error.value = t('stores.cloud.emailNotVerifiedRequest')
           }
           return false
         }
@@ -253,7 +256,7 @@ export const useCloudStore = defineStore('cloud', () => {
       const res = await cloudApi.forgotPassword(apiBase.value, email)
       resetEmail.value = email
       devCode.value = res.dev_code ?? null
-      status.value = 'Если аккаунт существует, код восстановления отправлен на email'
+      status.value = t('stores.cloud.resetSent')
       return true
     })
     return ok ?? false
@@ -262,7 +265,7 @@ export const useCloudStore = defineStore('cloud', () => {
   async function resetPassword(code: string, password: string): Promise<boolean> {
     const email = resetEmail.value
     if (!email) {
-      error.value = 'Сначала запросите код восстановления'
+      error.value = t('stores.cloud.requestResetFirst')
       return false
     }
     const ok = await run(async () => {
@@ -271,7 +274,7 @@ export const useCloudStore = defineStore('cloud', () => {
       resetEmail.value = null
       pendingEmail.value = null
       devCode.value = null
-      status.value = 'Пароль изменён'
+      status.value = t('stores.cloud.passwordChanged')
       return true
     })
     return ok ?? false
@@ -305,7 +308,7 @@ export const useCloudStore = defineStore('cloud', () => {
       pendingEmail.value = null
       resetEmail.value = null
       devCode.value = null
-      status.value = 'Вход через Google выполнен'
+      status.value = t('stores.cloud.googleSignedIn')
       return true
     })
     return ok ?? false
@@ -327,7 +330,7 @@ export const useCloudStore = defineStore('cloud', () => {
       } catch (e) {
         if (e instanceof CloudApiError && e.status === 401) {
           logout()
-          error.value = 'Сессия истекла — войдите снова'
+          error.value = t('stores.cloud.sessionExpired')
           return
         }
         throw e
@@ -349,7 +352,7 @@ export const useCloudStore = defineStore('cloud', () => {
   async function saveCurrentProject(opts: { silent?: boolean } = {}): Promise<boolean> {
     const projectStore = useProjectStore()
     if (!token.value) {
-      error.value = 'Войдите, чтобы сохранить проект в облако'
+      error.value = t('stores.cloud.loginToSave')
       return false
     }
     const ok = await run(async () => {
@@ -380,7 +383,7 @@ export const useCloudStore = defineStore('cloud', () => {
       projectStore.setCloudId(saved.id)
       projects.value = await cloudApi.listProjects(apiBase.value, token.value!)
       if (!opts.silent)
-        status.value = `Сохранено в облако: ${saved.name}`
+        status.value = t('stores.cloud.savedToCloud', { name: saved.name })
       return true
     }, opts.silent)
     return ok ?? false
@@ -407,14 +410,14 @@ export const useCloudStore = defineStore('cloud', () => {
   async function loadCloudProject(id: string): Promise<boolean> {
     const projectStore = useProjectStore()
     if (!token.value) {
-      error.value = 'Войдите, чтобы загрузить проект'
+      error.value = t('stores.cloud.loginToLoad')
       return false
     }
     const ok = await run(async () => {
       const cloud = await cloudApi.getProject(apiBase.value, token.value!, id)
       if (!projectStore.loadCloudProject(cloud.data, cloud.id))
-        throw new Error('Облачный проект повреждён')
-      status.value = `Загружен из облака: ${cloud.name}`
+        throw new Error(t('stores.cloud.cloudProjectCorrupted'))
+      status.value = t('stores.cloud.loadedFromCloud', { name: cloud.name })
       return true
     })
     return ok ?? false
@@ -429,7 +432,7 @@ export const useCloudStore = defineStore('cloud', () => {
       if (projectStore.project.cloudId === id)
         projectStore.setCloudId(undefined)
       projects.value = await cloudApi.listProjects(apiBase.value, token.value!)
-      status.value = 'Проект удалён из облака'
+      status.value = t('stores.cloud.projectDeleted')
       return true
     })
     return ok ?? false

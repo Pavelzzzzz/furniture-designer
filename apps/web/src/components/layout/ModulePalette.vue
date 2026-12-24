@@ -6,8 +6,9 @@ import { computed, ref } from 'vue'
 import { applianceToModule } from '@/engine/appliances/module'
 import { defaultCustomPanels } from '@/engine/cabinet/custom'
 import { modulePreset } from '@/engine/cabinet/presets'
-import { WALL_LABELS, WALL_SIDES } from '@/engine/room/room'
+import { WALL_SIDES } from '@/engine/room/room'
 import { buildScenario, SCENARIOS } from '@/engine/wizards/scenarios'
+import { t } from '@/i18n'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
@@ -21,13 +22,13 @@ const scenarioWall = ref<WallSide>('back')
 function applyScenario(id: ScenarioId) {
   const mods = buildScenario(id, projectStore.project.room, scenarioWall.value)
   if (mods.length === 0) {
-    uiStore.addToast('warning', 'Не удалось собрать сценарий')
+    uiStore.addToast('warning', t('palette.scenarioFailed'))
     return
   }
   const ids = projectStore.addModulesBatch(mods)
   if (ids[0])
     projectStore.setCurrentModule(ids[0])
-  uiStore.addToast('success', `Добавлено модулей: ${mods.length}`)
+  uiStore.addToast('success', t('palette.addedModules', { n: mods.length }))
 }
 
 /** Пресеты модулей из базы знаний (backend /api/kb/presets). */
@@ -49,7 +50,7 @@ function addModule(type: ModuleType) {
         applianceToModule(model, projectStore.modules),
       )
       projectStore.setCurrentModule(id)
-      uiStore.addToast('success', `Добавлена техника: ${model.name}`)
+      uiStore.addToast('success', t('palette.addedAppliance', { name: model.name }))
       return
     }
   }
@@ -82,7 +83,7 @@ function addModule(type: ModuleType) {
     children: [],
   })
   projectStore.setCurrentModule(id)
-  uiStore.addToast('success', `Добавлен модуль: ${preset.label}`)
+  uiStore.addToast('success', t('palette.addedModule', { label: preset.label }))
 }
 </script>
 
@@ -90,17 +91,17 @@ function addModule(type: ModuleType) {
   <div class="palette">
     <div class="scenarios">
       <div class="toolbar-title">
-        Мастера-сценарии
+        {{ t('palette.scenarios') }}
       </div>
       <div class="scenario-row">
         <select
           v-model="scenarioWall"
           class="scenario-wall"
           data-testid="scenario-wall"
-          title="Стена комнаты"
+          :title="t('palette.wallTitle')"
         >
           <option v-for="w in WALL_SIDES" :key="w" :value="w">
-            {{ WALL_LABELS[w] }} стена
+            {{ t('palette.wallOption', { wall: t(`room.wallsMap.${w}`) }) }}
           </option>
         </select>
       </div>
@@ -119,7 +120,7 @@ function addModule(type: ModuleType) {
       </div>
     </div>
     <div class="toolbar-title">
-      Добавить модуль
+      {{ t('palette.addModule') }}
     </div>
     <div class="palette-grid">
       <button
@@ -127,7 +128,7 @@ function addModule(type: ModuleType) {
         :key="p.type"
         class="palette-btn"
         :data-testid="`palette-add-${p.type}`"
-        :title="`Добавить: ${p.label}`"
+        :title="t('palette.addTitle', { label: p.label })"
         @click="addModule(p.type)"
       >
         <span class="palette-icon">{{ p.icon }}</span>
