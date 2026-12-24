@@ -95,6 +95,31 @@ impl FromRequestParts<Arc<AppState>> for AuthUser {
     }
 }
 
+/// Необязательный пользователь: отсутствующий/некорректный токен не ошибка.
+/// Нужен публичным маршрутам сообщества (`liked_by_me` для авторизованных).
+#[derive(Debug, Clone, Copy)]
+pub struct OptionalAuthUser {
+    pub id: Option<Uuid>,
+}
+
+#[axum::async_trait]
+impl FromRequestParts<Arc<AppState>> for OptionalAuthUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<AppState>,
+    ) -> Result<Self, Self::Rejection> {
+        let id = parts
+            .headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|h| h.strip_prefix("Bearer "))
+            .and_then(|token| decode_token(&state.config.jwt_secret, token).ok());
+        Ok(OptionalAuthUser { id })
+    }
+}
+
 /// True when the persisted admin flag is set or the email is listed in
 /// ADMIN_EMAILS (bootstrap admins pass even before the flag is synced on sign-in).
 pub fn effective_is_admin(state: &AppState, is_admin: bool, email: &str) -> bool {

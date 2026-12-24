@@ -1,14 +1,17 @@
 import type { SupplierOption } from '@/engine/materials/countertop'
 import type {
+  DecorItem,
   Material,
   Module,
   PurchaseVariants,
   ServiceRates,
 } from '@/engine/model/project'
 import type { CurrencyCode } from '@/engine/pricing/currency'
+import type { RoomConfig, WallSide } from '@/engine/room/room'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { generateAllParts } from '@/engine/cabinet/generator'
+import { decorModel } from '@/engine/decor/catalog'
 import {
   resolveBaseMaterial,
   resolveCountertopMaterial,
@@ -20,6 +23,7 @@ import {
   sanitizeExchangeRates,
 } from '@/engine/pricing/currency'
 import { materialSelectionKey } from '@/engine/pricing/quote'
+import { fitRoomToModules, placeModuleAtWall } from '@/engine/room/room'
 import { useCloudStore } from '../cloud'
 import { createUndoHistory } from './history'
 import {
@@ -46,6 +50,25 @@ export { DEFAULT_SERVICE_RATES } from '@/engine/model/project'
 const HISTORY_LIMIT = 100
 // Совпадающие теги подряд в этом окне склеиваются в один шаг undo.
 const HISTORY_COALESCE_MS = 800
+/** Черновик гостя (без входа): проект переживает перезагрузку вкладки. */
+const GUEST_DRAFT_KEY = 'furniture-draft'
+const GUEST_DRAFT_DEBOUNCE_MS = 300
+
+function readGuestDraft(): string | null {
+  try {
+    return globalThis.localStorage?.getItem(GUEST_DRAFT_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+
+function clearGuestDraftStorage() {
+  try {
+    globalThis.localStorage?.removeItem(GUEST_DRAFT_KEY)
+  } catch {
+    // storage unavailable
+  }
+}
 
 export const useProjectStore = defineStore('project', () => {
   const project = ref(createEmptyProject())
@@ -63,13 +86,71 @@ export const useProjectStore = defineStore('project', () => {
     pruneSelection,
   } = selection
 
+  let guestDraftTimer: ReturnType<typeof setTimeout> | null = null
+
   /**
-   * Автосохранение проекта в облако (с debounce; без сессии — no-op).
-   * Локальная персистенция удалена: проекты живут в бэкенде, а
-   * неавторизованный редактор держит проект только в памяти.
+   * Автосохранение: в аккаунт (debounce) при входе, иначе — локальный
+   * черновик гостя в localStorage, чтобы работа без регистрации не терялась
+   * при перезагрузке. При входе черновик переезжает в облако.
    */
   function persist() {
-    useCloudStore().scheduleAutosave()
+    const cloud = useCloudStore()
+    if (cloud.isAuthenticated) {
+      cloud.scheduleAutosave()
+      return
+    }
+    if (guestDraftTimer)
+      clearTimeout(guestDraftTimer)
+    guestDraftTimer = setTimeout(() => {
+      guestDraftTimer = null
+      try {
+        globalThis.localStorage?.setItem(
+          GUEST_DRAFT_KEY,
+          JSON.stringify(project.value),
+        )
+      } catch {
+        // storage unavailable (private mode / quota)
+      }
+    }, GUEST_DRAFT_DEBOUNCE_MS)
+  }
+
+  /** Восстановить гостевой черновик при старте (только без входа). */
+  function loadGuestDraft(): boolean {
+    if (useCloudStore().isAuthenticated)
+      return false
+    const raw = readGuestDraft()
+    if (!raw)
+      return false
+    try {
+      const loaded = sanitizeProject(JSON.parse(raw))
+      if (!loaded)
+        return false
+      project.value = loaded
+      resetHistory()
+      resetSelection()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Забрать гостевой черновик при входе в аккаунт (миграция в облако). */
+  function migrateGuestDraft(): boolean {
+    const raw = readGuestDraft()
+    if (!raw)
+      return false
+    try {
+      const loaded = sanitizeProject(JSON.parse(raw))
+      if (!loaded)
+        return false
+      project.value = loaded
+      resetHistory()
+      resetSelection()
+      clearGuestDraftStorage()
+      return true
+    } catch {
+      return false
+    }
   }
 
   const history = createUndoHistory<Module[]>({
@@ -125,6 +206,40 @@ export const useProjectStore = defineStore('project', () => {
     project.value.updatedAt = Date.now()
     persist()
     return newModule.id
+  }
+
+  /** Переименовать проект с сохранением (автосейв/гостевой черновик). */
+  function renameProject(name: string) {
+    if (project.value.name === name)
+      return
+    project.value.name = name
+    project.value.updatedAt = Date.now()
+    persist()
+  }
+
+  /**
+   * Добавить сразу несколько модулей одним шагом undo (мастера-сценарии,
+   * групповой импорт). Возвращает id добавленных модулей в порядке массива.
+   */
+  function addModulesBatch(
+    list: Array<Omit<Module, 'id' | 'number'>>,
+  ): string[] {
+    if (list.length === 0)
+      return []
+    commitHistory()
+    const ids: string[] = []
+    for (const module of list) {
+      const newModule: Module = {
+        ...module,
+        id: crypto.randomUUID(),
+        number: project.value.modules.length + 1,
+      }
+      appendModule(project.value, newModule)
+      ids.push(newModule.id)
+    }
+    project.value.updatedAt = Date.now()
+    persist()
+    return ids
   }
 
   /** Link (or unlink) the local project with its cloud copy. */
@@ -404,10 +519,90 @@ export const useProjectStore = defineStore('project', () => {
     }
   }
 
+  /** Открыть публичный/расшаренный проект как собственную копию (без cloudId). */
+  function loadSharedProject(data: unknown): boolean {
+    const loaded = sanitizeProject(data)
+    if (!loaded)
+      return false
+    delete loaded.cloudId
+    loaded.updatedAt = Date.now()
+    project.value = loaded
+    resetHistory()
+    resetSelection()
+    persist()
+    return true
+  }
+
   function newProject() {
     project.value = createEmptyProject()
     resetHistory()
     resetSelection()
+    clearGuestDraftStorage()
+    persist()
+  }
+
+  // === Помещение, свет и декор ===
+
+  /** Обновить параметры комнаты (частичный патч). */
+  function updateRoom(patch: Partial<RoomConfig>) {
+    project.value.room = { ...project.value.room, ...patch }
+    project.value.updatedAt = Date.now()
+    persist()
+  }
+
+  /** Подогнать комнату под габарит расставленной мебели. */
+  function fitRoom() {
+    project.value.room = fitRoomToModules(project.value.modules, project.value.room)
+    project.value.updatedAt = Date.now()
+    persist()
+  }
+
+  /** Поставить текущий модуль вплотную к выбранной стене комнаты. */
+  function snapCurrentModuleToWall(wall: WallSide): boolean {
+    const mod = project.value.modules.find(m => m.id === currentModuleId.value)
+    if (!mod)
+      return false
+    commitHistory()
+    const placed = placeModuleAtWall(mod, wall, project.value.room)
+    updateModuleIn(project.value, mod.id, {
+      position: placed.position,
+      rotation: { ...mod.rotation, y: placed.rotationY },
+    })
+    project.value.updatedAt = Date.now()
+    persist()
+    return true
+  }
+
+  /** Добавить предмет декора в комнату (на пол или на поверхность y). */
+  function addDecor(kind: string, at?: Partial<Pick<DecorItem, 'x' | 'y' | 'z'>>): string | null {
+    const model = decorModel(kind)
+    if (!model)
+      return null
+    const item: DecorItem = {
+      id: crypto.randomUUID(),
+      kind: model.kind,
+      x: at?.x ?? 0,
+      y: at?.y ?? 0,
+      z: at?.z ?? 0,
+      rotationY: 0,
+    }
+    project.value.decor = [...project.value.decor, item]
+    project.value.updatedAt = Date.now()
+    persist()
+    return item.id
+  }
+
+  function updateDecor(id: string, patch: Partial<Omit<DecorItem, 'id' | 'kind'>>) {
+    project.value.decor = project.value.decor.map(d =>
+      d.id === id ? { ...d, ...patch } : d,
+    )
+    project.value.updatedAt = Date.now()
+    persist()
+  }
+
+  function removeDecor(id: string) {
+    project.value.decor = project.value.decor.filter(d => d.id !== id)
+    project.value.updatedAt = Date.now()
     persist()
   }
 
@@ -494,12 +689,23 @@ export const useProjectStore = defineStore('project', () => {
     setCountertopSlabSize,
     setCountertopSupplier,
     addModule,
+    addModulesBatch,
+    renameProject,
     updateModule,
     deleteModule,
     deleteSelected,
     moveModule,
     moveModules,
     rotateModuleY,
+    updateRoom,
+    fitRoom,
+    snapCurrentModuleToWall,
+    addDecor,
+    updateDecor,
+    removeDecor,
+    loadGuestDraft,
+    migrateGuestDraft,
+    loadSharedProject,
     setCloudId,
     loadCloudProject,
     canUndo,

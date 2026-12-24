@@ -13,6 +13,8 @@ mod auth;
 #[cfg(test)]
 mod auth_flow_tests;
 mod codes;
+#[cfg(test)]
+mod community_tests;
 mod config;
 mod db;
 mod email;
@@ -105,6 +107,25 @@ pub(crate) fn build_router(state: Arc<AppState>) -> Router {
             get(routes::projects::get)
                 .put(routes::projects::update)
                 .delete(routes::projects::delete),
+        )
+        .route(
+            "/api/projects/:id/share",
+            post(routes::community::share).delete(routes::community::unshare),
+        )
+        .route(
+            "/api/projects/:id/visibility",
+            get(routes::community::visibility),
+        )
+        .route(
+            "/api/projects/:id/publish",
+            post(routes::community::publish),
+        )
+        .route("/api/share/:token", get(routes::community::get_shared))
+        .route("/api/community", get(routes::community::list))
+        .route("/api/community/:id", get(routes::community::get_one))
+        .route(
+            "/api/community/:id/like",
+            post(routes::community::toggle_like),
         )
         .route("/api/nest", post(routes::nesting::nest))
         .route("/api/export/:format", post(routes::export::export))

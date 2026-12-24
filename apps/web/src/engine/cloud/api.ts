@@ -37,6 +37,35 @@ export interface CloudProviders {
   google: boolean
 }
 
+export interface ProjectVisibilityDto {
+  share_token: string | null
+  is_public: boolean
+  description: string
+}
+
+export interface SharedProjectDto {
+  id: string
+  name: string
+  description: string
+  data: unknown
+  created_at: string
+  updated_at: string
+}
+
+export interface CommunityProjectDto extends SharedProjectDto {
+  like_count: number
+  liked_by_me: boolean
+}
+
+export interface ShareResponseDto {
+  share_token: string
+}
+
+export interface LikeResponseDto {
+  liked: boolean
+  like_count: number
+}
+
 export class CloudApiError extends Error {
   status: number
 
@@ -155,4 +184,53 @@ export const cloudApi = {
     }),
   deleteProject: (base: string, token: string, id: string) =>
     request<void>(base, `/projects/${id}`, { method: 'DELETE', token }),
+
+  // === Сообщество: ссылки, публикация, галерея, лайки ===
+
+  visibility: (base: string, token: string, id: string) =>
+    request<ProjectVisibilityDto>(base, `/projects/${id}/visibility`, { token }),
+  share: (base: string, token: string, id: string) =>
+    request<ShareResponseDto>(base, `/projects/${id}/share`, {
+      method: 'POST',
+      token,
+    }),
+  unshare: (base: string, token: string, id: string) =>
+    request<void>(base, `/projects/${id}/share`, {
+      method: 'DELETE',
+      token,
+    }),
+  publish: (
+    base: string,
+    token: string,
+    id: string,
+    published: boolean,
+    description?: string,
+  ) =>
+    request<ProjectVisibilityDto>(base, `/projects/${id}/publish`, {
+      method: 'POST',
+      token,
+      body: { published, description },
+    }),
+  getShared: (base: string, shareToken: string) =>
+    request<SharedProjectDto>(base, `/share/${encodeURIComponent(shareToken)}`),
+  listCommunity: (base: string, opts: { token?: string, sort?: 'popular' | 'recent', q?: string } = {}) => {
+    const params = new URLSearchParams()
+    if (opts.sort)
+      params.set('sort', opts.sort)
+    if (opts.q)
+      params.set('q', opts.q)
+    const qs = params.toString()
+    return request<CommunityProjectDto[]>(
+      base,
+      `/community${qs ? `?${qs}` : ''}`,
+      { token: opts.token },
+    )
+  },
+  getCommunityProject: (base: string, id: string, token?: string) =>
+    request<CommunityProjectDto>(base, `/community/${id}`, { token }),
+  likeCommunityProject: (base: string, token: string, id: string) =>
+    request<LikeResponseDto>(base, `/community/${id}/like`, {
+      method: 'POST',
+      token,
+    }),
 }

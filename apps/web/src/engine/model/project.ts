@@ -1,10 +1,14 @@
+import type { DecorKind } from '@/engine/decor/catalog'
 import type { CurrencyCode, ExchangeRates } from '@/engine/pricing/currency'
+import type { RoomConfig } from '@/engine/room/room'
+import { isDecorKind } from '@/engine/decor/catalog'
 import {
   DEFAULT_EXCHANGE_RATES,
   sanitizeCurrency,
   sanitizeExchangeRates,
 } from '@/engine/pricing/currency'
 import { supplierCurrency } from '@/engine/pricing/suppliers'
+import { defaultRoom, sanitizeRoom } from '@/engine/room/room'
 
 export interface Material {
   id: string
@@ -166,6 +170,41 @@ export interface Module {
   parentId?: string
 }
 
+/** Визуальный предмет декора в помещении (в детали и смету не входит). */
+export interface DecorItem {
+  id: string
+  kind: DecorKind
+  /** Координаты основания предмета, мм. */
+  x: number
+  y: number
+  z: number
+  /** Поворот вокруг Y, градусы. */
+  rotationY: number
+}
+
+function sanitizeDecor(raw: unknown): DecorItem[] {
+  if (!Array.isArray(raw))
+    return []
+  const out: DecorItem[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object')
+      continue
+    const r = item as Record<string, unknown>
+    if (!isDecorKind(r.kind))
+      continue
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+    out.push({
+      id: typeof r.id === 'string' && r.id ? r.id : crypto.randomUUID(),
+      kind: r.kind,
+      x: n(r.x),
+      y: n(r.y),
+      z: n(r.z),
+      rotationY: n(r.rotationY),
+    })
+  }
+  return out
+}
+
 export interface Project {
   id: string
   name: string
@@ -175,6 +214,10 @@ export interface Project {
   exchangeRates: ExchangeRates
   modules: Module[]
   materials: Material[]
+  /** Помещение: стены/пол/окна/двери/светильники (см. engine/room). */
+  room: RoomConfig
+  /** Декор сцены (растения, посуда и т.п.) — визуальный слой. */
+  decor: DecorItem[]
   /**
    * Legacy-поле: источник фурнитуры — база знаний (kbStore.engineHardware).
    * Держится пустым, сохраняется только для совместимости облачных проектов.
@@ -284,6 +327,8 @@ export function createEmptyProject(): Project {
     exchangeRates: { ...DEFAULT_EXCHANGE_RATES },
     modules: [],
     materials: defaultProjectMaterials(),
+    room: defaultRoom(),
+    decor: [],
     hardware: [],
     parts: [],
     settings: {
@@ -339,6 +384,8 @@ export function sanitizeProject(raw: unknown): Project | null {
     exchangeRates: sanitizeExchangeRates(r.exchangeRates),
     modules: normalizeModules(r.modules as Module[]),
     materials: r.materials as Material[],
+    room: sanitizeRoom(r.room),
+    decor: sanitizeDecor(r.decor),
     hardware: r.hardware as HardwareItem[],
     parts: normalizeParts(r.parts as Part[]),
     settings: {

@@ -10,6 +10,7 @@ import ModulePalette from './ModulePalette.vue'
 import ModuleProperties from './ModuleProperties.vue'
 import ModuleTree from './ModuleTree.vue'
 import Plan2D from './Plan2D.vue'
+import RoomPanel from './RoomPanel.vue'
 
 const uiStore = useUIStore()
 
@@ -21,6 +22,7 @@ const tabs = [
   { id: 'materials', label: 'Материал' },
   { id: 'hardware', label: 'Фурнитура' },
   { id: 'appliances', label: 'Техника' },
+  { id: 'room', label: 'Комната' },
   { id: 'animation', label: 'Анимация' },
   { id: 'ergonomics', label: 'Эргономика' },
   { id: 'constructor', label: 'Конструктор' },
@@ -50,6 +52,7 @@ const tabs = [
       <MaterialPanel v-else-if="uiStore.sidebarTab === 'materials'" />
       <HardwarePanel v-else-if="uiStore.sidebarTab === 'hardware'" />
       <AppliancePanel v-else-if="uiStore.sidebarTab === 'appliances'" />
+      <RoomPanel v-else-if="uiStore.sidebarTab === 'room'" />
       <AnimationPanel v-else-if="uiStore.sidebarTab === 'animation'" />
       <ErgonomicsPanel v-else-if="uiStore.sidebarTab === 'ergonomics'" />
       <ConstructorPanel v-else-if="uiStore.sidebarTab === 'constructor'" />

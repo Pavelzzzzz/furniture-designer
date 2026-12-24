@@ -30,6 +30,10 @@ interface Project {
   exchangeRates: ExchangeRates // единиц валюты за 1 BYN; BYN всегда 1
   modules: Module[]
   materials: Material[]
+  /** Помещение: габариты, отделка, проёмы, светильники (`engine/room/room.ts`). */
+  room: RoomConfig
+  /** Декор сцены — визуальный слой, в BOM/смету не попадает (`engine/decor/catalog.ts`). */
+  decor: DecorItem[]
   hardware: HardwareItem[]
   parts: Part[]
   settings: {
@@ -57,6 +61,19 @@ interface Project {
   Ключи строк: материал — `article?.trim() || name.trim()`, фурнитура —
   `category`, услуга — `service` (`cutting`/`edge_banding`/`boring`).
   Пустая запись означает «использовать лучший (дешёвый) вариант».
+- `RoomConfig` (`engine/room/room.ts`): `{ enabled, width, depth, height, wallColor,
+  floorColor, floorStyle: 'parquet'|'tile'|'concrete', lighting: 'day'|'evening',
+  showCeiling, windows: RoomOpening[], doors: RoomOpening[], lights: RoomLight[] }`.
+  Габариты ограничены `ROOM_LIMITS` (ширина/глубина 1500–20000 мм, высота 2200–6000 мм), проёмы — стеной
+  `back|front|left|right`, смещением/шириной/высотой/подоконником, светильники —
+  типом `ceiling|spot|led` и координатами. `defaultRoom()` даёт комнату 5000×4000×2700
+  со светом `day`; `sanitizeRoom` терпимо восстанавливает старые/битые проекты.
+  `fitRoomToModules` подгоняет габариты под расставленные модули,
+  `placeModuleAtWall` ставит модуль вплотную к выбранной стене (поворот вокруг Y).
+- `DecorItem` (`engine/decor/catalog.ts`): `{ id, kind, x, z, rotY?, scale? }`,
+  где `kind` — один из `DECOR_CATALOG` (растения, посуда, ковёр и т. п.);
+  `sanitizeDecor` отбрасывает неизвестные виды. Декор не участвует в генерации
+  деталей, присадке, раскрое и смете.
 
 ### 1.2 `Module`
 
@@ -221,26 +238,37 @@ Hettich Quadro V6 (`['drawer']`), конфирмат `CONF-7x50` и эксцен
 
 | Ключ `localStorage` | Что хранится | Владелец |
 |---|---|---|
-| `furniture-project` | JSON `Project` (полная модель) | `stores/project/index.ts` |
+| `furniture-draft` | JSON `Project` — гостевой черновик без авторизации | `stores/project/index.ts` |
 | `furniture-cloud` | `{ apiBase, token, user }` | `stores/cloud.ts` |
+| `furniture-render-prefs` | JSON `RenderPrefs` (тон-маппинг, bloom, wireframe, слои, разрешение) | `stores/renderPrefs.ts` |
 | `furniture-imported-appliances` | JSON-массив импортированных `ApplianceModel` | `engine/appliances/imported.ts` |
 | `theme` | `'light'` / `'dark'` | `stores/ui.ts` |
 
+Ключ `furniture-project` больше не пишется: при авторизации проект сохраняется
+в облако, без авторизации — в гостевой черновик `furniture-draft`.
+
 Правила:
 
-- **Запись**: `saveToStorage()` пишет сразу для дискретных операций
-  (`addModule`, `deleteModule`, `generateParts`, undo/redo, смена валюты и т. п.)
-  и с debounce 250 мс (`schedulePersist`) для `updateModule`/`moveModule`.
-  Ошибки записи (квота/приватный режим) логируются и не роняют UI.
-- **Чтение**: `loadFromStorage()` проверяет JSON через `sanitizeProject`.
-  Невалидная или повреждённая запись игнорируется, остаются значения по
-  умолчанию (с предупреждением в консоль). Если `defaultMaterialId` пуст,
-  подставляется `materials[0].id`.
+- **Запись**: `persist()` при авторизации вызывает `cloud.scheduleAutosave()`
+  (debounce в `stores/cloud.ts`); без входа — пишет гостевой черновик
+  `furniture-draft` с debounce 300 мс (`GUEST_DRAFT_DEBOUNCE_MS`), чтобы серия
+  перетаскиваний склеивалась. Ошибки записи (квота/приватный режим) игнорируются
+  и не роняют UI.
+- **Чтение**: `loadGuestDraft()` при старте без авторизации читает
+  `furniture-draft` и прогоняет через `sanitizeProject`; `newProject()`
+  очищает черновик. При входе `cloud` вызывает `migrateGuestDraft()`: черновик
+  переносится в проект, `furniture-draft` удаляется, запускается облачный
+  автосейв.
+- **Настройки рендера** (`stores/renderPrefs.ts`): `defaultRenderPrefs()` и
+  загрузка `furniture-render-prefs` с валидацией каждого поля; неизвестные
+  значения откатываются к дефолтам.
 - **`sanitizeProject(raw)`**:
   - требует объект и массивы `modules`, `materials`, `hardware`, `parts`
     (иначе `null`);
   - подставляет дефолты для `id`, `name`, `createdAt`, `updatedAt`, `currency`,
-    `exchangeRates`, `settings.*`, `purchaseVariants`;
+    `exchangeRates`, `settings.*`, `purchaseVariants`; для legacy-проектов
+    добавляет `room: defaultRoom()` и `decor: []`, иначе чистит их через
+    `sanitizeRoom`/`sanitizeDecor`;
   - сохраняет `cloudId`, только если это непустая строка;
   - содержимое массивов модулей/материалов/фурнитуры/деталей не валидируется
     поэлементно — считается доверенным после проверки формы (генератор и
@@ -432,6 +460,30 @@ state одноразовый. Просроченные состояния чис
 - **цены материалов** — единственный источник `material_prices`; `kb_materials.price_per_sheet` и `kb_materials.currency` удалены. Цена каталога проецируется в API через `material_prices.kb_material_id` (`price_per_sheet`, `currency` остаются в JSON-ответе `GET /api/kb/materials`); при upsert материала цена пишется в связанную строку `material_prices` (сопоставление/переиспользование по `supplier_id, type, article, thickness_mm`, `unit = 'sheet'`), `NULL` — отвязывает строку (`ON DELETE SET NULL`, `kb_material_id = NULL`);
 - **поставщики каталога**: `material_prices.type` добавлен для сопоставления; в `suppliers` добавлены 7 производителей из `vendor` (`gardena`, `salavatsteklo`, `okonorm`, `rehau`, `papco`, `caesarstone`, `laplamell`), `kb_materials.supplier_id` заполнен и получил FK `REFERENCES suppliers(id) ON DELETE SET NULL`; существующие строки `material_prices` приоритетнее цен каталога при переносе;
 - **предложения техники** — таблица `kb_appliance_offers` (`id BIGSERIAL PK`, `appliance_id TEXT NOT NULL REFERENCES kb_appliances(id) ON DELETE CASCADE`, `store_id`, `store_name`, `url`, `price DOUBLE PRECISION CHECK (price IS NULL OR price >= 0)`, `currency currency_code`, `sort_order INTEGER NOT NULL DEFAULT 0`), индекс `(appliance_id, sort_order, id)`; данные перенесены из JSONB `kb_appliances.offers`, колонка `offers` удалена. `GET /api/kb/appliances` собирает `offers` из таблицы, `PUT` заменяет их в транзакции, удаление техники каскадно удаляет предложения.
+
+### 4.6 `009_community.sql`
+
+Сообщество и ссылки-приглашения:
+
+**`projects`** (ALTER TABLE, все поля с дефолтами — существующие строки безопасны):
+
+| Колонка | Тип | Ограничения |
+|---|---|---|
+| `is_public` | `BOOLEAN` | NOT NULL DEFAULT FALSE |
+| `description` | `TEXT` | NOT NULL DEFAULT '' (валидация длины ≤ 2000 — в API) |
+| `share_token` | `TEXT` | NULL; уникальный частичный индекс `projects_share_token_uidx (share_token) WHERE share_token IS NOT NULL` |
+| `published_at` | `TIMESTAMPTZ` | NULL; частичный индекс `projects_public_published_idx (published_at DESC) WHERE is_public` |
+
+**`project_likes`**:
+
+| Колонка | Тип | Ограничения |
+|---|---|---|
+| `project_id` | `UUID` | NOT NULL, `REFERENCES projects(id) ON DELETE CASCADE` |
+| `user_id` | `UUID` | NOT NULL, `REFERENCES users(id) ON DELETE CASCADE` |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL DEFAULT NOW() |
+
+PK `(project_id, user_id)`; индекс по `project_id`. Счётчик лайков не
+денормализуется — `COUNT(*)` считается в запросах галереи.
 
 ## 5. Контрактные DTO (бэкенд ↔ фронтенд)
 

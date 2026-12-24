@@ -655,6 +655,63 @@ algorithm?, allowRotation? }`, вызывает `nestParts` (тот же рее�
   `GTAOPass` с MSAA-таргетом и fallback на прямой рендер при недоступности,
   закруглённые панели `RoundedBoxGeometry`.
 
+### 12.5 Помещение, свет и декор — `room/room.ts`, `decor/catalog.ts`
+
+- `RoomConfig` и `ROOM_LIMITS` (ширина/глубина 1500–20000 мм, высота 2200–6000 мм):
+  стены, пол (`parquet|tile|concrete`), освещение (`day|evening`), потолок,
+  проёмы `RoomOpening { wall, offset, width, height, sill }`, светильники
+  `RoomLight { kind: 'ceiling'|'spot'|'led', x, z, y?, intensity? }`.
+- `lightingRig(mode)` возвращает параметры окружения/солнца/искусственного
+  света для рендера; `fitRoomToModules(modules, room)` расширяет габариты под
+  мебель с запасом; `placeModuleAtWall(module, room, wall)` ставит модуль
+  вплотную к стене с нужным поворотом вокруг Y; `wallLength(room, wall)`.
+- `DECOR_CATALOG` — визуальные предметы (растения, посуда, ковёр и т. п.);
+  `decorModel(kind)`/`isDecorKind` используются санитайзером и `Canvas3D`.
+  Декор не попадает в детали, присадку, раскрой и смету.
+
+### 12.6 Мастера-сценарии — `wizards/scenarios.ts`
+
+- `SCENARIOS`: `kitchen-wall` («Кухня по стене» — ряд напольных и навесных
+  модулей) и `wardrobe-niche` («Гардероб в нишу» — шкафы во всю высоту).
+- `buildScenario(id, { wall, room, presetOf })` возвращает список
+  `ScenarioModule` (тип, позиция, габариты, параметры) с центрированием по
+  стене и ограничением по длине стены/высоте комнаты; UI добавляет их одним
+  `addModulesBatch` (один шаг undo).
+
+### 12.7 Производственная документация — `export/*`, `viz/*`
+
+- **Чертежи**: `viz/drawings.ts` — `partDrawingSvg(part, opts)` (контур,
+  размерные линии, кромка, отверстия присадки Ø5/Ø35, штамп),
+  `drawingsIndexSvg(parts)`, `partToBoredPart(part)`; `export/drawingsPdf.ts` —
+  `buildDrawingPages`, `buildIndexSvg`, `exportDrawingsPdf` (титульная
+  спецификация + страница A4 на позицию через canvas/`jsPDF`).
+- **ЧПУ**: `export/gcode.ts` — `GCODE_POSTS` (`grbl`, `mach3`, `linuxcnc`),
+  `resolveGcodeOptions`, `generateGcode(parts, holes, opts)` (замкнутый контур
+  с заходом/отходом через безопасную Z, отверстия присадки с инверсией Y от
+  высоты детали, раскладка по X с зазором `gap`, шапка/футер поста),
+  `simulateGcode(text)` (режущие/быстрые ходы, оценка времени, поле обработки),
+  `gcodeFilename(name)` (юникод-слаг). Вкладка «ЧПУ (G-code)» в `NestingView` и
+  карточка в `ExportView`.
+- **КП**: `export/proposalPdf.ts` — `buildProposalDocument` (секции
+  «Материалы», «Фурнитура и техника», «Услуги производства» из сметы) и
+  `exportProposalPdf` (PDF в валюте проекта, кириллица через canvas-страницы).
+- **Презентация**: `export/presentationPdf.ts` — `buildPresentationDocument`
+  (обложка со снимком, план, спецификация, смета) и `exportPresentationPdf`;
+  `viz/planSvg.ts` — `planSvg(modules, room, opts)` (проёмы, мебель, габариты).
+- Общие хелперы PDF — `export/pdfHelpers.ts` (`safeFileName`, растеризация SVG
+  и текста на A4-canvas, добавление страниц в jsPDF).
+
+### 12.8 Визуализация — `Canvas3D.vue`, `stores/renderPrefs.ts`
+
+- Настройки рендера: `toneMapping` (`aces|reinhard|linear|none`), `bloom`,
+  `wireframe`, `showGrid`, слои `showRoom`/`showAppliances`/`showDecor`,
+  `resolution` (`auto|1x|2x`); persist в `localStorage`.
+- Режим «Полёт» (`setNavigation('walk')`): камера на высоте глаз, WASD/стрелки
+  и Shift, обзор мышью; для тача доступен экранный D-pad (`setWalkMove`).
+- Линейка (`setRulerActive`): выбор двух точек на сцене, расстояние в мм.
+- `screenshot()` (PNG), `panorama()` (equirectangular PNG 2048×1024),
+  `recordVideo(seconds)` (WebM MediaRecorder).
+
 ## 13. Материалы — `materials/catalog.ts`
 
 - `MATERIAL_SECTIONS`: `ldsp` (ЛДСП), `mdf` (МДФ), `facade` (Фасады), `edge`

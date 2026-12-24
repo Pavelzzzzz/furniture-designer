@@ -1,26 +1,132 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import type { RenderPrefs } from '@/stores/renderPrefs'
+import { computed, ref } from 'vue'
 import Canvas3D from '@/components/layout/Canvas3D.vue'
 import Sidebar from '@/components/layout/Sidebar.vue'
 import Toolbar from '@/components/layout/Toolbar.vue'
+import {
+  buildPresentationDocument,
+  exportPresentationPdf,
+} from '@/engine/export/presentationPdf'
+import { usePricingStore } from '@/stores/pricing'
+import { useProjectStore } from '@/stores/project'
+import { useRenderPrefsStore } from '@/stores/renderPrefs'
 import { useUIStore } from '@/stores/ui'
 
 const uiStore = useUIStore()
+const projectStore = useProjectStore()
+const pricingStore = usePricingStore()
+const renderPrefs = useRenderPrefsStore()
 const canvasRef = ref<InstanceType<typeof Canvas3D> | null>(null)
 const photoreal = ref(true)
+const walkMode = ref(false)
+const rulerActive = ref(false)
+const showSettings = ref(false)
+const busy = ref(false)
+
+const prefs = computed(() => renderPrefs.prefs)
 
 function toggleMode() {
   photoreal.value = !photoreal.value
+}
+
+function downloadUrl(url: string, filename: string) {
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
 }
 
 function downloadScreenshot() {
   const url = canvasRef.value?.screenshot()
   if (!url)
     return
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'kitchen-render.png'
-  a.click()
+  downloadUrl(url, 'kitchen-render.png')
+}
+
+function toggleWalk() {
+  walkMode.value = !walkMode.value
+  canvasRef.value?.setNavigation(walkMode.value ? 'walk' : 'orbit')
+  if (walkMode.value) {
+    rulerActive.value = false
+    canvasRef.value?.setRulerActive(false)
+  }
+}
+
+function walkMove(forward: number, strafe: number) {
+  canvasRef.value?.setWalkMove(forward, strafe)
+}
+
+function stopWalkMove() {
+  canvasRef.value?.setWalkMove(0, 0)
+}
+
+function toggleRuler() {
+  rulerActive.value = !rulerActive.value
+  canvasRef.value?.setRulerActive(rulerActive.value)
+}
+
+function downloadPanorama() {
+  const url = canvasRef.value?.panorama()
+  if (!url) {
+    uiStore.addToast('error', 'Не удалось получить панораму 360°')
+    return
+  }
+  downloadUrl(url, 'panorama-360.png')
+  uiStore.addToast('success', 'Панорама 360° сохранена (PNG 2:1)')
+}
+
+async function downloadVideo() {
+  if (busy.value || !canvasRef.value)
+    return
+  busy.value = true
+  uiStore.addToast('info', 'Идёт запись видеооблёта (5 сек)…')
+  try {
+    const url = await canvasRef.value.recordVideo(5)
+    if (!url) {
+      uiStore.addToast('error', 'Запись видео не поддерживается браузером')
+      return
+    }
+    downloadUrl(url, 'flythrough.webm')
+    uiStore.addToast('success', 'Видеооблёт сохранён (WebM)')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function exportPresentation() {
+  if (busy.value)
+    return
+  busy.value = true
+  try {
+    const screenshot = canvasRef.value?.screenshot() ?? null
+    const doc = buildPresentationDocument({
+      project: projectStore.project,
+      quote: pricingStore.quote,
+      totals: pricingStore.totals,
+      screenshots: screenshot ? [screenshot] : [],
+    })
+    await exportPresentationPdf(doc)
+    uiStore.addToast('success', 'Презентация проекта сохранена (PDF)')
+  } catch (e) {
+    console.error('Presentation PDF failed:', e)
+    uiStore.addToast('error', 'Ошибка экспорта презентации')
+  } finally {
+    busy.value = false
+  }
+}
+
+const TONE_LABELS: Record<RenderPrefs['toneMapping'], string> = {
+  aces: 'ACES (кинематографичный)',
+  reinhard: 'Reinhard',
+  linear: 'Линейный',
+  none: 'Без тон-маппинга',
+}
+
+const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
+  'auto': 'Авто (DPR)',
+  '1x': '1× (быстро)',
+  '2x': '2× (качество)',
 }
 </script>
 
@@ -50,6 +156,210 @@ function downloadScreenshot() {
           >
             📷 PNG
           </button>
+          <button
+            data-testid="render-walk"
+            class="render-btn"
+            :class="{ active: walkMode }"
+            title="Полёт по помещению: WASD + обзор мышью"
+            @click="toggleWalk"
+          >
+            🚶 Полёт
+          </button>
+          <button
+            data-testid="render-ruler"
+            class="render-btn"
+            :class="{ active: rulerActive }"
+            title="Линейка: два клика по сцене"
+            @click="toggleRuler"
+          >
+            📏 Линейка
+          </button>
+          <button
+            data-testid="render-panorama"
+            class="render-btn"
+            title="Панорама 360° (PNG 2:1)"
+            @click="downloadPanorama"
+          >
+            🌐 360°
+          </button>
+          <button
+            data-testid="render-video"
+            class="render-btn"
+            :disabled="busy"
+            title="Видеооблёт сцены (WebM, 5 сек)"
+            @click="downloadVideo"
+          >
+            🎬 Видео
+          </button>
+          <button
+            data-testid="render-presentation"
+            class="render-btn"
+            :disabled="busy"
+            title="Презентация проекта для клиента (PDF)"
+            @click="exportPresentation"
+          >
+            📑 Презентация
+          </button>
+          <button
+            data-testid="render-settings-toggle"
+            class="render-btn"
+            :class="{ active: showSettings }"
+            title="Настройки рендера и слоёв"
+            @click="showSettings = !showSettings"
+          >
+            ⚙
+          </button>
+        </div>
+
+        <div
+          v-if="walkMode"
+          class="walk-pad"
+          data-testid="walk-pad"
+        >
+          <button
+            class="walk-btn walk-up"
+            aria-label="Вперёд"
+            @pointerdown.prevent="walkMove(1, 0)"
+            @pointerup="stopWalkMove"
+            @pointerleave="stopWalkMove"
+            @pointercancel="stopWalkMove"
+          >
+            ▲
+          </button>
+          <button
+            class="walk-btn walk-left"
+            aria-label="Влево"
+            @pointerdown.prevent="walkMove(0, -1)"
+            @pointerup="stopWalkMove"
+            @pointerleave="stopWalkMove"
+            @pointercancel="stopWalkMove"
+          >
+            ◀
+          </button>
+          <button
+            class="walk-btn walk-down"
+            aria-label="Назад"
+            @pointerdown.prevent="walkMove(-1, 0)"
+            @pointerup="stopWalkMove"
+            @pointerleave="stopWalkMove"
+            @pointercancel="stopWalkMove"
+          >
+            ▼
+          </button>
+          <button
+            class="walk-btn walk-right"
+            aria-label="Вправо"
+            @pointerdown.prevent="walkMove(0, 1)"
+            @pointerup="stopWalkMove"
+            @pointerleave="stopWalkMove"
+            @pointercancel="stopWalkMove"
+          >
+            ▶
+          </button>
+          <button
+            class="walk-btn walk-boost"
+            aria-label="Ускорение"
+            @pointerdown.prevent="walkMove(1.8, 0)"
+            @pointerup="stopWalkMove"
+            @pointerleave="stopWalkMove"
+            @pointercancel="stopWalkMove"
+          >
+            ⚡
+          </button>
+        </div>
+
+        <div
+          v-if="showSettings"
+          class="render-settings"
+          data-testid="render-settings"
+        >
+          <div class="settings-title">
+            Рендер и слои
+          </div>
+          <label class="settings-row">
+            <span>Тон-маппинг</span>
+            <select
+              class="settings-select"
+              data-testid="render-tone-mapping"
+              :value="prefs.toneMapping"
+              @change="renderPrefs.setPref('toneMapping', ($event.target as HTMLSelectElement).value as RenderPrefs['toneMapping'])"
+            >
+              <option v-for="(label, value) in TONE_LABELS" :key="value" :value="value">
+                {{ label }}
+              </option>
+            </select>
+          </label>
+          <label class="settings-row">
+            <span>Разрешение</span>
+            <select
+              class="settings-select"
+              data-testid="render-resolution"
+              :value="prefs.resolution"
+              @change="renderPrefs.setPref('resolution', ($event.target as HTMLSelectElement).value as RenderPrefs['resolution'])"
+            >
+              <option v-for="(label, value) in RES_LABELS" :key="value" :value="value">
+                {{ label }}
+              </option>
+            </select>
+          </label>
+          <label class="settings-check">
+            <input
+              type="checkbox"
+              :checked="prefs.bloom"
+              data-testid="render-bloom"
+              @change="renderPrefs.setPref('bloom', ($event.target as HTMLInputElement).checked)"
+            >
+            Свечение (Bloom)
+          </label>
+          <label class="settings-check">
+            <input
+              type="checkbox"
+              :checked="prefs.wireframe"
+              data-testid="render-wireframe"
+              @change="renderPrefs.setPref('wireframe', ($event.target as HTMLInputElement).checked)"
+            >
+            Каркас (wireframe)
+          </label>
+          <label class="settings-check">
+            <input
+              type="checkbox"
+              :checked="prefs.showGrid"
+              @change="renderPrefs.setPref('showGrid', ($event.target as HTMLInputElement).checked)"
+            >
+            Сетка пола
+          </label>
+          <div class="settings-sep">
+            Слои сцены
+          </div>
+          <label class="settings-check">
+            <input
+              type="checkbox"
+              :checked="prefs.showRoom"
+              data-testid="layer-room"
+              @change="renderPrefs.setPref('showRoom', ($event.target as HTMLInputElement).checked)"
+            >
+            Комната и интерьер
+          </label>
+          <label class="settings-check">
+            <input
+              type="checkbox"
+              :checked="prefs.showAppliances"
+              @change="renderPrefs.setPref('showAppliances', ($event.target as HTMLInputElement).checked)"
+            >
+            Техника
+          </label>
+          <label class="settings-check">
+            <input
+              type="checkbox"
+              :checked="prefs.showDecor"
+              data-testid="layer-decor"
+              @change="renderPrefs.setPref('showDecor', ($event.target as HTMLInputElement).checked)"
+            >
+            Декор
+          </label>
+          <button class="settings-reset" @click="renderPrefs.reset()">
+            Сбросить настройки
+          </button>
         </div>
       </div>
       <Sidebar v-if="uiStore.showSidebar" />
@@ -73,7 +383,11 @@ function downloadScreenshot() {
   top: 12px;
   right: 12px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  max-width: calc(100% - 24px);
+  justify-content: flex-end;
+  z-index: 6;
 }
 .render-btn {
   padding: 6px 12px;
@@ -85,8 +399,72 @@ function downloadScreenshot() {
   cursor: pointer;
   box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
 }
+.render-btn:disabled { opacity: 0.55; cursor: progress; }
 .render-btn.active {
   border-color: var(--color-primary);
   color: var(--color-primary-text);
+}
+.walk-pad {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  width: 156px;
+  height: 156px;
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(3, 48px);
+  gap: 6px;
+  z-index: 6;
+  touch-action: none;
+  user-select: none;
+}
+.walk-btn {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 88%);
+  color: var(--color-text);
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 15%);
+  touch-action: none;
+}
+:global(.dark) .walk-btn {
+  background: rgb(30 41 59 / 88%);
+}
+.walk-up { grid-column: 2; grid-row: 1; }
+.walk-left { grid-column: 1; grid-row: 2; }
+.walk-down { grid-column: 2; grid-row: 3; }
+.walk-right { grid-column: 3; grid-row: 2; }
+.walk-boost { grid-column: 3; grid-row: 3; font-size: 14px; }
+.render-settings {
+  position: absolute;
+  top: 58px;
+  right: 12px;
+  z-index: 7;
+  width: 260px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+.settings-title { font-weight: 600; }
+.settings-sep { margin-top: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.settings-select { max-width: 145px; font-size: 12px; padding: 3px 4px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); }
+.settings-check { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.settings-reset { margin-top: 4px; padding: 5px 8px; font-size: 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg); color: var(--color-text); cursor: pointer; }
+@media (max-width: 768px) {
+  .render-controls { top: 8px; right: 8px; gap: 5px; }
+  .render-btn { padding: 6px 8px; font-size: 12px; }
+  .render-settings { top: 52px; right: 8px; width: min(260px, calc(100% - 16px)); max-height: 60vh; overflow-y: auto; }
+  .walk-pad { left: 10px; bottom: 10px; }
 }
 </style>

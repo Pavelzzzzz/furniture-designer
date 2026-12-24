@@ -1,14 +1,88 @@
 <script setup lang="ts">
 import type { CurrencyCode } from '@/engine/pricing/currency'
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { CURRENCIES } from '@/engine/pricing/currency'
 import { useCloudStore } from '@/stores/cloud'
+import { useCommunityStore } from '@/stores/community'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
 const uiStore = useUIStore()
 const projectStore = useProjectStore()
 const cloudStore = useCloudStore()
+const communityStore = useCommunityStore()
+
+const publishDescription = ref('')
+const copiedShare = ref(false)
+
+async function loadVisibility() {
+  const id = projectStore.project.cloudId
+  if (!id || !cloudStore.isAuthenticated)
+    return
+  const vis = await communityStore.loadVisibility(id)
+  if (vis)
+    publishDescription.value = vis.description
+}
+
+async function createShareLink() {
+  const id = projectStore.project.cloudId
+  if (!id) {
+    uiStore.addToast('warning', 'Сначала сохраните проект в облако')
+    return
+  }
+  const token = await communityStore.createShareLink(id)
+  if (token) {
+    uiStore.addToast('success', 'Ссылка-приглашение создана')
+    void loadVisibility()
+  } else {
+    uiStore.addToast('error', communityStore.error ?? 'Не удалось создать ссылку')
+  }
+}
+
+async function revokeShareLink() {
+  const id = projectStore.project.cloudId
+  if (!id)
+    return
+  if (await communityStore.revokeShareLink(id)) {
+    uiStore.addToast('success', 'Ссылка отозвана')
+  } else {
+    uiStore.addToast('error', communityStore.error ?? 'Не удалось отозвать ссылку')
+  }
+}
+
+async function copyShareLink() {
+  const token = communityStore.visibility?.share_token
+  if (!token)
+    return
+  const url = communityStore.shareUrl(token)
+  try {
+    await navigator.clipboard.writeText(url)
+    copiedShare.value = true
+    uiStore.addToast('success', 'Ссылка скопирована')
+    setTimeout(() => (copiedShare.value = false), 2000)
+  } catch {
+    uiStore.addToast('info', url)
+  }
+}
+
+async function togglePublish(published: boolean) {
+  const id = projectStore.project.cloudId
+  if (!id) {
+    uiStore.addToast('warning', 'Сначала сохраните проект в облако')
+    return
+  }
+  const ok = await communityStore.setPublished(
+    id,
+    published,
+    publishDescription.value.trim() || undefined,
+  )
+  uiStore.addToast(
+    ok ? 'success' : 'error',
+    ok
+      ? (published ? 'Проект опубликован в сообществе' : 'Проект снят с публикации')
+      : (communityStore.error ?? 'Не удалось изменить видимость'),
+  )
+}
 
 // BYN is the base currency; alternatives follow in the catalog order (RUB first).
 const alternativeCurrencies = CURRENCIES.filter(c => c.code !== 'BYN')
@@ -109,6 +183,14 @@ function oauthGoogle() {
   window.location.assign(cloudStore.googleAuthUrl())
 }
 
+watch(
+  () => [cloudStore.isAuthenticated, projectStore.project.cloudId] as const,
+  ([authed, cloudId]) => {
+    if (authed && cloudId)
+      void loadVisibility()
+  },
+)
+
 function deleteCloudProject(id: string, name: string) {
   // eslint-disable-next-line no-alert -- нативный confirm, как в AppHeader
   if (confirm(`Удалить «${name}» из облака?`))
@@ -121,6 +203,8 @@ function formatCloudDate(iso: string) {
 }
 
 onMounted(() => {
+  if (cloudStore.isAuthenticated && projectStore.project.cloudId)
+    void loadVisibility()
   if (cloudStore.isAuthenticated)
     void cloudStore.refreshSession()
   void cloudStore.loadProviders()
@@ -572,6 +656,101 @@ onMounted(() => {
         {{ cloudStore.status }}
       </p>
     </div>
+
+    <div v-if="cloudStore.isAuthenticated" class="panel cloud-panel" data-testid="community-panel">
+      <h3 class="text-base font-semibold mb-2">
+        Сообщество и ссылки
+      </h3>
+      <p v-if="!projectStore.project.cloudId" class="text-sm text-muted">
+        Сохраните текущий проект в облако, чтобы создать ссылку-приглашение
+        или опубликовать его в галерее.
+      </p>
+      <template v-else>
+        <p class="text-sm mb-2">
+          Проект: <strong>{{ projectStore.project.name }}</strong>
+        </p>
+        <div class="cloud-actions">
+          <button
+            v-if="!communityStore.visibility?.share_token"
+            class="btn btn-secondary btn-sm"
+            data-testid="community-create-share"
+            :disabled="communityStore.busy"
+            @click="createShareLink"
+          >
+            Создать ссылку-приглашение
+          </button>
+          <template v-else>
+            <button
+              class="btn btn-primary btn-sm"
+              data-testid="community-copy-share"
+              @click="copyShareLink"
+            >
+              {{ copiedShare ? 'Скопировано' : 'Скопировать ссылку' }}
+            </button>
+            <button
+              class="btn btn-ghost btn-sm"
+              data-testid="community-revoke-share"
+              :disabled="communityStore.busy"
+              @click="revokeShareLink"
+            >
+              Отозвать ссылку
+            </button>
+          </template>
+          <button
+            class="btn btn-secondary btn-sm"
+            data-testid="community-load-visibility"
+            :disabled="communityStore.busy"
+            @click="loadVisibility"
+          >
+            Обновить статус
+          </button>
+        </div>
+        <p
+          v-if="communityStore.visibility?.share_token"
+          class="text-xs text-muted share-url"
+          data-testid="community-share-url"
+        >
+          {{ communityStore.shareUrl(communityStore.visibility.share_token) }}
+        </p>
+        <div class="form-group mt-4">
+          <label class="form-label">Описание для галереи сообщества</label>
+          <textarea
+            v-model="publishDescription"
+            class="form-input"
+            data-testid="community-description"
+            rows="2"
+            maxlength="2000"
+            placeholder="Коротко о проекте: планировка, материалы, особенности"
+          />
+        </div>
+        <div class="cloud-actions">
+          <button
+            v-if="!communityStore.visibility?.is_public"
+            class="btn btn-primary btn-sm"
+            data-testid="community-publish"
+            :disabled="communityStore.busy"
+            @click="togglePublish(true)"
+          >
+            Опубликовать в сообществе
+          </button>
+          <button
+            v-else
+            class="btn btn-danger btn-sm"
+            data-testid="community-unpublish"
+            :disabled="communityStore.busy"
+            @click="togglePublish(false)"
+          >
+            Снять с публикации
+          </button>
+        </div>
+        <p v-if="communityStore.visibility?.is_public" class="text-xs text-muted">
+          Проект виден в галерее «Сообщество».
+        </p>
+      </template>
+      <p v-if="communityStore.error" class="cloud-error text-sm">
+        {{ communityStore.error }}
+      </p>
+    </div>
   </div>
 </template>
 
@@ -594,6 +773,10 @@ onMounted(() => {
 .cloud-panel {
   margin-top: 16px;
   max-width: 560px;
+}
+.share-url {
+  margin-top: 8px;
+  word-break: break-all;
 }
 .cloud-row {
   display: flex;
