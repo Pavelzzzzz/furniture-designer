@@ -79,13 +79,14 @@ flowchart LR
 apps/web/src/
 ├── main.ts                 # создание приложения, Pinia, router, стили
 ├── App.vue                 # каркас, глобальные горячие клавиши, ToastContainer
-├── router/index.ts         # /, /nesting, /hardware, /export, /settings
-├── views/                  # EditorView, NestingView, HardwareView, ExportView, SettingsView
+├── router/index.ts         # /, /nesting, /hardware, /export, /settings, /community, /welcome/*
+├── views/                  # EditorView, NestingView, HardwareView, ExportView, SettingsView,
+│                           #   CommunityView, LandingView, AdminView
 ├── components/
 │   ├── layout/             # Sidebar, Canvas3D, Plan2D, панели вкладок, модалки, AppHeader, Toolbar
 │   └── feedback/           # ToastContainer
 ├── stores/                 # Pinia: project/ (срезы history/modules/selection), kb, pricing,
-│                           #   standards, cloud, appliances, animation, ui
+│                           #   standards, cloud, appliances, animation, ui, community, renderPrefs
 ├── engine/
 │   ├── model/project.ts    # чистая доменная модель Project/Module/Material/Part, дефолты, sanitize
 │   ├── catalog/            # порт CatalogProvider + адаптеры kbBackend/staticFixtures
@@ -100,10 +101,13 @@ apps/web/src/
 │   ├── appliances/         # каталог техники, парсер импорта, реестр, модуль
 │   ├── materials/          # каталог материалов
 │   ├── pricing/            # валюты, поставщики, DTO и локальная смета
-│   ├── export/             # CSV/DXF/JSON, GLB, PDF-инструкция
+│   ├── room/               # RoomConfig, свет, проёмы, привязка/подгонка комнаты
+│   ├── decor/              # каталог декора и типы DecorItem
+│   ├── wizards/            # мастера-сценарии «Кухня по стене»/«Гардероб в нишу»
+│   ├── export/             # CSV/DXF/JSON, GLB, PDF-инструкция/чертежи/КП/презентация, G-code ЧПУ
 │   ├── render/             # стратегии режимов, реестр постобработки, PBR-параметры, текстуры
 │   ├── plan/               # проекция модулей в план/фасад/разрез
-│   ├── viz/                # SVG-карты раскроя и присадки (чистые строки)
+│   ├── viz/                # SVG-карты раскроя/присадки, чертежи деталей, план помещения
 │   ├── assembly.ts         # изометрические схемы сборки (SVG)
 │   ├── snap.ts             # магнитный снап
 │   └── cloud/              # fetch-клиенты API, прайса, импорта, OAuth-фрагмента
@@ -121,18 +125,23 @@ apps/web/src/
 ### 3.1 Точка входа и маршрутизация
 
 - `main.ts` создаёт приложение, подключает Pinia и router, вызывает `loadFromStorage()`.
-- `router/index.ts` — пять маршрутов с ленивой загрузкой:
+- `router/index.ts` — маршруты с ленивой загрузкой:
   - `/` — `EditorView` (3D/2D-редактор и сайдбар);
-  - `/nesting` — `NestingView` (производственные карты: раскрой и присадка);
+  - `/nesting` — `NestingView` (производственные карты: раскрой, присадка, чертежи, ЧПУ);
   - `/hardware` — `HardwareView` (сводная ведомость фурнитуры по брендам);
-  - `/export` — `ExportView` (смета, экспорт файлов, PDF-инструкция);
-  - `/settings` — `SettingsView` (валюта, курсы, ставки услуг, материалы/облако/аккаунт).
+  - `/export` — `ExportView` (смета, экспорт файлов, PDF-инструкция, КП, G-code);
+  - `/settings` — `SettingsView` (валюта, курсы, ставки услуг, материалы, облако, сообщество);
+  - `/community` — `CommunityView` (публичная галерея с поиском, сортировкой и лайками);
+  - `/welcome` и `/welcome/:slug` — `LandingView` (лендинг и SEO-страницы `kitchen|wardrobe|nesting|quote`);
+  - `/admin` — `AdminView` (CRUD базы знаний для администраторов).
 - `App.vue` держит `AppHeader`, `ToastContainer`, `AssemblyModal` и глобальные
   горячие клавиши: `Ctrl/Cmd+Z`, `Shift+Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`,
   стрелки (сдвиг выбранного модуля; `Shift` — мелкий шаг), `Delete`.
   Ввод в `input/textarea/select/contenteditable` игнорируется.
 - В `App.vue` при старте разбирается OAuth-фрагмент (`#oauth-token=...` /
-  `#oauth-error=...`), вызываются `theme` и `loadFromStorage`.
+  `#oauth-error=...`), вызываются `theme`, `loadGuestDraft`, а после
+  `router.isReady()` — `openShareFromQuery()` для `/?share=<token>` (проект
+  открывается как локальная копия без `cloudId`).
 
 ### 3.2 Состояние (Pinia)
 
@@ -146,6 +155,8 @@ apps/web/src/
 | `appliances` | `stores/appliances.ts` | Реактивное зеркало реестра импортированных моделей техники; `importFromUrl`, `removeImported`, `clearImported`. |
 | `animation` | `stores/animation.ts` | Зарегистрированные `OpeningSpec`, целевые (`targets`) и живые (`values`) доли открытия 0..1. |
 | `ui` | `stores/ui.ts` | Видимость toolbar/sidebar, активные вкладки, тема (`theme`), тосты, открытая модалка схемы сборки. |
+| `community` | `stores/community.ts` | Галерея публичных проектов: загрузка (`list`), поиск/сортировка, лайки, открытие по ссылке (`openShared`), состояние публикации/ссылки текущего проекта. |
+| `renderPrefs` | `stores/renderPrefs.ts` | Настройки рендера (`toneMapping`, `bloom`, `wireframe`, слои, разрешение), persist в `localStorage` `furniture-render-prefs`. |
 
 Срезы стора проекта: `history.ts` (реактивная undo/redo-история, лимит 100,
 склейка жестов по тегу в окне 800 мс), `modules.ts` (immutable-добавление/
@@ -155,17 +166,20 @@ apps/web/src/
 совместимости.
 
 Хранение проекта: автосейв в облако при авторизации (debounce в `stores/cloud.ts`);
-ключ `localStorage['furniture-project']` больше не пишется — legacy-проект
-мигрирует при входе. Undo/redo хранит только снимки массива `modules`.
+без входа — гостевой черновик `localStorage['furniture-draft']` (debounce 300 мс),
+который переносится в облако при входе (`migrateGuestDraft`). Ключ
+`localStorage['furniture-project']` больше не пишется. Undo/redo хранит только
+снимки массива `modules`.
 
 ### 3.3 Вкладки сайдбара и компоненты
 
 `ui.sidebarTab` принимает значения: `modules`, `tree`, `plan`, `properties`,
-`materials`, `nesting`, `hardware`, `appliances`, `animation`, `ergonomics`,
-`constructor`. Им соответствуют компоненты `ModulePalette`, `ModuleTree`,
-`Plan2D`, `ModuleProperties`, `MaterialPanel`, `HardwarePanel`, `AppliancePanel`,
-`AnimationPanel`, `ErgonomicsPanel`, `ConstructorPanel` и встроенная секция
-раскроя в `Sidebar`. Тестовые метки вкладок — `data-testid="sidebar-tab-<tab>"`.
+`room`, `materials`, `nesting`, `hardware`, `appliances`, `animation`,
+`ergonomics`, `constructor`. Им соответствуют компоненты `ModulePalette`,
+`ModuleTree`, `Plan2D`, `ModuleProperties`, `RoomPanel`, `MaterialPanel`,
+`HardwarePanel`, `AppliancePanel`, `AnimationPanel`, `ErgonomicsPanel`,
+`ConstructorPanel` и встроенная секция раскроя в `Sidebar`. Тестовые метки
+вкладок — `data-testid="sidebar-tab-<tab>"`.
 
 - `EditorView` собирает `Canvas3D` + `Plan2D` + `Toolbar` + `Sidebar`;
   панель переключается между 3D и 2D-видом.
@@ -173,7 +187,14 @@ apps/web/src/
   `/api/kb/presets`), для неизвестных/legacy-типов дерево/палитра берут
   статическую мета-подсказку `modulePreset`; кнопка «Техника»
   (`palette-add-appliance`) добавляет духовой шкаф по умолчанию из
-  `catalog.appliances()`, полный каталог — на вкладке «Техника».
+  `catalog.appliances()`, полный каталог — на вкладке «Техника». Сверху —
+  блок «Мастера-сценарии» (`scenario-wall`, `scenario-kitchen-wall`,
+  `scenario-wardrobe-niche`), добавляющий ряд модулей одним шагом undo через
+  `projectStore.addModulesBatch`.
+- `RoomPanel` (вкладка «Комната», `data-testid="room-*"`) редактирует габариты
+  `project.room`, отделку, освещение, проёмы, светильники и декор (`decor-*`);
+  кнопки `prop-wall-*` в `ModuleProperties` привязывают выбранный модуль к
+  стене через `placeModuleAtWall`.
 - `Canvas3D.vue` — императивная Three.js-сцена: рендер по требованию
   (`needsRender`), `OrbitControls` с затуханием, окружение `RoomEnvironment`
   через PMREM, режимы `solid` (`render-mode-toggle`: «Схема») / `photoreal`
@@ -187,6 +208,12 @@ apps/web/src/
   (пересборка мешей только при изменении типа, габаритов, влияющих параметров
   или панелей `custom`). Анимация открытий — отдельные пружины на каждый
   `OpeningSpec`, интеграция с подшагами ≤ 1/60 с и общим ограничением dt ≤ 0.1 с.
+  Комната строится из `project.room` (стены, пол по типу покрытия, потолок,
+  проёмы со стеклом/рамами, светильники), свет — из `lightingRig(room.lighting)`;
+  декор — отдельная группа по `DECOR_CATALOG`; настройки берутся из
+  `renderPrefs`. `defineExpose` отдаёт `screenshot()`, `panorama()` (equirect
+  2048×1024 PNG), `recordVideo(seconds)` (WebM MediaRecorder), `setNavigation`
+  (орбита/полёт), `setWalkMove`, `setRulerActive`.
 - `Plan2D.vue` — fabric.js-канвас с видами «План / Фасад / Разрез»,
   проекция через `engine/plan/projection.ts`, магнитный снап через `engine/snap.ts`.
 - `AssemblyModal.vue` открывает схему сборки выбранного модуля (кнопка в дереве
@@ -220,7 +247,8 @@ apps/web/src/
 | Анимация и эргономика | `animation/openings.ts`, `animation/spring.ts`, `animation/collision.ts`, `ergonomics.ts` | Спецификации открытия, пружина, OBB+SAT-коллизии, проверки норм (инъекция `StandardsProvider`). |
 | Смета | `pricing/quote.ts`, `pricing/currency.ts`, `pricing/suppliers.ts` | DTO, сборка запроса (листы через `guillotineNest`), валюты и поставщики. |
 | Техника | `appliances/catalog.ts`, `import.ts`, `imported.ts`, `module.ts` | Каталог 15 моделей (5 категорий), парсер JSON-LD, реестр импорта, преобразование в модуль. |
-| Экспорт | `export/exporters.ts`, `export/glb.ts`, `export/instructionPdf.ts`, `assembly.ts`, `viz/svg.ts` | CSV/DXF/JSON, GLB, PDF-инструкция, схемы сборки и SVG-карты. |
+| Экспорт | `export/exporters.ts`, `export/glb.ts`, `export/instructionPdf.ts`, `export/gcode.ts`, `export/drawingsPdf.ts`, `export/proposalPdf.ts`, `export/presentationPdf.ts`, `export/pdfHelpers.ts`, `assembly.ts`, `viz/svg.ts`, `viz/drawings.ts`, `viz/planSvg.ts` | CSV/DXF/JSON, GLB, PDF-инструкция, G-code ЧПУ (GRBL/Mach3/LinuxCNC) с симуляцией, чертежи деталей PDF/SVG, КП клиенту PDF, презентация PDF, план помещения SVG, схемы сборки и SVG-карты. |
+| Комната и декор | `room/room.ts`, `decor/catalog.ts`, `wizards/scenarios.ts` | `RoomConfig`, световой риг, проёмы, привязка/подгонка комнаты, каталог декора, мастера-сценарии. |
 | Представление | `render/mode.ts`, `render/postprocessing.ts`, `render/postprocessors.ts`, `render/photoreal.ts`, `render/textures.ts`, `plan/projection.ts`, `snap.ts`, `materials/catalog.ts` | Стратегии режимов solid/photoreal, реестр постобработчиков (GTAO), PBR/текстуры, проекции 2D, снап, библиотека материалов. |
 | Облако | `cloud/api.ts`, `pricingApi.ts`, `importApi.ts`, `oauth.ts` | Типизированные обёртки `fetch`, разбор OAuth-фрагмента, сообщения об ошибках. |
 
@@ -233,9 +261,12 @@ apps/web/src/
 постобработчики добавляются регистрацией в реестрах (`NestingRegistry`,
 `RenderModeRegistry`, `PostprocessorRegistry`) без правок вызывающего UI.
 Исключение по зависимостям от DOM/браузера: `export/glb.ts` (Three.js
-`GLTFExporter`), `export/instructionPdf.ts` (canvas/jsPDF),
-`render/textures.ts` (canvas), `appliances/imported.ts` (`localStorage`). Все
-они покрыты тестами с подменой окружения/заглушками там, где это возможно.
+`GLTFExporter`), `export/instructionPdf.ts`, `export/drawingsPdf.ts`,
+`export/proposalPdf.ts`, `export/presentationPdf.ts`, `export/pdfHelpers.ts`
+(canvas/jsPDF), `render/textures.ts` (canvas), `appliances/imported.ts`
+(`localStorage`). Чистые builders (`buildDrawingPages`, `buildProposalDocument`,
+`buildPresentationDocument`, `generateGcode`, `simulateGcode`) покрыты
+unit-тестами; растеризация PDF проверяется через e2e-скачивание файлов.
 
 ## 5. Бэкенд
 
@@ -257,7 +288,7 @@ apps/web/src/
 | Файл | Ответственность |
 |---|---|
 | `config.rs` | Валидация env: `DATABASE_URL`, `JWT_SECRET` (≥ 32), `CORS_ORIGINS`, `PUBLIC_BASE_URL`, `SMTP_*`, `OAUTH_GOOGLE_*`, `AUTH_DEV_EXPOSE_CODES`. |
-| `auth.rs` | Argon2-хеширование паролей, JWT HS256 (`sub`, `iat`, `exp`, TTL 30 дней), экстрактор `AuthUser` из `Authorization: Bearer`. |
+| `auth.rs` | Argon2-хеширование паролей, JWT HS256 (`sub`, `iat`, `exp`, TTL 30 дней), экстракторы `AuthUser` (обязательный) и `OptionalAuthUser` (опциональный — для `liked_by_me` в галерее). |
 | `codes.rs` | Одноразовые 6-значные коды (`verify_email` / `password_reset`), TTL 15 мин, 5 попыток, хранение Argon2-хеша, замена старого кода. |
 | `email.rs` | `Mailer`: SMTP (STARTTLS на 587 / implicit TLS на 465) или console-транспорт (код в лог). |
 | `oauth.rs` | Google authorization code flow: URL авторизации, обмен кода, userinfo, одноразовый `state` (TTL 10 мин), привязка/создание пользователя. |
@@ -271,8 +302,10 @@ apps/web/src/
 | `routes/appliance_import.rs` | `POST /api/import/appliance` — прокси HTML страницы магазина с whitelist хостов. |
 | `routes/nesting.rs` | `POST /api/nest` — упрощённый гильотинный расчёт. |
 | `routes/export.rs` | `POST /api/export/:format` — заглушки csv/dxf/json. |
+| `routes/community.rs` | Ссылки-приглашения (`POST/DELETE /api/projects/:id/share`), видимость/публикация, read-only `GET /api/share/:token`, галерея `GET /api/community` с поиском/сортировкой, лайк-переключатель. |
 | `routes/appliance_import.rs` | `POST /api/import/appliance`: whitelist хостов, защита от SSRF, лимиты 15 с / 5 редиректов / 4 МБ. |
 | `auth_flow_tests.rs` | Интеграционные HTTP-тесты auth-флоу против PostgreSQL. |
+| `community_tests.rs` | Интеграционные HTTP-тесты сообщества: ссылки, публикация, галерея, лайки, права владельца, `401/404` (PostgreSQL). |
 
 ### 5.2 Потоки данных
 
@@ -295,6 +328,15 @@ apps/web/src/
 Загрузка: `GET /api/projects/:id` → `projectStore.loadCloudProject(data, id)`
 с повторным `sanitizeProject` и сбросом истории. Проекты изолированы по
 владельцу на уровне SQL-запросов.
+
+**Сообщество и ссылки.** `SettingsView` → `community`/`cloud` stores:
+`POST /api/projects/:id/share` и `DELETE` для ссылки-приглашения,
+`GET /api/projects/:id/visibility` при открытии панели,
+`POST /api/projects/:id/publish` для публикации с описанием. `CommunityView`
+читает `GET /api/community` (поиск/сортировка), ставит лайк через
+`POST /api/community/:id/like`; «Открыть в редакторе» и `?share=<token>`
+вызывают `GET /api/community/:id` или `GET /api/share/:token` и загружают
+проект через `projectStore.loadSharedProject` без `cloudId`.
 
 **Импорт техники.** UI (`AppliancePanel`) → `appliances.importFromUrl(url)` →
 `POST /api/import/appliance` (бэкенд проверяет URL и возвращает `{ url, html }`) →
@@ -363,7 +405,11 @@ web (Deployment + Service NodePort), опциональный HTTPS-блок (ce
   `drawer`, `door_swing`, `door_sliding` — для них детали не создаются
   (техника попадает только в смету как `appliance:<id>`);
 - `POST /api/nest` и `POST /api/export/:format` — учебные заглушки без
-  аутентификации; производственный экспорт выполняется на клиенте;
+  аутентификации; производственный экспорт (PDF, G-code, чертежи) выполняется
+  на клиенте;
+- локализация ru/en (словари vue-i18n) не внедрена — интерфейс на русском;
+- отзыв ссылки-приглашения освобождает `share_token`, уже выданные ссылки
+  становятся недействительными (`404`);
 - встроенный каталог техники содержит 15 моделей в 5 категориях (включая мойки),
   но миграция `004_appliances.sql` сеет цены только для 12 моделей четырёх
   категорий; для моек строки прайс-бука в БД пока отсутствуют;
