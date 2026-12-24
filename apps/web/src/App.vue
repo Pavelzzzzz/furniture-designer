@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import ToastContainer from '@/components/feedback/ToastContainer.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AssemblyModal from '@/components/layout/AssemblyModal.vue'
+import { useCommunityStore } from '@/stores/community'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
+const route = useRoute()
+const router = useRouter()
 const projectStore = useProjectStore()
 const kbStore = useKbStore()
 const uiStore = useUIStore()
+const communityStore = useCommunityStore()
 
 function isEditableTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
@@ -102,9 +107,28 @@ function onKeyDown(e: KeyboardEvent) {
   }
 }
 
+/** Открыть проект по ссылке-приглашению `/?share=<token>`. */
+async function openShareFromQuery() {
+  const raw = route.query.share
+  const shareToken = Array.isArray(raw) ? raw[0] : raw
+  if (typeof shareToken !== 'string' || !shareToken.trim())
+    return
+  const ok = await communityStore.openSharedInEditor(shareToken.trim())
+  if (ok) {
+    uiStore.addToast('success', 'Проект открыт по ссылке')
+    await router.replace({ name: 'editor' })
+  } else {
+    uiStore.addToast('error', communityStore.error ?? 'Ссылка недействительна')
+  }
+}
+
 onMounted(() => {
   void kbStore.load()
   uiStore.initTheme()
+  // Гостевой черновик из localStorage (без входа) восстанавливается при старте.
+  projectStore.loadGuestDraft()
+  // Дожидаемся начальной навигации роутера: до isReady() route.query пуст.
+  void router.isReady().then(() => openShareFromQuery())
   window.addEventListener('keydown', onKeyDown)
 })
 

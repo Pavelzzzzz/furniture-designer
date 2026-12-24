@@ -16,6 +16,7 @@ const baseNavItems = [
   { name: 'nesting', label: 'Раскрой', icon: '▤' },
   { name: 'hardware', label: 'Фурнитура', icon: '⚙' },
   { name: 'export', label: 'Экспорт', icon: '↧' },
+  { name: 'community', label: 'Сообщество', icon: '◎' },
   { name: 'settings', label: 'Настройки', icon: '☷' },
 ]
 
@@ -89,12 +90,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 <template>
   <header class="app-header">
     <div class="header-left">
-      <span class="logo">▣</span>
+      <router-link :to="{ name: 'landing' }" class="logo" title="О конструкторе">
+        ▣
+      </router-link>
       <input
         class="project-name"
         :value="projectStore.project.name"
         title="Название проекта"
-        @input="e => (projectStore.project.name = (e.target as HTMLInputElement).value)"
+        @input="e => projectStore.renameProject((e.target as HTMLInputElement).value)"
       >
     </div>
 
@@ -236,6 +239,22 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   .header-left,
   .header-right {
     min-width: auto;
+  }
+}
+@media (max-width: 600px) {
+  .app-header {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .main-nav {
+    gap: 2px;
+    overflow-x: auto;
+  }
+  .nav-link {
+    padding: 6px 8px;
+  }
+  .project-name {
+    max-width: 96px;
   }
 }
 </style>

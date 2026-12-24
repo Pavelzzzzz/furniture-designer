@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import type { ModuleType } from '@/engine/cabinet/presets'
-import { computed } from 'vue'
+import type { WallSide } from '@/engine/room/room'
+import type { ScenarioId } from '@/engine/wizards/scenarios'
+import { computed, ref } from 'vue'
 import { applianceToModule } from '@/engine/appliances/module'
 import { defaultCustomPanels } from '@/engine/cabinet/custom'
 import { modulePreset } from '@/engine/cabinet/presets'
+import { WALL_LABELS, WALL_SIDES } from '@/engine/room/room'
+import { buildScenario, SCENARIOS } from '@/engine/wizards/scenarios'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
@@ -12,6 +16,19 @@ const projectStore = useProjectStore()
 const kbStore = useKbStore()
 const catalog = kbStore.catalog
 const uiStore = useUIStore()
+const scenarioWall = ref<WallSide>('back')
+
+function applyScenario(id: ScenarioId) {
+  const mods = buildScenario(id, projectStore.project.room, scenarioWall.value)
+  if (mods.length === 0) {
+    uiStore.addToast('warning', 'Не удалось собрать сценарий')
+    return
+  }
+  const ids = projectStore.addModulesBatch(mods)
+  if (ids[0])
+    projectStore.setCurrentModule(ids[0])
+  uiStore.addToast('success', `Добавлено модулей: ${mods.length}`)
+}
 
 /** Пресеты модулей из базы знаний (backend /api/kb/presets). */
 const palettePresets = computed(() => catalog.presets())
@@ -71,6 +88,36 @@ function addModule(type: ModuleType) {
 
 <template>
   <div class="palette">
+    <div class="scenarios">
+      <div class="toolbar-title">
+        Мастера-сценарии
+      </div>
+      <div class="scenario-row">
+        <select
+          v-model="scenarioWall"
+          class="scenario-wall"
+          data-testid="scenario-wall"
+          title="Стена комнаты"
+        >
+          <option v-for="w in WALL_SIDES" :key="w" :value="w">
+            {{ WALL_LABELS[w] }} стена
+          </option>
+        </select>
+      </div>
+      <div class="palette-grid">
+        <button
+          v-for="s in SCENARIOS"
+          :key="s.id"
+          class="palette-btn scenario-btn"
+          :data-testid="`scenario-${s.id}`"
+          :title="s.description"
+          @click="applyScenario(s.id)"
+        >
+          <span class="palette-icon">{{ s.icon }}</span>
+          <span class="palette-label">{{ s.title }}</span>
+        </button>
+      </div>
+    </div>
     <div class="toolbar-title">
       Добавить модуль
     </div>
@@ -93,6 +140,27 @@ function addModule(type: ModuleType) {
 <style scoped>
 .palette {
   padding: 12px;
+}
+.scenarios {
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.scenario-row {
+  margin-top: 8px;
+}
+.scenario-wall {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 12px;
+}
+.scenario-btn {
+  border-style: dashed;
 }
 .palette-grid {
   display: grid;
