@@ -349,3 +349,53 @@ pub struct QuoteResponse {
     /// Сумма лучших вариантов по всем позициям
     pub best_total: f64,
 }
+
+// === Сообщество: публикация, ссылки и лайки ===
+
+#[derive(Debug, Serialize)]
+pub struct ShareResponse {
+    pub share_token: String,
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct ProjectVisibility {
+    pub share_token: Option<String>,
+    pub is_public: bool,
+    pub description: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PublishRequest {
+    pub published: bool,
+    pub description: Option<String>,
+}
+
+/// Проект по прямой ссылке-приглашению (read-only, без авторизации).
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct SharedProject {
+    pub id: Uuid,
+    pub name: String,
+    pub description: String,
+    pub data: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Публичная карточка проекта в галерее сообщества.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct CommunityProject {
+    pub id: Uuid,
+    pub name: String,
+    pub description: String,
+    pub data: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub like_count: i64,
+    pub liked_by_me: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LikeResponse {
+    pub liked: bool,
+    pub like_count: i64,
+}
