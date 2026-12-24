@@ -1,19 +1,27 @@
 <script setup lang="ts">
+import type { GcodePost } from '@/engine/export/gcode'
 import type { PurchaseVariants } from '@/engine/model/project'
 import type { CurrencyCode } from '@/engine/pricing/currency'
 import type {
   HardwareQuoteLineDto,
   ServiceQuoteLineDto,
 } from '@/engine/pricing/quote'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { applianceLabelFromCategory } from '@/engine/appliances/catalog'
+import { boringMapsForParts } from '@/engine/boring'
 import {
   exportDXF,
   exportHardwareCSV,
   exportPartsCSV,
 } from '@/engine/export/exporters'
+import {
+  GCODE_POSTS,
+  gcodeFilename,
+  generateGcode,
+} from '@/engine/export/gcode'
 import { exportGLB } from '@/engine/export/glb'
 import { exportInstructionPdf } from '@/engine/export/instructionPdf'
+import { buildProposalDocument, exportProposalPdf } from '@/engine/export/proposalPdf'
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { formatPrice } from '@/engine/pricing/currency'
 import { materialRowKey } from '@/engine/pricing/quote'
@@ -298,6 +306,43 @@ function exportHW() {
   uiStore.addToast('success', 'Ведомость фурнитуры выгружена')
 }
 
+const proposalBusy = ref(false)
+const gcodePost = ref<GcodePost>('grbl')
+
+async function exportProposal() {
+  if (proposalBusy.value)
+    return
+  proposalBusy.value = true
+  try {
+    const doc = buildProposalDocument({
+      project: projectStore.project,
+      quote: quote.value,
+      totals: totals.value,
+    })
+    await exportProposalPdf(doc)
+    uiStore.addToast('success', 'Коммерческое предложение сохранено (PDF)')
+  } catch (e) {
+    console.error('Proposal PDF failed:', e)
+    uiStore.addToast('error', 'Ошибка экспорта КП')
+  } finally {
+    proposalBusy.value = false
+  }
+}
+
+function exportGcodeFile() {
+  if (projectStore.parts.length === 0) {
+    uiStore.addToast('warning', 'Сначала рассчитайте детали')
+    return
+  }
+  const gcode = generateGcode(
+    projectStore.parts,
+    boringMapsForParts(projectStore.parts),
+    { post: gcodePost.value },
+  )
+  download(gcode, gcodeFilename(projectStore.project.name), 'text/x-gcode;charset=utf-8')
+  uiStore.addToast('success', `G-code выгружен (${gcodePost.value.toUpperCase()})`)
+}
+
 async function exportInstruction() {
   if (projectStore.modules.length === 0) {
     uiStore.addToast('warning', 'Нет модулей для инструкции сборки')
@@ -391,6 +436,54 @@ async function exportInstruction() {
         >
           Скачать PDF
         </button>
+      </div>
+
+      <div class="panel export-card">
+        <div class="export-card-icon">
+          📑
+        </div>
+        <h3>Коммерческое предложение (PDF)</h3>
+        <p class="text-muted text-sm">
+          КП клиенту: состав проекта, габариты модулей, материалы, фурнитура,
+          услуги и итоговая сумма по текущей смете.
+        </p>
+        <button
+          class="btn btn-primary btn-sm"
+          data-testid="export-proposal-pdf"
+          :disabled="proposalBusy"
+          @click="exportProposal"
+        >
+          {{ proposalBusy ? 'Формирование…' : 'Скачать КП (PDF)' }}
+        </button>
+      </div>
+
+      <div class="panel export-card">
+        <div class="export-card-icon">
+          ⚙
+        </div>
+        <h3>G-code для ЧПУ (.nc)</h3>
+        <p class="text-muted text-sm">
+          Контуры деталей и отверстия присадки по постпроцессорам GRBL, Mach3,
+          LinuxCNC. Детали раскладываются в поле с зазором 10 мм.
+        </p>
+        <div class="gcode-export-row">
+          <select
+            v-model="gcodePost"
+            class="input input-sm"
+            data-testid="export-gcode-post"
+          >
+            <option v-for="p in GCODE_POSTS" :key="p.id" :value="p.id">
+              {{ p.label }}
+            </option>
+          </select>
+          <button
+            class="btn btn-secondary btn-sm"
+            data-testid="export-gcode-file"
+            @click="exportGcodeFile"
+          >
+            Скачать .nc
+          </button>
+        </div>
       </div>
     </div>
 
@@ -534,6 +627,15 @@ async function exportInstruction() {
 </template>
 
 <style scoped>
+.gcode-export-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.gcode-export-row .input {
+  flex: 1;
+  min-width: 0;
+}
 .export-view {
   padding: 24px;
   height: 100%;

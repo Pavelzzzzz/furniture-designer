@@ -430,7 +430,34 @@ describe('project store reactive updates', () => {
     expect(store.project.id).toBe(before)
   })
 
-  it('mutations schedule a debounced cloud autosave', () => {
+  it('mutations save a guest draft locally without sign-in', () => {
+    vi.useFakeTimers()
+    try {
+      const store = useProjectStore()
+      const cloud = useCloudStore()
+      const spy = vi.spyOn(cloud, 'scheduleAutosave')
+
+      store.addModule(baseModule({ name: 'Черновик' }))
+      expect(spy).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(350)
+      const saved = JSON.parse(globalThis.localStorage.getItem('furniture-draft')!)
+      expect(saved.modules).toHaveLength(1)
+      expect(saved.modules[0].name).toBe('Черновик')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('mutations schedule a debounced cloud autosave when authenticated', () => {
+    globalThis.localStorage.setItem(
+      'furniture-cloud',
+      JSON.stringify({
+        apiBase: '/api',
+        token: 'tok',
+        user: { id: 'u1', email: 'alice@example.com', created_at: '2026-01-01' },
+      }),
+    )
+    setActivePinia(createPinia())
     const store = useProjectStore()
     const spy = vi.spyOn(useCloudStore(), 'scheduleAutosave')
 
@@ -442,6 +469,23 @@ describe('project store reactive updates', () => {
     for (const x of [100, 200, 300])
       store.moveModule(id, { x, y: 0, z: 0 })
     expect(spy).toHaveBeenCalledTimes(4) // add + 3 move
+  })
+
+  it('migrates a guest draft when the user signs in', () => {
+    const guest = useProjectStore()
+    guest.addModule(baseModule({ name: 'Гостевой проект' }))
+    // Черновик уже лежит в localStorage (как после debounce).
+    globalThis.localStorage.setItem(
+      'furniture-draft',
+      JSON.stringify(guest.project),
+    )
+    setActivePinia(createPinia())
+    const store = useProjectStore()
+    expect(store.migrateGuestDraft()).toBe(true)
+    expect(store.project.modules[0]!.name).toBe('Гостевой проект')
+    expect(globalThis.localStorage.getItem('furniture-draft')).toBeNull()
+    // Повторная миграция не срабатывает.
+    expect(store.migrateGuestDraft()).toBe(false)
   })
 })
 

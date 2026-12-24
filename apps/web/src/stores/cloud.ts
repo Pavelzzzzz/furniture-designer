@@ -141,6 +141,10 @@ export const useCloudStore = defineStore('cloud', () => {
     user.value = res.user
     persist()
     projects.value = await cloudApi.listProjects(apiBase.value, res.token)
+    // Гостевой черновик переезжает в облако при входе.
+    const projectStore = useProjectStore()
+    if (projectStore.migrateGuestDraft())
+      scheduleAutosave()
   }
 
   function logout() {

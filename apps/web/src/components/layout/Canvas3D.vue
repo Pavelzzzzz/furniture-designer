@@ -2,8 +2,10 @@
 import type { OpeningSpec } from '@/engine/animation/openings'
 import type { SpringState } from '@/engine/animation/spring'
 import type { VisualBox, VisualRole } from '@/engine/cabinet/visuals'
-import type { Module } from '@/engine/model/project'
+import type { DecorItem, Module } from '@/engine/model/project'
 import type { RenderMode } from '@/engine/render/mode'
+import type { RoomConfig, RoomOpening } from '@/engine/room/room'
+import type { ToneMappingOption } from '@/stores/renderPrefs'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -11,26 +13,36 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { applyOpening, collectModuleOpenings } from '@/engine/animation/openings'
 import { createSpring, stepSpring } from '@/engine/animation/spring'
 import { buildCounterRuns, type CounterRun } from '@/engine/cabinet/counterRuns'
 import { buildModuleVisuals, visualKey } from '@/engine/cabinet/visuals'
+import { decorModel } from '@/engine/decor/catalog'
 import { getRenderModeStrategy } from '@/engine/render/mode'
 import { defaultInteriorTheme, materialForRole, pbrParamsForRole } from '@/engine/render/photoreal'
 import { resolvePostprocessorsForMode } from '@/engine/render/postprocessors'
 import { makeLdspTexture, makeParquetTexture, makeTileTexture } from '@/engine/render/textures'
+import { lightingRig } from '@/engine/room/room'
 import { magnetSnap, toSnapBox } from '@/engine/snap'
 import { useAnimationStore } from '@/stores/animation'
 import { useProjectStore } from '@/stores/project'
+import { useRenderPrefsStore } from '@/stores/renderPrefs'
 
 const props = withDefaults(defineProps<{ mode?: RenderMode }>(), {
   mode: 'photoreal',
 })
 
+const emit = defineEmits<{
+  (e: 'ruler', distanceMm: number): void
+}>()
+
 const container = ref<HTMLDivElement | null>(null)
 const projectStore = useProjectStore()
 const animationStore = useAnimationStore()
+const renderPrefsStore = useRenderPrefsStore()
+const rulerLabel = ref('')
 
 let scene: THREE.Scene
 let camera: THREE.PerspectiveCamera
@@ -55,6 +67,39 @@ let interiorKey = ''
 let composer: EffectComposer | null = null
 let useComposer = false
 let groundMesh: THREE.Mesh | null = null
+
+// --- студийный свет (интенсивности меняются сценарием освещения комнаты) ---
+const studioLights = {
+  ambient: null as THREE.AmbientLight | null,
+  key: null as THREE.DirectionalLight | null,
+  fill: null as THREE.DirectionalLight | null,
+  rim: null as THREE.DirectionalLight | null,
+  hemi: null as THREE.HemisphereLight | null,
+}
+
+// --- декор сцены ---
+let decorGroup: THREE.Group | null = null
+let decorKey = ''
+
+// --- навигация: орбита / полёт от первого лица ---
+type NavigationMode = 'orbit' | 'walk'
+let navigationMode: NavigationMode = 'orbit'
+let walkYaw = 0
+let walkPitch = 0
+let walkDragging = false
+let lastWalkX = 0
+let lastWalkY = 0
+let lastWalkTime = 0
+const walkKeys = new Set<string>()
+let walkInputForward = 0
+let walkInputStrafe = 0
+const WALK_EYE_HEIGHT = 1.6
+const WALK_SPEED = 2.4
+
+// --- линейка (два клика по сцене) ---
+let rulerActive = false
+const rulerPoints: THREE.Vector3[] = []
+let rulerGroup: THREE.Group | null = null
 
 // --- picking / dragging ---
 const raycaster = new THREE.Raycaster()
@@ -113,6 +158,7 @@ function initScene() {
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.0
+  renderer.domElement.style.touchAction = 'none'
   container.value.appendChild(renderer.domElement)
 
   // IBL-окружение (RoomEnvironment через PMREM) — reflections на металле/глянце
@@ -123,12 +169,15 @@ function initScene() {
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
   controls.dampingFactor = 0.08
+  // Тач: один палец — вращение, два — масштаб/панорама.
+  controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }
   controls.target.set(0, 1, 0)
   controls.update()
 
   // Lights — мягкий студийный свет + тёплый контровый
   const ambient = new THREE.AmbientLight(0xFFF7ED, 0.32)
   scene.add(ambient)
+  studioLights.ambient = ambient
 
   const keyLight = new THREE.DirectionalLight(0xFFF5E6, 1.15)
   keyLight.position.set(4.5, 7.5, 5.5)
@@ -144,21 +193,25 @@ function initScene() {
   keyLight.shadow.bias = -0.00015
   keyLight.shadow.normalBias = 0.02
   scene.add(keyLight)
+  studioLights.key = keyLight
 
   // Мягкая заполняющая тень с холодноватым оттенком
   const fillLight = new THREE.DirectionalLight(0xE6F0FF, 0.4)
   fillLight.position.set(-5, 4, -3)
   scene.add(fillLight)
+  studioLights.fill = fillLight
 
   // Контровой/подсветка фасадов сзади-сбоку
   const rimLight = new THREE.DirectionalLight(0xFFE8CC, 0.35)
   rimLight.position.set(-3, 3, 6)
   scene.add(rimLight)
+  studioLights.rim = rimLight
 
   // Верхний полусвет для мягкости
   const hemi = new THREE.HemisphereLight(0xFFF6E9, 0xD8CDBA, 0.18)
   hemi.position.set(0, 10, 0)
   scene.add(hemi)
+  studioLights.hemi = hemi
 
   // Grid
   const grid = new THREE.GridHelper(20, 40, 0xE2E8F0, 0xF1F5F9)
@@ -189,8 +242,17 @@ function initScene() {
   interiorGroup = new THREE.Group()
   scene.add(interiorGroup)
 
+  // Декор сцены (растения, посуда) — отдельный визуальный слой
+  decorGroup = new THREE.Group()
+  scene.add(decorGroup)
+
+  // Линейка
+  rulerGroup = new THREE.Group()
+  scene.add(rulerGroup)
+
   setupPostprocessing()
   applyMode()
+  applyRenderSettings()
   animate()
 }
 
@@ -201,13 +263,85 @@ function animate() {
     applyOpeningTransforms()
     dirty = true
   }
-  // OrbitControls.update() возвращает true, пока камера меняется (damping).
-  if (controls.update())
+  if (navigationMode === 'walk') {
+    if (stepWalk())
+      dirty = true
+  } else if (controls.update()) {
+    // OrbitControls.update() возвращает true, пока камера меняется (damping).
     dirty = true
+  }
   if (dirty) {
     renderFrame()
     needsRender = false
   }
+}
+
+function clampWalkPosition() {
+  if (!camera)
+    return
+  camera.position.y = WALK_EYE_HEIGHT
+  const room = projectStore.project.room
+  if (room.enabled) {
+    const mx = room.width / 2000 - 0.25
+    const mz = room.depth / 2000 - 0.25
+    camera.position.x = Math.min(Math.max(camera.position.x, -mx), mx)
+    camera.position.z = Math.min(Math.max(camera.position.z, -mz), mz)
+  }
+}
+
+/** Шаг режима «Полёт»: WASD/стрелки + обзор перетаскиванием. */
+function stepWalk(): boolean {
+  if (!camera)
+    return false
+  const now = performance.now()
+  const dt = lastWalkTime ? Math.min((now - lastWalkTime) / 1000, 0.1) : 0
+  lastWalkTime = now
+  const forward = (walkKeys.has('w') || walkKeys.has('arrowup') ? 1 : 0)
+    - (walkKeys.has('s') || walkKeys.has('arrowdown') ? 1 : 0)
+    + walkInputForward
+  const strafe = (walkKeys.has('d') || walkKeys.has('arrowright') ? 1 : 0)
+    - (walkKeys.has('a') || walkKeys.has('arrowleft') ? 1 : 0)
+    + walkInputStrafe
+  camera.rotation.order = 'YXZ'
+  camera.rotation.y = walkYaw
+  camera.rotation.x = walkPitch
+  camera.rotation.z = 0
+  if (!forward && !strafe)
+    return walkDragging
+  const speed = WALK_SPEED * (walkKeys.has('shift') ? 1.8 : 1) * dt
+  if (speed <= 0)
+    return true
+  const sin = Math.sin(walkYaw)
+  const cos = Math.cos(walkYaw)
+  // Камера смотрит вдоль -Z, повёрнутого на yaw.
+  const dirX = -sin
+  const dirZ = -cos
+  const rightX = cos
+  const rightZ = -sin
+  camera.position.x += (dirX * forward + rightX * strafe) * speed
+  camera.position.z += (dirZ * forward + rightZ * strafe) * speed
+  clampWalkPosition()
+  return true
+}
+
+function onWalkKeyDown(e: KeyboardEvent) {
+  if (navigationMode !== 'walk')
+    return
+  const el = e.target as HTMLElement | null
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable))
+    return
+  const key = e.key.toLowerCase() === 'shift' ? 'shift' : e.key.toLowerCase()
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(key)) {
+    walkKeys.add(key)
+    if (key.startsWith('arrow'))
+      e.preventDefault()
+    needsRender = true
+  }
+}
+
+function onWalkKeyUp(e: KeyboardEvent) {
+  const key = e.key.toLowerCase() === 'shift' ? 'shift' : e.key.toLowerCase()
+  walkKeys.delete(key)
 }
 
 function renderFrame() {
@@ -246,6 +380,15 @@ function setupPostprocessing() {
       })
       if (pass)
         c.addPass(pass)
+    }
+    if (renderPrefsStore.prefs.bloom && props.mode === 'photoreal') {
+      const bloom = new UnrealBloomPass(
+        new THREE.Vector2(w, h),
+        0.35,
+        0.45,
+        0.85,
+      )
+      c.addPass(bloom)
     }
     c.addPass(new OutputPass())
     composer = c
@@ -358,11 +501,13 @@ function applyMode() {
   renderer.toneMappingExposure = strategy.toneMappingExposure
   useComposer = strategy.usePostprocessing && composer !== null
   if (gridHelper)
-    gridHelper.visible = strategy.showGrid
+    gridHelper.visible = strategy.showGrid && renderPrefsStore.prefs.showGrid
   if (axesHelper)
     axesHelper.visible = strategy.showAxes
   if (interiorGroup)
-    interiorGroup.visible = strategy.showInterior
+    interiorGroup.visible = strategy.showInterior && renderPrefsStore.prefs.showRoom
+  if (decorGroup)
+    decorGroup.visible = renderPrefsStore.prefs.showDecor
   if (groundMesh)
     groundMesh.visible = strategy.showGround
   // Перестроить материалы модулей под режим
@@ -379,15 +524,477 @@ function applyMode() {
     ;(mesh.material as THREE.Material | undefined)?.dispose()
   }
   counterSlabs.clear()
+  applyRoomLighting()
   syncModules()
+  applyRenderSettings()
 }
 
-/**
- * Перестроить интерьер (паркетный пол, две стены, окно) под текущий
- * габарит модулей с отступом 0.8 м. Вызывается из syncModules.
- */
-function rebuildInterior() {
-  if (!interiorGroup || !getRenderModeStrategy(props.mode).showInterior)
+const TONE_MAPPING_BY_PREF: Record<ToneMappingOption, THREE.ToneMapping> = {
+  aces: THREE.ACESFilmicToneMapping,
+  reinhard: THREE.ReinhardToneMapping,
+  linear: THREE.LinearToneMapping,
+  none: THREE.NoToneMapping,
+}
+
+/** Настройки качества/тоносъёмки/слоёв (панель «Рендер»). */
+function applyRenderSettings() {
+  if (!scene || !renderer)
+    return
+  const strategy = getRenderModeStrategy(props.mode)
+  const prefs = renderPrefsStore.prefs
+
+  renderer.toneMapping = TONE_MAPPING_BY_PREF[prefs.toneMapping]
+  renderer.toneMappingExposure = strategy.toneMappingExposure
+
+  const wantedRatio = prefs.resolution === '1x'
+    ? 1
+    : prefs.resolution === '2x'
+      ? 2
+      : Math.min(window.devicePixelRatio, 2)
+  if (Math.abs(renderer.getPixelRatio() - wantedRatio) > 0.01) {
+    renderer.setPixelRatio(wantedRatio)
+    composer?.setPixelRatio(wantedRatio)
+    onResize()
+  }
+
+  if (gridHelper)
+    gridHelper.visible = strategy.showGrid && prefs.showGrid
+  if (interiorGroup)
+    interiorGroup.visible = strategy.showInterior && prefs.showRoom
+  if (decorGroup)
+    decorGroup.visible = prefs.showDecor
+  if (groundMesh)
+    groundMesh.visible = strategy.showGround
+
+  for (const [id, group] of moduleObjects) {
+    const mod = projectStore.modules.find(m => m.id === id)
+    group.visible = prefs.showAppliances || mod?.type !== 'appliance'
+    const materials = group.userData.materials as THREE.MeshStandardMaterial[] | undefined
+    if (materials) {
+      for (const mat of materials)
+        mat.wireframe = prefs.wireframe
+    }
+    const edges = group.userData.edges as THREE.LineSegments | undefined
+    if (edges)
+      edges.visible = strategy.showEdges
+  }
+  for (const mesh of counterSlabs.values()) {
+    const mat = mesh.material as THREE.MeshStandardMaterial | undefined
+    if (mat)
+      mat.wireframe = prefs.wireframe
+  }
+  needsRender = true
+}
+
+/** Перестроить слой декора (растения, посуда) по project.decor. */
+function syncDecor() {
+  if (!decorGroup)
+    return
+  const decor = projectStore.project.decor
+  const key = `${props.mode}|${JSON.stringify(decor)}`
+  if (key === decorKey)
+    return
+  decorKey = key
+  disposeGroupChildren(decorGroup)
+  for (const item of decor)
+    decorGroup.add(buildDecorMesh(item))
+  decorGroup.visible = renderPrefsStore.prefs.showDecor
+}
+
+function buildDecorMesh(item: DecorItem): THREE.Object3D {
+  const model = decorModel(item.kind)
+  const group = new THREE.Group()
+  const standard = (color: number, roughness = 0.7, metalness = 0) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness })
+  switch (item.kind) {
+    case 'plant': {
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.09, 0.22, 16),
+        standard(0xB86B4B, 0.8),
+      )
+      pot.position.y = 0.11
+      group.add(pot)
+      const leaves = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.2, 1),
+        standard(0x4E7A4A, 0.85),
+      )
+      leaves.position.y = 0.4
+      group.add(leaves)
+      const leaves2 = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.13, 0),
+        standard(0x5E8C55, 0.85),
+      )
+      leaves2.position.set(0.1, 0.52, 0.05)
+      group.add(leaves2)
+      break
+    }
+    case 'vase': {
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.085, 0.3, 18),
+        standard(0x7C9A92, 0.3, 0.1),
+      )
+      body.position.y = 0.15
+      group.add(body)
+      const neck = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.05, 0.06, 16),
+        standard(0x7C9A92, 0.3, 0.1),
+      )
+      neck.position.y = 0.33
+      group.add(neck)
+      break
+    }
+    case 'board': {
+      const shape = new THREE.Mesh(
+        new THREE.BoxGeometry(0.38, 0.025, 0.26),
+        standard(0xA97C50, 0.65),
+      )
+      shape.position.y = 0.0125
+      group.add(shape)
+      break
+    }
+    case 'kettle': {
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.1, 0.2, 20),
+        standard(0xB8BEC4, 0.25, 0.9),
+      )
+      body.position.y = 0.1
+      group.add(body)
+      const lid = new THREE.Mesh(
+        new THREE.SphereGeometry(0.07, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+        standard(0x2F3437, 0.4),
+      )
+      lid.position.y = 0.2
+      group.add(lid)
+      const spout = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.035, 0.12, 10),
+        standard(0xB8BEC4, 0.25, 0.9),
+      )
+      spout.position.set(0.1, 0.14, 0)
+      spout.rotation.z = -0.7
+      group.add(spout)
+      break
+    }
+    case 'bowl': {
+      const bowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.1, 0.1, 20),
+        standard(0xE7E2DA, 0.4),
+      )
+      bowl.position.y = 0.05
+      group.add(bowl)
+      const fruits: Array<[number, number, number, number]> = [
+        [-0.05, 0.13, 0.02, 0xD9822B],
+        [0.06, 0.12, -0.03, 0x9AAE3B],
+        [0.0, 0.15, -0.07, 0xC0392B],
+      ]
+      for (const [fx, fy, fz, color] of fruits) {
+        const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), standard(color, 0.6))
+        fruit.position.set(fx, fy, fz)
+        group.add(fruit)
+      }
+      break
+    }
+    default:
+      break
+  }
+  group.position.set(item.x / 1000, item.y / 1000, item.z / 1000)
+  group.rotation.y = THREE.MathUtils.degToRad(item.rotationY)
+  if (model)
+    group.userData.size = model.size
+  group.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      child.receiveShadow = true
+      child.castShadow = false
+    }
+  })
+  return group
+}
+
+function hexColor(value: string, fallback: number): number {
+  const parsed = Number.parseInt(value.replace('#', ''), 16)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function disposeGroupChildren(group: THREE.Group) {
+  for (const child of [...group.children]) {
+    group.remove(child)
+    const mesh = child as THREE.Mesh
+    mesh.geometry?.dispose?.()
+    const mat = mesh.material as THREE.Material | THREE.Material[] | undefined
+    if (Array.isArray(mat))
+      mat.forEach(m => m.dispose())
+    else
+      mat?.dispose?.()
+  }
+}
+
+/** Стена комнаты с проёмами: прямоугольник shape с вырезами под окна и двери. */
+function wallShapeGeometry(length: number, height: number, openings: RoomOpening[]): THREE.ShapeGeometry {
+  const shape = new THREE.Shape()
+  shape.moveTo(0, 0)
+  shape.lineTo(length, 0)
+  shape.lineTo(length, height)
+  shape.lineTo(0, height)
+  shape.closePath()
+  for (const o of openings) {
+    const x0 = Math.min(Math.max(o.offset / 1000, 0), length)
+    const x1 = Math.min(Math.max((o.offset + o.width) / 1000, x0 + 0.01), length)
+    const y0 = Math.min(Math.max(o.sill / 1000, 0), height)
+    const y1 = Math.min(Math.max((o.sill + o.height) / 1000, y0 + 0.01), height)
+    if (x1 - x0 <= 0.01 || y1 - y0 <= 0.01)
+      continue
+    const hole = new THREE.Path()
+    hole.moveTo(x0, y0)
+    hole.lineTo(x1, y0)
+    hole.lineTo(x1, y1)
+    hole.lineTo(x0, y1)
+    hole.closePath()
+    shape.holes.push(hole)
+  }
+  return new THREE.ShapeGeometry(shape)
+}
+
+/** Плоскость проёма (стекло окна или полотно двери) в координатах комнаты. */
+function addWallOpening(group: THREE.Group, room: RoomConfig, opening: RoomOpening, isDoor: boolean, windowLight: number) {
+  const W = room.width / 1000
+  const D = room.depth / 1000
+  const w = opening.width / 1000
+  const h = opening.height / 1000
+  const off = opening.offset / 1000
+  const y = opening.sill / 1000 + h / 2
+  let x = 0
+  let z = 0
+  let rotY = 0
+  switch (opening.wall) {
+    case 'back':
+      x = -W / 2 + off + w / 2
+      z = -D / 2 + 0.014
+      break
+    case 'front':
+      x = -W / 2 + off + w / 2
+      z = D / 2 - 0.014
+      break
+    case 'left':
+      x = -W / 2 + 0.014
+      z = -D / 2 + off + w / 2
+      rotY = Math.PI / 2
+      break
+    case 'right':
+      x = W / 2 - 0.014
+      z = -D / 2 + off + w / 2
+      rotY = Math.PI / 2
+      break
+  }
+
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: 0xFFFFFF,
+    roughness: 0.5,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  })
+  const frame = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.09, h + 0.09), frameMat)
+  frame.position.set(x, y, z)
+  frame.rotation.y = rotY
+  const offset = 0.006
+  frame.translateZ(offset)
+  group.add(frame)
+
+  if (isDoor) {
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: 0xC7AD8A,
+      roughness: 0.62,
+      metalness: 0,
+      side: THREE.DoubleSide,
+    })
+    const leaf = new THREE.Mesh(new THREE.PlaneGeometry(w, h), leafMat)
+    leaf.position.set(x, y, z)
+    leaf.rotation.y = rotY
+    leaf.translateZ(offset + 0.004)
+    group.add(leaf)
+    // Ручка двери — небольшой тёмный брусок у края полотна.
+    const handle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.03, 0.14, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x4B5563, roughness: 0.3, metalness: 0.8 }),
+    )
+    handle.position.set(x, 1.05, z)
+    handle.rotation.y = rotY
+    handle.translateX(w * 0.36)
+    handle.translateZ(offset + 0.03)
+    group.add(handle)
+    return
+  }
+
+  const glassMat = new THREE.MeshBasicMaterial({
+    color: windowLight,
+    side: THREE.DoubleSide,
+  })
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat)
+  glass.position.set(x, y, z)
+  glass.rotation.y = rotY
+  glass.translateZ(offset + 0.004)
+  group.add(glass)
+
+  // Перекладина рамы (вертикальная и горизонтальная) — читаемый «оконный» силуэт.
+  const barMat = new THREE.MeshStandardMaterial({
+    color: 0xF8FAFC,
+    roughness: 0.5,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  })
+  const barV = new THREE.Mesh(new THREE.PlaneGeometry(0.04, h), barMat)
+  barV.position.set(x, y, z)
+  barV.rotation.y = rotY
+  barV.translateZ(offset + 0.008)
+  group.add(barV)
+  const barH = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.04), barMat)
+  barH.position.set(x, y, z)
+  barH.rotation.y = rotY
+  barH.translateZ(offset + 0.008)
+  group.add(barH)
+}
+
+/** Интерьер по параметрам комнаты проекта (стены, пол, окна, двери, светильники). */
+function buildRoomInterior(room: RoomConfig) {
+  if (!interiorGroup)
+    return
+  disposeGroupChildren(interiorGroup)
+  const W = room.width / 1000
+  const D = room.depth / 1000
+  const H = room.height / 1000
+  const rig = lightingRig(room.lighting)
+  const wallColor = hexColor(room.wallColor, 0xF1EDE4)
+  const floorColor = hexColor(room.floorColor, 0xB08968)
+
+  // Пол: паркет / плитка / бетон
+  let floorMat: THREE.Material
+  if (room.floorStyle === 'parquet') {
+    const parquet = cachedTexture(`parquet-${room.floorColor}`, () => makeParquetTexture(floorColor))
+    if (parquet) {
+      parquet.repeat.set(Math.max(1, W / 2), Math.max(1, D / 2))
+      parquet.anisotropy = renderer.capabilities.getMaxAnisotropy()
+    }
+    floorMat = new THREE.MeshPhysicalMaterial({
+      color: 0xFFFFFF,
+      map: parquet ?? undefined,
+      roughness: 0.5,
+      metalness: 0,
+      clearcoat: 0.12,
+      clearcoatRoughness: 0.45,
+      envMapIntensity: 0.7,
+    })
+  } else if (room.floorStyle === 'tile') {
+    const tiles = cachedTexture(`tile-${room.floorColor}`, () => makeTileTexture(floorColor))
+    if (tiles) {
+      tiles.repeat.set(Math.max(1, W / 0.6), Math.max(1, D / 0.6))
+      tiles.anisotropy = renderer.capabilities.getMaxAnisotropy()
+    }
+    floorMat = new THREE.MeshPhysicalMaterial({
+      color: 0xFFFFFF,
+      map: tiles ?? undefined,
+      roughness: 0.2,
+      metalness: 0,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.2,
+      envMapIntensity: 0.8,
+    })
+  } else {
+    floorMat = new THREE.MeshStandardMaterial({
+      color: floorColor,
+      roughness: 0.9,
+      metalness: 0,
+    })
+  }
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), floorMat)
+  floor.rotation.x = -Math.PI / 2
+  floor.receiveShadow = true
+  interiorGroup.add(floor)
+
+  // Стены с вырезами под окна и двери
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: wallColor,
+    roughness: 0.92,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  })
+  const openingsOn = (wall: RoomOpening['wall']) =>
+    [...room.windows, ...room.doors].filter(o => o.wall === wall)
+  const wallDefs: Array<{ openings: RoomOpening[], len: number, pos: [number, number, number], rotY: number }> = [
+    { openings: openingsOn('back'), len: W, pos: [-W / 2, 0, -D / 2], rotY: 0 },
+    { openings: openingsOn('front'), len: W, pos: [-W / 2, 0, D / 2], rotY: 0 },
+    { openings: openingsOn('left'), len: D, pos: [-W / 2, 0, -D / 2], rotY: -Math.PI / 2 },
+    { openings: openingsOn('right'), len: D, pos: [W / 2, 0, -D / 2], rotY: -Math.PI / 2 },
+  ]
+  for (const def of wallDefs) {
+    const wall = new THREE.Mesh(wallShapeGeometry(def.len, H, def.openings), wallMat)
+    wall.position.set(...def.pos)
+    wall.rotation.y = def.rotY
+    wall.receiveShadow = true
+    interiorGroup.add(wall)
+  }
+
+  // Потолок (опционально)
+  if (room.showCeiling) {
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, D),
+      new THREE.MeshStandardMaterial({
+        color: wallColor,
+        roughness: 0.95,
+        metalness: 0,
+        side: THREE.DoubleSide,
+      }),
+    )
+    ceiling.rotation.x = Math.PI / 2
+    ceiling.position.y = H
+    interiorGroup.add(ceiling)
+  }
+
+  // Проёмы: стёкла окон и полотна дверей
+  for (const w of room.windows)
+    addWallOpening(interiorGroup, room, w, false, rig.windowColor)
+  for (const d of room.doors)
+    addWallOpening(interiorGroup, room, d, true, rig.windowColor)
+
+  // Светильники: светящийся корпус + точечный источник по сценарию освещения
+  const lit = room.lighting === 'evening'
+  const fixtureColor = lit ? 0xFFF2CC : 0xE7E3DA
+  for (const light of room.lights) {
+    const x = light.x / 1000
+    const y = light.y / 1000
+    const z = light.z / 1000
+    if (light.kind === 'led') {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.025, 0.06),
+        new THREE.MeshBasicMaterial({ color: fixtureColor }),
+      )
+      strip.position.set(x, y, z)
+      interiorGroup.add(strip)
+    } else {
+      const radius = light.kind === 'spot' ? 0.07 : 0.16
+      const fixture = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius * 0.9, 0.04, 20),
+        new THREE.MeshBasicMaterial({ color: fixtureColor }),
+      )
+      fixture.position.set(x, y - 0.03, z)
+      interiorGroup.add(fixture)
+    }
+    const base = light.kind === 'ceiling' ? 10 : light.kind === 'spot' ? 7 : 4
+    const point = new THREE.PointLight(
+      0xFFE4BC,
+      base * light.intensity * rig.roomLightScale,
+      14,
+      2,
+    )
+    point.position.set(
+      x,
+      Math.max(0.2, y - (light.kind === 'led' ? 0.05 : 0.25)),
+      z,
+    )
+    interiorGroup.add(point)
+  }
+}
+
+/** Legacy-интерьер (комната отключена): пол/две стены/окно по габариту мебели. */
+function buildAutoInterior() {
+  if (!interiorGroup)
     return
   const modules = projectStore.modules
   let minX = Infinity
@@ -415,22 +1022,11 @@ function rebuildInterior() {
     maxZ = 2
     maxY = 2.4
   }
-  const key = [minX, minZ, maxX, maxZ].map(v => v.toFixed(2)).join('|')
+  const key = `auto|${[minX, minZ, maxX, maxZ].map(v => v.toFixed(2)).join('|')}`
   if (key === interiorKey)
     return
   interiorKey = key
-
-  // Очистка предыдущего интерьера
-  for (const child of [...interiorGroup.children]) {
-    interiorGroup.remove(child)
-    const mesh = child as THREE.Mesh
-    mesh.geometry?.dispose?.()
-    const mat = mesh.material as THREE.Material | THREE.Material[] | undefined
-    if (Array.isArray(mat))
-      mat.forEach(m => m.dispose())
-    else
-      mat?.dispose?.()
-  }
+  disposeGroupChildren(interiorGroup)
 
   const theme = defaultInteriorTheme()
   const margin = 0.8
@@ -442,10 +1038,8 @@ function rebuildInterior() {
   const floorCx = (minX + maxX) / 2
   const floorCz = (minZ + maxZ) / 2
 
-  // Пол: паркет
   const parquet = cachedTexture('parquet', () => makeParquetTexture(theme.floor))
   if (parquet) {
-    // Один тайл текстуры ≈ 2 м, чтобы планки были правдоподобного масштаба.
     parquet.repeat.set(Math.max(1, floorW / 2), Math.max(1, floorD / 2))
     parquet.anisotropy = renderer.capabilities.getMaxAnisotropy()
   }
@@ -464,7 +1058,6 @@ function rebuildInterior() {
   floor.receiveShadow = true
   interiorGroup.add(floor)
 
-  // Стены: задняя (вдоль X) и левая (вдоль Z)
   const wallMat = new THREE.MeshStandardMaterial({
     color: theme.wall,
     roughness: 0.92,
@@ -481,26 +1074,6 @@ function rebuildInterior() {
   leftWall.receiveShadow = true
   interiorGroup.add(leftWall)
 
-  // Плинтусы вдоль стен — тонкая деталь, добавляющая «обжитой» вид.
-  const skirtMat = new THREE.MeshStandardMaterial({
-    color: 0xFBF8F2,
-    roughness: 0.6,
-    metalness: 0,
-  })
-  const skirtH = 0.08
-  const skirtD = 0.018
-  const backSkirt = new THREE.Mesh(new THREE.BoxGeometry(floorW, skirtH, skirtD), skirtMat)
-  backSkirt.position.set(floorCx, skirtH / 2, backZ + skirtD / 2)
-  backSkirt.castShadow = true
-  backSkirt.receiveShadow = true
-  interiorGroup.add(backSkirt)
-  const leftSkirt = new THREE.Mesh(new THREE.BoxGeometry(skirtD, skirtH, floorD), skirtMat)
-  leftSkirt.position.set(leftX + skirtD / 2, skirtH / 2, floorCz)
-  leftSkirt.castShadow = true
-  leftSkirt.receiveShadow = true
-  interiorGroup.add(leftSkirt)
-
-  // Окно на задней стене: яркий эмиссивный плоский свет + белая рама
   const winW = Math.min(1.4, floorW * 0.3)
   const winH = Math.min(1.5, wallH * 0.5)
   const winY = Math.min(1.5, wallH - winH)
@@ -511,44 +1084,46 @@ function rebuildInterior() {
   )
   win.position.set(winCx, winY + winH / 2, backZ + 0.01)
   interiorGroup.add(win)
+}
 
-  const frameMat = new THREE.MeshStandardMaterial({
-    color: 0xFFFFFF,
-    roughness: 0.5,
-    metalness: 0,
-  })
-  const frameT = 0.045
-  const frameParts: Array<[number, number, number, number]> = [
-    [winW + frameT * 2, frameT, winCx, winY + winH + frameT / 2],
-    [winW + frameT * 2, frameT, winCx, winY - frameT / 2],
-    [frameT, winH, winCx - winW / 2 - frameT / 2, winY + winH / 2],
-    [frameT, winH, winCx + winW / 2 + frameT / 2, winY + winH / 2],
-  ]
-  for (const [fw, fh, fx, fy] of frameParts) {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.03), frameMat)
-    frame.position.set(fx, fy, backZ + 0.02)
-    frame.castShadow = true
-    interiorGroup.add(frame)
-  }
+/** Применить сценарий освещения комнаты к студийным источникам света. */
+function applyRoomLighting() {
+  if (!scene)
+    return
+  const room = projectStore.project.room
+  const rig = props.mode === 'photoreal' && room.enabled
+    ? lightingRig(room.lighting)
+    : lightingRig('day')
+  if (studioLights.ambient)
+    studioLights.ambient.intensity = rig.ambient
+  if (studioLights.key)
+    studioLights.key.intensity = rig.key
+  if (studioLights.fill)
+    studioLights.fill.intensity = rig.fill
+  if (studioLights.rim)
+    studioLights.rim.intensity = rig.rim
+  if (studioLights.hemi)
+    studioLights.hemi.intensity = rig.hemi
+}
 
-  // Фартук: кафель между столешницей (0.85 м) и низом навесных (1.40 м).
-  const tiles = cachedTexture('tiles', () => makeTileTexture())
-  if (tiles) {
-    tiles.repeat.set(6, 1)
-    tiles.anisotropy = renderer.capabilities.getMaxAnisotropy()
-    const backsplash = new THREE.Mesh(
-      new THREE.PlaneGeometry(maxX - minX, 0.55),
-      new THREE.MeshPhysicalMaterial({
-        map: tiles,
-        roughness: 0.15,
-        metalness: 0,
-        clearcoat: 0.4,
-        clearcoatRoughness: 0.2,
-      }),
-    )
-    backsplash.position.set(floorCx, 0.85 + 0.55 / 2, backZ + 0.005)
-    interiorGroup.add(backsplash)
+/**
+ * Перестроить интерьер: по параметрам комнаты проекта (стены, пол, окна,
+ * двери, светильники) или legacy-автоинтерьер, если комната отключена.
+ * Вызывается из syncModules.
+ */
+function rebuildInterior() {
+  if (!interiorGroup || !getRenderModeStrategy(props.mode).showInterior)
+    return
+  const room = projectStore.project.room
+  if (room.enabled) {
+    const key = `room|${JSON.stringify(room)}`
+    if (key === interiorKey)
+      return
+    interiorKey = key
+    buildRoomInterior(room)
+    return
   }
+  buildAutoInterior()
 }
 
 const ROLE_COLORS: Record<VisualRole, number> = {
@@ -872,6 +1447,8 @@ function syncModules() {
   }
   applyOpeningTransforms()
   rebuildInterior()
+  syncDecor()
+  applyRenderSettings()
   needsRender = true
 }
 
@@ -893,6 +1470,18 @@ function pickModule(): string | null {
 function onPointerDown(e: PointerEvent) {
   if (e.button !== 0 || !e.isPrimary || !renderer)
     return
+  if (navigationMode === 'walk') {
+    walkDragging = true
+    lastWalkX = e.clientX
+    lastWalkY = e.clientY
+    renderer.domElement.setPointerCapture(e.pointerId)
+    return
+  }
+  if (rulerActive) {
+    updatePointerNdc(e)
+    addRulerPoint()
+    return
+  }
   updatePointerNdc(e)
   const id = pickModule()
   if (id) {
@@ -938,6 +1527,20 @@ function onPointerDown(e: PointerEvent) {
 function onPointerMove(e: PointerEvent) {
   if (!renderer)
     return
+
+  if (navigationMode === 'walk') {
+    if (walkDragging) {
+      walkYaw -= (e.clientX - lastWalkX) * 0.004
+      walkPitch = Math.max(
+        -1.2,
+        Math.min(1.2, walkPitch - (e.clientY - lastWalkY) * 0.004),
+      )
+      lastWalkX = e.clientX
+      lastWalkY = e.clientY
+      needsRender = true
+    }
+    return
+  }
 
   if (dragModuleId) {
     if (
@@ -1026,6 +1629,10 @@ function finishDrag() {
 }
 
 function onPointerUp(e: PointerEvent) {
+  if (navigationMode === 'walk') {
+    walkDragging = false
+    return
+  }
   if (dragModuleId) {
     finishDrag()
     return
@@ -1042,6 +1649,7 @@ function onPointerUp(e: PointerEvent) {
 }
 
 function onPointerCancel() {
+  walkDragging = false
   if (dragModuleId)
     finishDrag()
   pendingDeselect = false
@@ -1061,11 +1669,25 @@ function onResize() {
 
 watch(() => projectStore.modules, syncModules, { deep: true })
 watch(() => [projectStore.project.materials, projectStore.project.settings], syncModules, { deep: true })
+watch(() => projectStore.project.room, () => {
+  applyRoomLighting()
+  syncModules()
+}, { deep: true })
+watch(() => projectStore.project.decor, () => {
+  syncDecor()
+  applyRenderSettings()
+}, { deep: true })
 watch(() => projectStore.selectedModuleIds, syncModules)
 watch(() => props.mode, () => {
   setupPostprocessing()
   applyMode()
 })
+watch(() => renderPrefsStore.prefs, (value, old) => {
+  if (value.bloom !== old?.bloom)
+    setupPostprocessing()
+  applyRenderSettings()
+  applyRoomLighting()
+}, { deep: true })
 
 /** Снимок текущего вида в PNG (data URL) — для кнопки «Снимок» в тулбаре. */
 function screenshot(): string | null {
@@ -1075,12 +1697,267 @@ function screenshot(): string | null {
   return renderer.domElement.toDataURL('image/png')
 }
 
-defineExpose({ screenshot })
+/** Переключение навигации: орбита или «полёт» от первого лица (WASD + обзор). */
+function setNavigation(mode: NavigationMode) {
+  if (!camera || !controls || mode === navigationMode)
+    return
+  if (mode === 'walk') {
+    navigationMode = 'walk'
+    controls.enabled = false
+    const dir = new THREE.Vector3()
+    camera.getWorldDirection(dir)
+    walkYaw = Math.atan2(-dir.x, -dir.z)
+    walkPitch = Math.asin(Math.max(-1, Math.min(1, dir.y)))
+    camera.position.y = WALK_EYE_HEIGHT
+    clampWalkPosition()
+    camera.rotation.order = 'YXZ'
+    camera.rotation.y = walkYaw
+    camera.rotation.x = walkPitch
+    camera.rotation.z = 0
+    lastWalkTime = 0
+  } else {
+    navigationMode = 'orbit'
+    walkDragging = false
+    walkKeys.clear()
+    walkInputForward = 0
+    walkInputStrafe = 0
+    controls.enabled = true
+    const dir = new THREE.Vector3()
+    camera.getWorldDirection(dir)
+    controls.target.set(
+      camera.position.x + dir.x * 2,
+      Math.min(Math.max(camera.position.y + dir.y * 2, 0.4), 2),
+      camera.position.z + dir.z * 2,
+    )
+    controls.update()
+  }
+  needsRender = true
+}
+
+/** Тач-джойстик режима «Полёт»: forward/strafe в диапазоне -1..1. */
+function setWalkMove(forward: number, strafe: number) {
+  walkInputForward = Math.max(-1, Math.min(1, forward))
+  walkInputStrafe = Math.max(-1, Math.min(1, strafe))
+  if (navigationMode === 'walk')
+    needsRender = true
+}
+
+function setRulerActive(active: boolean) {
+  rulerActive = active
+  if (!active) {
+    rulerPoints.length = 0
+    clearRulerVisuals()
+    rulerLabel.value = ''
+  } else {
+    rulerLabel.value = 'Линейка: выберите первую точку'
+  }
+  needsRender = true
+}
+
+function clearRulerVisuals() {
+  if (rulerGroup)
+    disposeGroupChildren(rulerGroup)
+}
+
+function rebuildRulerVisuals() {
+  if (!rulerGroup)
+    return
+  clearRulerVisuals()
+  const markerMat = new THREE.MeshBasicMaterial({ color: 0xDC2626 })
+  for (const p of rulerPoints) {
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 10), markerMat)
+    marker.position.copy(p)
+    rulerGroup.add(marker)
+  }
+  if (rulerPoints.length === 2) {
+    const geo = new THREE.BufferGeometry().setFromPoints(rulerPoints)
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xDC2626 }))
+    rulerGroup.add(line)
+  }
+}
+
+function addRulerPoint() {
+  if (!camera)
+    return
+  raycaster.setFromCamera(pointerNdc, camera)
+  const point = new THREE.Vector3()
+  const hits = raycaster.intersectObjects(moduleMeshes, false)
+  if (hits.length > 0) {
+    point.copy(hits[0]!.point)
+  } else if (!raycaster.ray.intersectPlane(dragPlane, point)) {
+    return
+  }
+  if (rulerPoints.length >= 2)
+    rulerPoints.length = 0
+  rulerPoints.push(point.clone())
+  rebuildRulerVisuals()
+  if (rulerPoints.length === 2) {
+    const distance = Math.round(rulerPoints[0]!.distanceTo(rulerPoints[1]!) * 1000)
+    rulerLabel.value = `Линейка: ${distance} мм`
+    emit('ruler', distance)
+  } else {
+    rulerLabel.value = 'Линейка: выберите вторую точку'
+  }
+  needsRender = true
+}
+
+/**
+ * Панорама 360°: кубическая съёмка из текущей позиции камеры + развёртка
+ * в equirectangular PNG (2:1, 2048×1024).
+ */
+function panorama(): string | null {
+  if (!renderer || !scene || !camera)
+    return null
+  try {
+    const cubeRenderTarget = new THREE.WebGLCubeRenderTarget(512, {
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
+    })
+    const cubeCamera = new THREE.CubeCamera(0.1, 1000, cubeRenderTarget)
+    cubeCamera.position.copy(camera.position)
+    cubeCamera.update(renderer, scene)
+
+    const width = 2048
+    const height = 1024
+    const quadScene = new THREE.Scene()
+    const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+    const material = new THREE.ShaderMaterial({
+      uniforms: { envMap: { value: cubeRenderTarget.texture } },
+      vertexShader: `varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: `uniform samplerCube envMap;
+        varying vec2 vUv;
+        const float PI = 3.14159265359;
+        void main() {
+          float lon = (vUv.x - 0.5) * 2.0 * PI;
+          float lat = (vUv.y - 0.5) * PI;
+          vec3 dir = vec3(cos(lat) * sin(lon), sin(lat), cos(lat) * cos(lon));
+          vec3 color = textureCube(envMap, dir).rgb;
+          gl_FragColor = vec4(pow(color, vec3(1.0 / 2.2)), 1.0);
+        }`,
+      depthTest: false,
+      depthWrite: false,
+    })
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
+    quadScene.add(quad)
+
+    const target = new THREE.WebGLRenderTarget(width, height, {
+      type: THREE.UnsignedByteType,
+    })
+    const prevTarget = renderer.getRenderTarget()
+    renderer.setRenderTarget(target)
+    renderer.render(quadScene, quadCamera)
+    const pixels = new Uint8Array(width * height * 4)
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels)
+    renderer.setRenderTarget(prevTarget)
+
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      target.dispose()
+      quad.geometry.dispose()
+      material.dispose()
+      cubeRenderTarget.dispose()
+      return null
+    }
+    const image = ctx.createImageData(width, height)
+    for (let y = 0; y < height; y++) {
+      // readRenderTargetPixels отдаёт строки снизу вверх — переворачиваем.
+      const src = (height - 1 - y) * width * 4
+      image.data.set(pixels.subarray(src, src + width * 4), y * width * 4)
+    }
+    ctx.putImageData(image, 0, 0)
+
+    target.dispose()
+    quad.geometry.dispose()
+    material.dispose()
+    cubeRenderTarget.dispose()
+    needsRender = true
+    return canvas.toDataURL('image/png')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Видео-облёт: запись canvas в WebM (MediaRecorder) с плавным вращением
+ * камеры вокруг цели орбиты в течение `seconds` секунд.
+ */
+function recordVideo(seconds = 5): Promise<string | null> {
+  if (!renderer || !camera || !controls || typeof MediaRecorder === 'undefined')
+    return Promise.resolve(null)
+  const canvas = renderer.domElement
+  if (typeof canvas.captureStream !== 'function')
+    return Promise.resolve(null)
+  try {
+    const stream = canvas.captureStream(30)
+    const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+      .find(m => MediaRecorder.isTypeSupported(m))
+    const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
+    const chunks: Blob[] = []
+    recorder.ondataavailable = (ev) => {
+      if (ev.data.size > 0)
+        chunks.push(ev.data)
+    }
+    return new Promise((resolve) => {
+      const started = performance.now()
+      const offset = new THREE.Vector3()
+        .copy(camera.position)
+        .sub(controls.target)
+      const radius = Math.max(Math.hypot(offset.x, offset.z), 1.2)
+      const baseAngle = Math.atan2(offset.z, offset.x)
+      const height = camera.position.y
+      recorder.onstop = () => {
+        camera.position.set(
+          controls.target.x + Math.cos(baseAngle) * radius,
+          height,
+          controls.target.z + Math.sin(baseAngle) * radius,
+        )
+        controls.update()
+        needsRender = true
+        const blob = new Blob(chunks, { type: mime ?? 'video/webm' })
+        resolve(URL.createObjectURL(blob))
+      }
+      recorder.start()
+      const step = () => {
+        const t = Math.min((performance.now() - started) / 1000 / seconds, 1)
+        const angle = baseAngle + t * Math.PI * 1.5
+        camera.position.set(
+          controls.target.x + Math.cos(angle) * radius,
+          height,
+          controls.target.z + Math.sin(angle) * radius,
+        )
+        camera.lookAt(controls.target)
+        renderFrame()
+        if (t < 1)
+          requestAnimationFrame(step)
+        else
+          recorder.stop()
+      }
+      requestAnimationFrame(step)
+    })
+  } catch {
+    return Promise.resolve(null)
+  }
+}
+
+defineExpose({
+  screenshot,
+  panorama,
+  recordVideo,
+  setNavigation,
+  setWalkMove,
+  setRulerActive,
+})
 
 onMounted(() => {
   initScene()
   syncModules()
   window.addEventListener('resize', onResize)
+  window.addEventListener('keydown', onWalkKeyDown)
+  window.addEventListener('keyup', onWalkKeyUp)
   // Capture phase: run before OrbitControls so a drag on a module suppresses orbiting.
   renderer.domElement.addEventListener('pointerdown', onPointerDown, true)
   renderer.domElement.addEventListener('pointermove', onPointerMove)
@@ -1091,6 +1968,8 @@ onMounted(() => {
 onUnmounted(() => {
   cancelAnimationFrame(animationId)
   window.removeEventListener('resize', onResize)
+  window.removeEventListener('keydown', onWalkKeyDown)
+  window.removeEventListener('keyup', onWalkKeyUp)
   if (renderer) {
     renderer.domElement.removeEventListener('pointerdown', onPointerDown, true)
     renderer.domElement.removeEventListener('pointermove', onPointerMove)
@@ -1109,5 +1988,27 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="container" class="canvas-container" />
+  <div ref="container" class="canvas-container">
+    <div v-if="rulerLabel" class="ruler-label" data-testid="ruler-label">
+      {{ rulerLabel }}
+    </div>
+  </div>
 </template>
+
+<style scoped>
+.canvas-container {
+  position: relative;
+}
+.ruler-label {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgb(220 38 38 / 90%);
+  color: #fff;
+  font-size: 13px;
+  pointer-events: none;
+  z-index: 5;
+}
+</style>

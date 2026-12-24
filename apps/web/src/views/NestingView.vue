@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import type { BoredPart } from '@/engine/boring'
+import type { GcodePost } from '@/engine/export/gcode'
 import type { Part } from '@/engine/model/project'
 import type { NestingResult, SheetLayout } from '@/engine/nesting'
 import { computed, ref, watch } from 'vue'
 import { boringMapsForParts, countBoringHoles, HINGE_CUP, SYSTEM_32 } from '@/engine/boring'
+import { exportDrawingsPdf } from '@/engine/export/drawingsPdf'
+import {
+  GCODE_POSTS,
+  gcodeFilename,
+  generateGcode,
+  simulateGcode,
+} from '@/engine/export/gcode'
 import { nestParts } from '@/engine/nesting'
 import { getAlgorithmInfo, NESTING_ALGORITHMS, type NestingAlgorithm } from '@/engine/nesting/algorithms'
+import { partDrawingSvg } from '@/engine/viz/drawings'
 import { boringMapSvg, sheetMapSvg } from '@/engine/viz/svg'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
@@ -13,7 +22,7 @@ import { useUIStore } from '@/stores/ui'
 const projectStore = useProjectStore()
 const uiStore = useUIStore()
 
-const activeTab = ref<'nesting' | 'boring'>('nesting')
+const activeTab = ref<'nesting' | 'boring' | 'drawings' | 'cnc'>('nesting')
 const selectedAlgorithm = ref<NestingAlgorithm>('guillotine')
 const allowRotation = ref(true)
 const kerf = ref(3)
@@ -173,6 +182,81 @@ function exportResult() {
   URL.revokeObjectURL(url)
   uiStore.addToast('success', 'Результат экспортирован')
 }
+
+// === Вкладка «Чертежи» ===
+
+const drawingsExporting = ref(false)
+
+function materialName(id: string): string {
+  return projectStore.materials.find(m => m.id === id)?.name ?? id
+}
+
+function drawingSvg(part: BoredPart): string {
+  const meta = projectStore.parts.find(p => p.name === part.name)
+  return partDrawingSvg(part, meta, {
+    scale: 0.24,
+    materialName: meta ? materialName(meta.materialId) : '',
+  })
+}
+
+async function downloadDrawingsPdf() {
+  if (drawingsExporting.value)
+    return
+  if (projectStore.parts.length === 0) {
+    uiStore.addToast('warning', 'Сначала рассчитайте детали')
+    return
+  }
+  drawingsExporting.value = true
+  try {
+    await exportDrawingsPdf(
+      projectStore.parts,
+      allBoredParts.value,
+      materialName,
+      projectStore.project.name,
+    )
+    uiStore.addToast('success', 'Размерные чертежи сохранены (PDF)')
+  } catch (e) {
+    console.error('Drawings PDF failed:', e)
+    uiStore.addToast('error', 'Ошибка экспорта чертежей')
+  } finally {
+    drawingsExporting.value = false
+  }
+}
+
+// === Вкладка «ЧПУ» ===
+
+const gcodePost = ref<GcodePost>('grbl')
+const gcodeFeed = ref(3200)
+const gcodeSpindle = ref(18000)
+const gcodeHoles = ref(true)
+const gcodeGap = ref(10)
+
+const gcode = computed(() => generateGcode(projectStore.parts, allBoredParts.value, {
+  post: gcodePost.value,
+  feedRate: gcodeFeed.value,
+  spindleSpeed: gcodeSpindle.value,
+  includeHoles: gcodeHoles.value,
+  gap: gcodeGap.value,
+}))
+const gcodeSimulation = computed(() => simulateGcode(gcode.value))
+const selectedPostNote = computed(() =>
+  GCODE_POSTS.find(p => p.id === gcodePost.value)?.note ?? '',
+)
+
+function downloadGcode() {
+  if (projectStore.parts.length === 0) {
+    uiStore.addToast('warning', 'Сначала рассчитайте детали')
+    return
+  }
+  const blob = new Blob([gcode.value], { type: 'text/x-gcode;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = gcodeFilename(projectStore.project.name)
+  a.click()
+  URL.revokeObjectURL(url)
+  uiStore.addToast('success', 'G-code выгружен')
+}
 </script>
 
 <template>
@@ -197,6 +281,22 @@ function exportResult() {
         @click="activeTab = 'boring'"
       >
         Присадка
+      </button>
+      <button
+        class="tab"
+        :class="{ active: activeTab === 'drawings' }"
+        data-testid="tab-drawings"
+        @click="activeTab = 'drawings'"
+      >
+        Чертежи
+      </button>
+      <button
+        class="tab"
+        :class="{ active: activeTab === 'cnc' }"
+        data-testid="tab-cnc"
+        @click="activeTab = 'cnc'"
+      >
+        ЧПУ (G-code)
       </button>
     </div>
 
@@ -297,7 +397,7 @@ function exportResult() {
     </template>
 
     <!-- ===== Присадка ===== -->
-    <template v-else>
+    <template v-else-if="activeTab === 'boring'">
       <div class="grid grid-cols-3 gap-4 mb-6">
         <div class="card text-center" data-testid="stat-holes">
           <div class="text-3xl font-bold">
@@ -409,6 +509,138 @@ function exportResult() {
             <span v-else v-html="detailSvg(modalBoringPart)" />
           </div>
         </div>
+      </div>
+    </template>
+
+    <!-- ===== Чертежи ===== -->
+    <template v-else-if="activeTab === 'drawings'">
+      <div class="card mb-6 flex items-center justify-between gap-4">
+        <div>
+          <h3 class="font-semibold">
+            Размерные чертежи деталей
+          </h3>
+          <p class="text-sm text-muted">
+            Контур панели, габариты, кромка (синяя линия), отверстия присадки и основная надпись.
+            PDF: титульная спецификация + по странице на каждую позицию.
+          </p>
+        </div>
+        <button
+          class="btn btn-primary"
+          data-testid="export-drawings-pdf"
+          :disabled="drawingsExporting || projectStore.parts.length === 0"
+          @click="downloadDrawingsPdf"
+        >
+          {{ drawingsExporting ? 'Формирование…' : 'Скачать чертежи (PDF)' }}
+        </button>
+      </div>
+
+      <p v-if="allBoredParts.length === 0" class="text-muted">
+        Нет деталей. Добавьте модули в проект и рассчитайте детали.
+      </p>
+
+      <div class="boring-grid" data-testid="drawings-grid">
+        <div
+          v-for="part in boredParts"
+          :key="part.name"
+          class="boring-card card"
+          :data-testid="`drawing-part-${part.name}`"
+        >
+          <div class="boring-card-head">
+            <span class="font-semibold truncate">№{{ part.numbers.join(', ') }} {{ part.name }}</span>
+            <span class="badge badge-plain">{{ part.quantity }} шт</span>
+          </div>
+          <div class="text-xs text-muted">
+            {{ part.width }}×{{ part.height }} мм · {{ part.holes.length }} отв.
+          </div>
+          <div class="boring-thumb drawing-thumb" v-html="drawingSvg(part)" />
+        </div>
+      </div>
+    </template>
+
+    <!-- ===== ЧПУ (G-code) ===== -->
+    <template v-else>
+      <div class="card mb-6">
+        <h3 class="font-semibold mb-2">
+          Постпроцессор и режимы
+        </h3>
+        <div class="grid grid-cols-2 gap-4">
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">Постпроцессор</span>
+            <select v-model="gcodePost" class="select" data-testid="gcode-post">
+              <option v-for="p in GCODE_POSTS" :key="p.id" :value="p.id">
+                {{ p.label }}
+              </option>
+            </select>
+            <span class="text-xs text-muted">{{ selectedPostNote }}</span>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">Подача при резании (мм/мин)</span>
+            <input v-model.number="gcodeFeed" type="number" min="100" max="20000" class="input">
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">Обороты шпинделя (об/мин)</span>
+            <input v-model.number="gcodeSpindle" type="number" min="1000" max="30000" class="input">
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-sm">Зазор между деталями (мм)</span>
+            <input v-model.number="gcodeGap" type="number" min="0" max="100" class="input">
+          </label>
+        </div>
+        <label class="flex items-center gap-2 mt-4">
+          <input v-model="gcodeHoles" type="checkbox" class="checkbox" data-testid="gcode-holes">
+          <span class="text-sm">Прорезать отверстия присадки (32-я система, чашки петель)</span>
+        </label>
+      </div>
+
+      <div class="grid grid-cols-4 gap-4 mb-6">
+        <div class="card text-center" data-testid="gcode-contours">
+          <div class="text-3xl font-bold">
+            {{ gcodeSimulation.cutMoves }}
+          </div>
+          <div class="text-sm text-muted">
+            режущих ходов
+          </div>
+        </div>
+        <div class="card text-center">
+          <div class="text-3xl font-bold">
+            {{ gcodeSimulation.rapidMoves }}
+          </div>
+          <div class="text-sm text-muted">
+            быстрых переходов
+          </div>
+        </div>
+        <div class="card text-center" data-testid="gcode-duration">
+          <div class="text-3xl font-bold">
+            {{ Math.ceil(gcodeSimulation.durationSec / 60) }} мин
+          </div>
+          <div class="text-sm text-muted">
+            оценка времени
+          </div>
+        </div>
+        <div class="card text-center">
+          <div class="text-3xl font-bold">
+            {{ gcodeSimulation.bounds.maxX.toFixed(0) }}×{{ gcodeSimulation.bounds.maxY.toFixed(0) }}
+          </div>
+          <div class="text-sm text-muted">
+            поле обработки, мм
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-semibold">
+            G-code ({{ gcodePost.toUpperCase() }})
+          </h3>
+          <button
+            class="btn btn-primary"
+            data-testid="export-gcode"
+            @click="downloadGcode"
+          >
+            Скачать .nc
+          </button>
+        </div>
+        <pre class="gcode-preview" data-testid="gcode-preview">{{ gcode }}</pre>
       </div>
     </template>
   </div>
@@ -527,5 +759,24 @@ function exportResult() {
 
 .boring-modal-body {
   max-height: calc(90vh - 120px);
+}
+
+.drawing-thumb {
+  height: auto;
+  min-height: 136px;
+  padding: 4px;
+}
+
+.gcode-preview {
+  max-height: 420px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--c-border, #e5e7eb);
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
 }
 </style>

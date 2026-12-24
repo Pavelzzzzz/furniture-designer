@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { WallSide } from '@/engine/room/room'
 import { computed } from 'vue'
 import { applianceCategoryMeta } from '@/engine/appliances/catalog'
 import {
@@ -6,6 +7,7 @@ import {
   doorTypeOf,
 } from '@/engine/cabinet/presets'
 import { formatPrice } from '@/engine/pricing/currency'
+import { WALL_LABELS, WALL_SIDES } from '@/engine/room/room'
 import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
@@ -77,6 +79,10 @@ function updateRotationY(value: number) {
   const mod = currentModule.value
   if (mod)
     projectStore.rotateModuleY(mod.id, value)
+}
+
+function snapToWall(wall: WallSide) {
+  projectStore.snapCurrentModuleToWall(wall)
 }
 </script>
 
@@ -207,6 +213,22 @@ function updateRotationY(value: number) {
           >
         </div>
 
+        <div class="form-group">
+          <label class="form-label">Поставить к стене</label>
+          <div class="wall-buttons">
+            <button
+              v-for="wall in WALL_SIDES"
+              :key="wall"
+              class="btn btn-secondary btn-sm"
+              :data-testid="`prop-wall-${wall}`"
+              :title="`Прижать модуль к стене: ${WALL_LABELS[wall].toLowerCase()}`"
+              @click="snapToWall(wall)"
+            >
+              {{ WALL_LABELS[wall] }}
+            </button>
+          </div>
+        </div>
+
         <template v-if="!isAppliance">
           <div class="form-group">
             <label class="form-label">Толщина стенки (мм)</label>
@@ -289,3 +311,11 @@ function updateRotationY(value: number) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.wall-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+</style>
