@@ -287,6 +287,26 @@ UUID в пути (axum отклоняет Path-параметр).
 
 Ответ `204 No Content` при успехе (`rows_affected > 0`), иначе `404`.
 
+### Сообщество, ссылки и лайки (`backend/src/routes/community.rs`)
+
+Миграция `009_community.sql`: `projects.is_public`, `description`, `share_token`,
+`published_at`; таблица `project_likes(project_id, user_id, created_at)`.
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| `POST` | `/api/projects/:id/share` | владелец | Идемпотентно создать/вернуть `{"share_token": "..."}` |
+| `DELETE` | `/api/projects/:id/share` | владелец | Отозвать ссылку (`204`) |
+| `GET` | `/api/projects/:id/visibility` | владелец | `{share_token, is_public, description}` |
+| `POST` | `/api/projects/:id/publish` | владелец | `{published: bool, description?: string}` → видимость; описание ≤ 2000 символов |
+| `GET` | `/api/share/:token` | публично | Read-only проект по ссылке (404 для неизвестного/отозванного токена) |
+| `GET` | `/api/community` | публично | Список публичных проектов; query `sort=popular|recent`, `q`, `limit` (1..200); поля `like_count`, `liked_by_me` |
+| `GET` | `/api/community/:id` | публично | Один публичный проект |
+| `POST` | `/api/community/:id/like` | авторизован | Лайк-переключатель → `{liked, like_count}`; непубличный проект → `404` |
+
+`OptionalAuthUser` (`backend/src/auth.rs`) извлекает пользователя из Bearer-токена,
+если он передан, и не отклоняет запрос без токена — нужен для `liked_by_me`.
+Чужие проекты для операций владельца возвращают `404`.
+
 ## 6. Цены и смета
 
 Эндпоинты без аутентификации.
