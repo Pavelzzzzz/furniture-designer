@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { CurrencyCode } from '@/engine/pricing/currency'
-import { onMounted, ref, watch } from 'vue'
+import type { AppLocale } from '@/i18n'
+import { computed, onMounted, ref, watch } from 'vue'
 import { CURRENCIES } from '@/engine/pricing/currency'
+import { getLocale, i18n, setLocale, SUPPORTED_LOCALES, t } from '@/i18n'
 import { useCloudStore } from '@/stores/cloud'
 import { useCommunityStore } from '@/stores/community'
 import { useProjectStore } from '@/stores/project'
@@ -11,6 +13,8 @@ const uiStore = useUIStore()
 const projectStore = useProjectStore()
 const cloudStore = useCloudStore()
 const communityStore = useCommunityStore()
+
+const locale = computed(() => i18n.global.locale.value as AppLocale)
 
 const publishDescription = ref('')
 const copiedShare = ref(false)
@@ -27,15 +31,15 @@ async function loadVisibility() {
 async function createShareLink() {
   const id = projectStore.project.cloudId
   if (!id) {
-    uiStore.addToast('warning', 'Сначала сохраните проект в облако')
+    uiStore.addToast('warning', t('settings.needCloud'))
     return
   }
   const token = await communityStore.createShareLink(id)
   if (token) {
-    uiStore.addToast('success', 'Ссылка-приглашение создана')
+    uiStore.addToast('success', t('settings.shareCreated'))
     void loadVisibility()
   } else {
-    uiStore.addToast('error', communityStore.error ?? 'Не удалось создать ссылку')
+    uiStore.addToast('error', communityStore.error ?? t('settings.shareCreateFailed'))
   }
 }
 
@@ -44,9 +48,9 @@ async function revokeShareLink() {
   if (!id)
     return
   if (await communityStore.revokeShareLink(id)) {
-    uiStore.addToast('success', 'Ссылка отозвана')
+    uiStore.addToast('success', t('settings.shareRevoked'))
   } else {
-    uiStore.addToast('error', communityStore.error ?? 'Не удалось отозвать ссылку')
+    uiStore.addToast('error', communityStore.error ?? t('settings.shareRevokeFailed'))
   }
 }
 
@@ -58,7 +62,7 @@ async function copyShareLink() {
   try {
     await navigator.clipboard.writeText(url)
     copiedShare.value = true
-    uiStore.addToast('success', 'Ссылка скопирована')
+    uiStore.addToast('success', t('settings.linkCopied'))
     setTimeout(() => (copiedShare.value = false), 2000)
   } catch {
     uiStore.addToast('info', url)
@@ -68,7 +72,7 @@ async function copyShareLink() {
 async function togglePublish(published: boolean) {
   const id = projectStore.project.cloudId
   if (!id) {
-    uiStore.addToast('warning', 'Сначала сохраните проект в облако')
+    uiStore.addToast('warning', t('settings.needCloud'))
     return
   }
   const ok = await communityStore.setPublished(
@@ -79,8 +83,8 @@ async function togglePublish(published: boolean) {
   uiStore.addToast(
     ok ? 'success' : 'error',
     ok
-      ? (published ? 'Проект опубликован в сообществе' : 'Проект снят с публикации')
-      : (communityStore.error ?? 'Не удалось изменить видимость'),
+      ? (published ? t('settings.published') : t('settings.unpublished'))
+      : (communityStore.error ?? t('settings.visibilityFailed')),
   )
 }
 
@@ -193,13 +197,13 @@ watch(
 
 function deleteCloudProject(id: string, name: string) {
   // eslint-disable-next-line no-alert -- нативный confirm, как в AppHeader
-  if (confirm(`Удалить «${name}» из облака?`))
+  if (confirm(t('settings.confirmDelete', { name })))
     void cloudStore.deleteCloudProject(id)
 }
 
 function formatCloudDate(iso: string) {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ru-RU')
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(getLocale() === 'ru' ? 'ru-RU' : 'en-US')
 }
 
 onMounted(() => {
@@ -214,11 +218,11 @@ onMounted(() => {
 <template>
   <div class="p-6">
     <h2 class="text-xl font-bold mb-4">
-      Настройки
+      {{ t('settings.title') }}
     </h2>
     <div class="panel">
       <div class="form-group">
-        <label class="form-label">Тема</label>
+        <label class="form-label">{{ t('settings.theme') }}</label>
         <select
           class="form-input"
           :value="uiStore.theme"
@@ -230,34 +234,28 @@ onMounted(() => {
           "
         >
           <option value="light">
-            Светлая
+            {{ t('settings.light') }}
           </option>
           <option value="dark">
-            Тёмная
+            {{ t('settings.dark') }}
           </option>
         </select>
       </div>
       <div class="form-group">
-        <label class="form-label">Язык</label>
+        <label class="form-label">{{ t('settings.language') }}</label>
         <select
           class="form-input"
-          :value="uiStore.language"
-          @change="
-            (e) =>
-              (uiStore.language = (e.target as HTMLSelectElement).value as
-                'ru' | 'en')
-          "
+          data-testid="settings-locale"
+          :value="locale"
+          @change="setLocale(($event.target as HTMLSelectElement).value as AppLocale)"
         >
-          <option value="ru">
-            Русский
-          </option>
-          <option value="en">
-            English
+          <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
+            {{ item.label }}
           </option>
         </select>
       </div>
       <div class="form-group">
-        <label class="form-label">Валюта проекта</label>
+        <label class="form-label">{{ t('settings.currency') }}</label>
         <select
           class="form-input"
           :value="projectStore.project.currency"
@@ -268,12 +266,11 @@ onMounted(() => {
           </option>
         </select>
         <p class="text-xs text-muted">
-          Все цены в проекте пересчитываются в выбранную валюту. Курсы хранятся
-          в проекте и настраиваются вручную.
+          {{ t('settings.currencyHint') }}
         </p>
       </div>
       <div class="form-group">
-        <label class="form-label">Курсы (за 1 BYN)</label>
+        <label class="form-label">{{ t('settings.rates') }}</label>
         <div class="rates-grid">
           <div
             v-for="cur in alternativeCurrencies"
@@ -293,10 +290,10 @@ onMounted(() => {
         </div>
       </div>
       <div class="form-group">
-        <label class="form-label">Ставки услуг (BYN)</label>
+        <label class="form-label">{{ t('settings.serviceRates') }}</label>
         <div class="rates-grid">
           <div class="rate-row">
-            <label class="text-sm">Распил ЛДСП, BYN/м²</label>
+            <label class="text-sm">{{ t('settings.cuttingRate') }}</label>
             <input
               class="form-input rate-input"
               type="number"
@@ -308,7 +305,7 @@ onMounted(() => {
             >
           </div>
           <div class="rate-row">
-            <label class="text-sm">Кромка ПВХ, BYN/п.м</label>
+            <label class="text-sm">{{ t('settings.edgeRate') }}</label>
             <input
               class="form-input rate-input"
               type="number"
@@ -320,7 +317,7 @@ onMounted(() => {
             >
           </div>
           <div class="rate-row">
-            <label class="text-sm">Присадка, BYN/отверстие</label>
+            <label class="text-sm">{{ t('settings.boringRate') }}</label>
             <input
               class="form-input rate-input"
               type="number"
@@ -333,18 +330,17 @@ onMounted(() => {
           </div>
         </div>
         <p class="text-xs text-muted">
-          Ставки услуг применяются бэкендом в расчёте сметы (POST /api/quote).
-          Реальные цены поставщиков РБ подтягиваются с бэкенда (/api/prices).
+          {{ t('settings.serviceRatesHint') }}
         </p>
       </div>
     </div>
 
     <div class="panel cloud-panel">
       <h3 class="text-base font-semibold mb-2">
-        Облако (проекты и автосейв)
+        {{ t('settings.cloud') }}
       </h3>
       <div class="form-group">
-        <label class="form-label">Адрес API</label>
+        <label class="form-label">{{ t('settings.apiBase') }}</label>
         <div class="cloud-row">
           <input
             v-model="apiBaseInput"
@@ -357,12 +353,11 @@ onMounted(() => {
             :disabled="cloudStore.busy"
             @click="applyApiBase"
           >
-            Применить
+            {{ t('settings.apply') }}
           </button>
         </div>
         <p class="text-xs text-muted">
-          По умолчанию /api — тот же сервер. Для локальной разработки:
-          http://localhost:3000/api
+          {{ t('settings.apiHint') }}
         </p>
       </div>
 
@@ -370,12 +365,11 @@ onMounted(() => {
         <!-- Verification code from the registration email -->
         <template v-if="cloudStore.pendingEmail">
           <p class="text-sm mb-2" data-testid="verify-hint">
-            Мы отправили 6-значный код на
-            <strong>{{ cloudStore.pendingEmail }}</strong>. Введите его, чтобы
-            подтвердить email.
+            {{ t('settings.verifySent') }}
+            <strong>{{ cloudStore.pendingEmail }}</strong>{{ t('settings.verifySentTail') }}
           </p>
           <div class="form-group">
-            <label class="form-label">Код подтверждения</label>
+            <label class="form-label">{{ t('settings.verifyCode') }}</label>
             <input
               v-model="verifyCode"
               class="form-input"
@@ -391,7 +385,7 @@ onMounted(() => {
               class="text-xs text-muted"
               data-testid="dev-code"
             >
-              Код (режим разработки): {{ cloudStore.devCode }}
+              {{ t('settings.devCode', { code: cloudStore.devCode }) }}
             </p>
           </div>
           <div class="cloud-actions">
@@ -401,7 +395,7 @@ onMounted(() => {
               :disabled="cloudStore.busy || verifyCode.trim().length < 6"
               @click="verify"
             >
-              Подтвердить
+              {{ t('settings.confirm') }}
             </button>
             <button
               class="btn btn-secondary btn-sm"
@@ -409,7 +403,7 @@ onMounted(() => {
               :disabled="cloudStore.busy"
               @click="resend"
             >
-              Выслать код ещё раз
+              {{ t('settings.resend') }}
             </button>
             <button
               class="btn btn-ghost btn-sm"
@@ -417,7 +411,7 @@ onMounted(() => {
               :disabled="cloudStore.busy"
               @click="cancelVerification"
             >
-              Отмена
+              {{ t('common.cancel') }}
             </button>
           </div>
         </template>
@@ -425,11 +419,10 @@ onMounted(() => {
         <!-- Password reset: code from the email + new password -->
         <template v-else-if="cloudStore.resetEmail">
           <p class="text-sm mb-2" data-testid="reset-hint">
-            Если аккаунт <strong>{{ cloudStore.resetEmail }}</strong> существует,
-            на него отправлен код восстановления.
+            {{ t('settings.resetSent') }} <strong>{{ cloudStore.resetEmail }}</strong> {{ t('settings.resetSentTail') }}
           </p>
           <div class="form-group">
-            <label class="form-label">Код из письма</label>
+            <label class="form-label">{{ t('settings.resetCode') }}</label>
             <input
               v-model="resetCode"
               class="form-input"
@@ -444,18 +437,18 @@ onMounted(() => {
               class="text-xs text-muted"
               data-testid="dev-code"
             >
-              Код (режим разработки): {{ cloudStore.devCode }}
+              {{ t('settings.devCode', { code: cloudStore.devCode }) }}
             </p>
           </div>
           <div class="form-group">
-            <label class="form-label">Новый пароль</label>
+            <label class="form-label">{{ t('settings.newPassword') }}</label>
             <input
               v-model="resetPasswordInput"
               class="form-input"
               data-testid="reset-password-input"
               type="password"
               autocomplete="new-password"
-              placeholder="Минимум 8 символов"
+              :placeholder="t('settings.passwordPlaceholder')"
             >
           </div>
           <div class="cloud-actions">
@@ -469,7 +462,7 @@ onMounted(() => {
               "
               @click="resetPassword"
             >
-              Сменить пароль
+              {{ t('settings.changePassword') }}
             </button>
             <button
               class="btn btn-ghost btn-sm"
@@ -477,7 +470,7 @@ onMounted(() => {
               :disabled="cloudStore.busy"
               @click="cancelReset"
             >
-              Отмена
+              {{ t('common.cancel') }}
             </button>
           </div>
         </template>
@@ -495,7 +488,7 @@ onMounted(() => {
               placeholder="you@example.com"
             >
             <p class="text-xs text-muted">
-              Пришлём код для смены пароля на этот email.
+              {{ t('settings.forgotHint') }}
             </p>
           </div>
           <div class="cloud-actions">
@@ -505,7 +498,7 @@ onMounted(() => {
               :disabled="cloudStore.busy || !cloudEmail"
               @click="forgot"
             >
-              Выслать код восстановления
+              {{ t('settings.sendReset') }}
             </button>
             <button
               class="btn btn-ghost btn-sm"
@@ -513,7 +506,7 @@ onMounted(() => {
               :disabled="cloudStore.busy"
               @click="closeForgot"
             >
-              Назад
+              {{ t('settings.back') }}
             </button>
           </div>
         </template>
@@ -532,14 +525,14 @@ onMounted(() => {
             >
           </div>
           <div class="form-group">
-            <label class="form-label">Пароль</label>
+            <label class="form-label">{{ t('settings.password') }}</label>
             <input
               v-model="cloudPassword"
               class="form-input"
               data-testid="cloud-password"
               type="password"
               autocomplete="current-password"
-              placeholder="Минимум 8 символов"
+              :placeholder="t('settings.passwordPlaceholder')"
             >
           </div>
           <div class="cloud-actions">
@@ -549,7 +542,7 @@ onMounted(() => {
               :disabled="cloudStore.busy || !cloudEmail || !cloudPassword"
               @click="login"
             >
-              Войти
+              {{ t('settings.signIn') }}
             </button>
             <button
               class="btn btn-secondary btn-sm"
@@ -557,7 +550,7 @@ onMounted(() => {
               :disabled="cloudStore.busy || !cloudEmail || !cloudPassword"
               @click="register"
             >
-              Зарегистрироваться
+              {{ t('settings.signUp') }}
             </button>
             <button
               class="btn btn-ghost btn-sm"
@@ -565,12 +558,12 @@ onMounted(() => {
               :disabled="cloudStore.busy"
               @click="openForgot"
             >
-              Забыли пароль?
+              {{ t('settings.forgot') }}
             </button>
           </div>
           <template v-if="cloudStore.providers.google">
             <div class="cloud-divider">
-              <span>или</span>
+              <span>{{ t('settings.or') }}</span>
             </div>
             <button
               class="btn btn-secondary btn-sm"
@@ -578,7 +571,7 @@ onMounted(() => {
               :disabled="cloudStore.busy"
               @click="oauthGoogle"
             >
-              Войти через Google
+              {{ t('settings.google') }}
             </button>
           </template>
         </template>
@@ -587,7 +580,7 @@ onMounted(() => {
       <template v-else>
         <div class="cloud-account">
           <span class="text-sm">
-            Вы вошли как <strong>{{ cloudStore.user?.email }}</strong>
+            {{ t('settings.signedInAs') }} <strong>{{ cloudStore.user?.email }}</strong>
           </span>
           <button
             class="btn btn-ghost btn-sm"
@@ -595,7 +588,7 @@ onMounted(() => {
             :disabled="cloudStore.busy"
             @click="cloudStore.logout()"
           >
-            Выйти
+            {{ t('settings.logout') }}
           </button>
         </div>
         <div class="cloud-actions">
@@ -604,14 +597,14 @@ onMounted(() => {
             :disabled="cloudStore.busy"
             @click="cloudStore.saveCurrentProject()"
           >
-            Сохранить проект в облако
+            {{ t('settings.saveCloud') }}
           </button>
           <button
             class="btn btn-secondary btn-sm"
             :disabled="cloudStore.busy"
             @click="cloudStore.fetchProjects()"
           >
-            Обновить список
+            {{ t('settings.refreshList') }}
           </button>
         </div>
         <div v-if="cloudStore.projects.length" class="cloud-projects">
@@ -632,20 +625,20 @@ onMounted(() => {
                 :disabled="cloudStore.busy"
                 @click="cloudStore.loadCloudProject(p.id)"
               >
-                Загрузить
+                {{ t('settings.load') }}
               </button>
               <button
                 class="btn btn-danger btn-sm"
                 :disabled="cloudStore.busy"
                 @click="deleteCloudProject(p.id, p.name)"
               >
-                Удалить
+                {{ t('common.delete') }}
               </button>
             </div>
           </div>
         </div>
         <p v-else class="text-xs text-muted">
-          В облаке пока нет проектов.
+          {{ t('settings.noCloudProjects') }}
         </p>
       </template>
 
@@ -659,15 +652,14 @@ onMounted(() => {
 
     <div v-if="cloudStore.isAuthenticated" class="panel cloud-panel" data-testid="community-panel">
       <h3 class="text-base font-semibold mb-2">
-        Сообщество и ссылки
+        {{ t('settings.community') }}
       </h3>
       <p v-if="!projectStore.project.cloudId" class="text-sm text-muted">
-        Сохраните текущий проект в облако, чтобы создать ссылку-приглашение
-        или опубликовать его в галерее.
+        {{ t('settings.communitySaveHint') }}
       </p>
       <template v-else>
         <p class="text-sm mb-2">
-          Проект: <strong>{{ projectStore.project.name }}</strong>
+          {{ t('settings.projectLabel') }} <strong>{{ projectStore.project.name }}</strong>
         </p>
         <div class="cloud-actions">
           <button
@@ -677,7 +669,7 @@ onMounted(() => {
             :disabled="communityStore.busy"
             @click="createShareLink"
           >
-            Создать ссылку-приглашение
+            {{ t('settings.createShare') }}
           </button>
           <template v-else>
             <button
@@ -685,7 +677,7 @@ onMounted(() => {
               data-testid="community-copy-share"
               @click="copyShareLink"
             >
-              {{ copiedShare ? 'Скопировано' : 'Скопировать ссылку' }}
+              {{ copiedShare ? t('settings.copied') : t('settings.copyLink') }}
             </button>
             <button
               class="btn btn-ghost btn-sm"
@@ -693,7 +685,7 @@ onMounted(() => {
               :disabled="communityStore.busy"
               @click="revokeShareLink"
             >
-              Отозвать ссылку
+              {{ t('settings.revokeShare') }}
             </button>
           </template>
           <button
@@ -702,7 +694,7 @@ onMounted(() => {
             :disabled="communityStore.busy"
             @click="loadVisibility"
           >
-            Обновить статус
+            {{ t('settings.refreshStatus') }}
           </button>
         </div>
         <p
@@ -713,14 +705,14 @@ onMounted(() => {
           {{ communityStore.shareUrl(communityStore.visibility.share_token) }}
         </p>
         <div class="form-group mt-4">
-          <label class="form-label">Описание для галереи сообщества</label>
+          <label class="form-label">{{ t('settings.description') }}</label>
           <textarea
             v-model="publishDescription"
             class="form-input"
             data-testid="community-description"
             rows="2"
             maxlength="2000"
-            placeholder="Коротко о проекте: планировка, материалы, особенности"
+            :placeholder="t('settings.descriptionPlaceholder')"
           />
         </div>
         <div class="cloud-actions">
@@ -731,7 +723,7 @@ onMounted(() => {
             :disabled="communityStore.busy"
             @click="togglePublish(true)"
           >
-            Опубликовать в сообществе
+            {{ t('settings.publish') }}
           </button>
           <button
             v-else
@@ -740,11 +732,11 @@ onMounted(() => {
             :disabled="communityStore.busy"
             @click="togglePublish(false)"
           >
-            Снять с публикации
+            {{ t('settings.unpublish') }}
           </button>
         </div>
         <p v-if="communityStore.visibility?.is_public" class="text-xs text-muted">
-          Проект виден в галерее «Сообщество».
+          {{ t('settings.visibleInGallery') }}
         </p>
       </template>
       <p v-if="communityStore.error" class="cloud-error text-sm">

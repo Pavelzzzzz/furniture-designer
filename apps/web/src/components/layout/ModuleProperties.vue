@@ -7,7 +7,8 @@ import {
   doorTypeOf,
 } from '@/engine/cabinet/presets'
 import { formatPrice } from '@/engine/pricing/currency'
-import { WALL_LABELS, WALL_SIDES } from '@/engine/room/room'
+import { WALL_SIDES } from '@/engine/room/room'
+import { t } from '@/i18n'
 import { useProjectStore } from '@/stores/project'
 
 const projectStore = useProjectStore()
@@ -37,7 +38,7 @@ const applianceInfo = computed(() => {
   const modelCode = typeof p.modelCode === 'string' ? p.modelCode : ''
   const price = typeof p.price === 'number' ? p.price : 0
   return {
-    category: applianceCategoryMeta(category).singular,
+    category: category ? t(`appliancePanel.categorySingular.${category}`) : applianceCategoryMeta(category).singular,
     brand,
     modelCode,
     price,
@@ -90,12 +91,12 @@ function snapToWall(wall: WallSide) {
   <div class="flex flex-col h-full">
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Свойства модуля
+        {{ t('properties.title') }}
       </div>
 
       <template v-if="currentModule">
         <div class="form-group">
-          <label class="form-label">Название</label>
+          <label class="form-label">{{ t('properties.name') }}</label>
           <input
             class="form-input"
             type="text"
@@ -110,7 +111,7 @@ function snapToWall(wall: WallSide) {
           class="form-group"
           data-testid="prop-appliance-info"
         >
-          <label class="form-label">Техника из каталога</label>
+          <label class="form-label">{{ t('properties.applianceFromCatalog') }}</label>
           <div class="text-sm">
             {{ applianceInfo.category }}
             <template v-if="applianceInfo.brand">
@@ -118,12 +119,12 @@ function snapToWall(wall: WallSide) {
             </template>
           </div>
           <div v-if="applianceInfo.price" class="text-xs text-muted">
-            от {{ formatPrice(applianceInfo.price, 'BYN') }}
+            {{ t('properties.fromPrice', { price: formatPrice(applianceInfo.price, 'BYN') }) }}
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Ширина (мм)</label>
+          <label class="form-label">{{ t('properties.width') }}</label>
           <input
             class="form-input"
             type="number"
@@ -136,7 +137,7 @@ function snapToWall(wall: WallSide) {
         </div>
 
         <div class="form-group">
-          <label class="form-label">Высота (мм)</label>
+          <label class="form-label">{{ t('properties.height') }}</label>
           <input
             class="form-input"
             type="number"
@@ -149,7 +150,7 @@ function snapToWall(wall: WallSide) {
         </div>
 
         <div class="form-group">
-          <label class="form-label">Глубина (мм)</label>
+          <label class="form-label">{{ t('properties.depth') }}</label>
           <input
             class="form-input"
             type="number"
@@ -162,7 +163,7 @@ function snapToWall(wall: WallSide) {
         </div>
 
         <div class="form-group">
-          <label class="form-label">Позиция X (мм)</label>
+          <label class="form-label">{{ t('properties.posX') }}</label>
           <input
             class="form-input"
             type="number"
@@ -175,7 +176,7 @@ function snapToWall(wall: WallSide) {
         </div>
 
         <div class="form-group">
-          <label class="form-label">Позиция Y (мм)</label>
+          <label class="form-label">{{ t('properties.posY') }}</label>
           <input
             class="form-input"
             type="number"
@@ -188,7 +189,7 @@ function snapToWall(wall: WallSide) {
         </div>
 
         <div class="form-group">
-          <label class="form-label">Позиция Z (мм)</label>
+          <label class="form-label">{{ t('properties.posZ') }}</label>
           <input
             class="form-input"
             type="number"
@@ -201,7 +202,7 @@ function snapToWall(wall: WallSide) {
         </div>
 
         <div class="form-group">
-          <label class="form-label">Поворот Y (°)</label>
+          <label class="form-label">{{ t('properties.rotY') }}</label>
           <input
             class="form-input"
             type="number"
@@ -214,24 +215,24 @@ function snapToWall(wall: WallSide) {
         </div>
 
         <div class="form-group">
-          <label class="form-label">Поставить к стене</label>
+          <label class="form-label">{{ t('properties.snapToWall') }}</label>
           <div class="wall-buttons">
             <button
               v-for="wall in WALL_SIDES"
               :key="wall"
               class="btn btn-secondary btn-sm"
               :data-testid="`prop-wall-${wall}`"
-              :title="`Прижать модуль к стене: ${WALL_LABELS[wall].toLowerCase()}`"
+              :title="t('properties.snapWallTitle', { wall: t(`room.wallsMap.${wall}`).toLowerCase() })"
               @click="snapToWall(wall)"
             >
-              {{ WALL_LABELS[wall] }}
+              {{ t(`room.wallsMap.${wall}`) }}
             </button>
           </div>
         </div>
 
         <template v-if="!isAppliance">
           <div class="form-group">
-            <label class="form-label">Толщина стенки (мм)</label>
+            <label class="form-label">{{ t('properties.wallThickness') }}</label>
             <input
               class="form-input"
               type="number"
@@ -245,7 +246,7 @@ function snapToWall(wall: WallSide) {
           </div>
 
           <div class="form-group">
-            <label class="form-label">Количество полок</label>
+            <label class="form-label">{{ t('properties.shelfCount') }}</label>
             <input
               class="form-input"
               type="number"
@@ -259,7 +260,7 @@ function snapToWall(wall: WallSide) {
           </div>
 
           <div class="form-group">
-            <label class="form-label">Количество дверей</label>
+            <label class="form-label">{{ t('properties.doorCount') }}</label>
             <input
               class="form-input"
               type="number"
@@ -273,7 +274,7 @@ function snapToWall(wall: WallSide) {
           </div>
 
           <div v-if="canChooseDoorType" class="form-group">
-            <label class="form-label">Тип дверей</label>
+            <label class="form-label">{{ t('properties.doorType') }}</label>
             <select
               class="form-input"
               :value="currentDoorType"
@@ -287,10 +288,10 @@ function snapToWall(wall: WallSide) {
               "
             >
               <option value="hinged">
-                Распашные (петли)
+                {{ t('properties.hinged') }}
               </option>
               <option value="sliding">
-                Раздвижные (треки)
+                {{ t('properties.sliding') }}
               </option>
             </select>
           </div>
@@ -301,12 +302,12 @@ function snapToWall(wall: WallSide) {
           data-testid="delete-module"
           @click="projectStore.deleteModule(currentModule.id)"
         >
-          Удалить модуль
+          {{ t('properties.deleteModule') }}
         </button>
       </template>
 
       <div v-else class="text-muted text-sm p-4">
-        Выберите модуль для редактирования свойств
+        {{ t('properties.selectModule') }}
       </div>
     </div>
   </div>

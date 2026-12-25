@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import type { AppLocale } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { i18n, setLocale, SUPPORTED_LOCALES, t } from '@/i18n'
 import { useCloudStore } from '@/stores/cloud'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
@@ -11,20 +13,22 @@ const projectStore = useProjectStore()
 const cloudStore = useCloudStore()
 const importInput = ref<HTMLInputElement | null>(null)
 
-const baseNavItems = [
-  { name: 'editor', label: 'Конструктор', icon: '◧' },
-  { name: 'nesting', label: 'Раскрой', icon: '▤' },
-  { name: 'hardware', label: 'Фурнитура', icon: '⚙' },
-  { name: 'export', label: 'Экспорт', icon: '↧' },
-  { name: 'community', label: 'Сообщество', icon: '◎' },
-  { name: 'settings', label: 'Настройки', icon: '☷' },
-]
+const locale = computed(() => i18n.global.locale.value as AppLocale)
+
+const baseNavItems = computed(() => [
+  { name: 'editor', label: t('nav.editor'), icon: '◧' },
+  { name: 'nesting', label: t('nav.nesting'), icon: '▤' },
+  { name: 'hardware', label: t('nav.hardware'), icon: '⚙' },
+  { name: 'export', label: t('nav.export'), icon: '↧' },
+  { name: 'community', label: t('nav.community'), icon: '◎' },
+  { name: 'settings', label: t('nav.settings'), icon: '☷' },
+])
 
 /** Вкладка админки базы знаний видна только администраторам. */
 const navItems = computed(() =>
   cloudStore.isAdmin
-    ? [...baseNavItems, { name: 'admin', label: 'База знаний', icon: '✎' }]
-    : baseNavItems,
+    ? [...baseNavItems.value, { name: 'admin', label: t('nav.admin'), icon: '✎' }]
+    : baseNavItems.value,
 )
 
 function exportProject() {
@@ -36,7 +40,7 @@ function exportProject() {
   a.download = `${projectStore.project.name.replace(/\s+/g, '_')}.json`
   a.click()
   URL.revokeObjectURL(url)
-  uiStore.addToast('success', 'Проект экспортирован')
+  uiStore.addToast('success', t('header.exported'))
 }
 
 function importProject() {
@@ -51,9 +55,9 @@ function handleImport(e: Event) {
   reader.onload = (event) => {
     const result = event.target?.result as string
     if (projectStore.importProject(result)) {
-      uiStore.addToast('success', 'Проект импортирован')
+      uiStore.addToast('success', t('header.imported'))
     } else {
-      uiStore.addToast('error', 'Ошибка импорта: неверный формат')
+      uiStore.addToast('error', t('header.importError'))
     }
     ;(e.target as HTMLInputElement).value = ''
   }
@@ -62,9 +66,9 @@ function handleImport(e: Event) {
 
 function newProject() {
   // eslint-disable-next-line no-alert -- нативный confirm до появления собственных модалок
-  if (confirm('Создать новый проект? Несохранённые изменения будут потеряны.')) {
+  if (confirm(t('header.confirmNew'))) {
     projectStore.newProject()
-    uiStore.addToast('success', 'Новый проект создан')
+    uiStore.addToast('success', t('header.newCreated'))
   }
 }
 
@@ -79,7 +83,7 @@ async function saveProject() {
   const ok = await cloudStore.saveCurrentProject()
   uiStore.addToast(
     ok ? 'success' : 'error',
-    ok ? 'Проект сохранён в облако' : (cloudStore.error ?? 'Не удалось сохранить проект'),
+    ok ? t('header.savedCloud') : (cloudStore.error ?? t('header.saveFailed')),
   )
 }
 
@@ -90,13 +94,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 <template>
   <header class="app-header">
     <div class="header-left">
-      <router-link :to="{ name: 'landing' }" class="logo" title="О конструкторе">
+      <router-link :to="{ name: 'landing' }" class="logo" :title="t('header.logoTitle')">
         ▣
       </router-link>
       <input
         class="project-name"
         :value="projectStore.project.name"
-        title="Название проекта"
+        :title="t('header.projectNameTitle')"
         @input="e => projectStore.renameProject((e.target as HTMLInputElement).value)"
       >
     </div>
@@ -118,24 +122,35 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <button
         class="btn btn-ghost btn-sm"
         data-testid="new-project"
-        title="Новый проект"
+        :title="t('header.newProjectTitle')"
         @click="newProject"
       >
         ＋
       </button>
-      <button class="btn btn-ghost btn-sm" title="Импорт" @click="importProject">
+      <button class="btn btn-ghost btn-sm" :title="t('header.importTitle')" @click="importProject">
         ↥
       </button>
-      <button class="btn btn-ghost btn-sm" title="Экспорт JSON" @click="exportProject">
+      <button class="btn btn-ghost btn-sm" :title="t('header.exportJsonTitle')" @click="exportProject">
         ↧
       </button>
       <button
         class="btn btn-ghost btn-sm"
-        :title="uiStore.theme === 'light' ? 'Тёмная тема' : 'Светлая тема'"
+        :title="uiStore.theme === 'light' ? t('header.darkTheme') : t('header.lightTheme')"
         @click="uiStore.setTheme(uiStore.theme === 'light' ? 'dark' : 'light')"
       >
         {{ uiStore.theme === 'light' ? '☾' : '☀' }}
       </button>
+      <select
+        class="locale-select"
+        data-testid="locale-select"
+        :value="locale"
+        :title="t('common.settings')"
+        @change="setLocale(($event.target as HTMLSelectElement).value as AppLocale)"
+      >
+        <option v-for="item in SUPPORTED_LOCALES" :key="item.code" :value="item.code">
+          {{ item.code.toUpperCase() }}
+        </option>
+      </select>
       <input ref="importInput" type="file" accept=".json" class="hidden-input" @change="handleImport">
     </div>
   </header>
@@ -230,6 +245,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 .hidden-input {
   display: none;
+}
+
+.locale-select {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 12px;
+  padding: 4px 6px;
+  cursor: pointer;
 }
 
 @media (max-width: 900px) {

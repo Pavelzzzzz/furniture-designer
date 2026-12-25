@@ -25,6 +25,7 @@ import { buildProposalDocument, exportProposalPdf } from '@/engine/export/propos
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { formatPrice } from '@/engine/pricing/currency'
 import { materialRowKey } from '@/engine/pricing/quote'
+import { t } from '@/i18n'
 import { useKbStore } from '@/stores/kb'
 import { usePricingStore } from '@/stores/pricing'
 import { useProjectStore } from '@/stores/project'
@@ -80,16 +81,16 @@ interface QuoteRowView {
 
 function unitLabel(unit: string): string {
   if (unit === 'm2')
-    return 'м²'
+    return t('exportView.unitM2')
   if (unit === 'm')
-    return 'п.м'
+    return t('exportView.unitM')
   if (unit === 'hole')
-    return 'отв.'
+    return t('exportView.unitHole')
   if (unit === 'sheet')
-    return 'листов'
+    return t('exportView.unitSheet')
   if (unit === 'pair')
-    return 'пар'
-  return 'шт'
+    return t('exportView.unitPair')
+  return t('exportView.unitPiece')
 }
 
 const materialRows = computed<QuoteRowView[]>(() =>
@@ -125,30 +126,25 @@ const serviceRows = computed<QuoteRowView[]>(() =>
   })),
 )
 
-const SERVICE_LABELS: Record<string, string> = {
-  cutting: 'Распил ЛДСП',
-  edge_banding: 'Кромка ПВХ',
-  boring: 'Присадка',
-}
-
-const HARDWARE_LABELS: Record<string, string> = {
-  hinge: 'Петли',
-  drawer_slide: 'Направляющие',
-  lift_system: 'Подъёмники',
-  sliding_door: 'Раздвижные двери',
-  leg: 'Ножки',
-  connector: 'Коннекторы',
-  handle: 'Ручки',
-}
+const SERVICE_KEYS = new Set(['cutting', 'edge_banding', 'boring'])
+const HARDWARE_KEYS = new Set([
+  'hinge',
+  'drawer_slide',
+  'lift_system',
+  'sliding_door',
+  'leg',
+  'connector',
+  'handle',
+])
 
 function rowLabel(row: QuoteRowView): string {
   if (row.group === 'services')
-    return SERVICE_LABELS[row.key] ?? row.key
+    return SERVICE_KEYS.has(row.key) ? t(`exportView.services.${row.key}`) : row.key
   if (row.group === 'hardware') {
     const appliance = applianceLabelFromCategory(row.key)
     if (appliance)
-      return `${appliance} (техника)`
-    return HARDWARE_LABELS[row.key] ?? row.key
+      return t('exportView.applianceSuffix', { name: appliance })
+    return HARDWARE_KEYS.has(row.key) ? t(`exportView.hardware.${row.key}`) : row.key
   }
   return row.label
 }
@@ -186,7 +182,7 @@ function deltaToBest(row: QuoteRowView, total: number): string {
 function exportQuoteCSV() {
   const q = quote.value
   if (!q) {
-    uiStore.addToast('warning', 'Смета ещё не рассчитана')
+    uiStore.addToast('warning', t('exportView.quoteNotReady'))
     return
   }
   const lines: string[] = [
@@ -200,25 +196,25 @@ function exportQuoteCSV() {
   ) => {
     for (const v of variants) {
       lines.push(
-        [group, rowKey, qty, '', v.supplier_name, v.price_byn, v.total, v.is_best ? 'да' : ''].join(';'),
+        [group, rowKey, qty, '', v.supplier_name, v.price_byn, v.total, v.is_best ? t('exportView.csvBestYes') : ''].join(';'),
       )
     }
   }
   for (const row of q.materials)
-    push('материал', row.name, row.sheets, row.variants)
+    push(t('exportView.csvGroupMaterial'), row.name, row.sheets, row.variants)
   for (const row of q.hardware) {
     const appliance = applianceLabelFromCategory(row.category)
     push(
-      appliance ? 'техника' : 'фурнитура',
+      appliance ? t('exportView.csvGroupAppliance') : t('exportView.csvGroupHardware'),
       appliance ?? row.category,
       row.quantity,
       row.variants,
     )
   }
   for (const row of q.services)
-    push('услуга', row.service, row.quantity, row.variants)
+    push(t('exportView.csvGroupService'), row.service, row.quantity, row.variants)
   download(lines.join('\n'), 'quote.csv', 'text/csv;charset=utf-8')
-  uiStore.addToast('success', 'Смета выгружена (CSV)')
+  uiStore.addToast('success', t('exportView.quoteExported'))
 }
 
 function download(content: string, filename: string, mime: string) {
@@ -242,7 +238,7 @@ function downloadBlob(blob: Blob, filename: string) {
 
 async function exportGLBfile() {
   if (projectStore.modules.length === 0) {
-    uiStore.addToast('warning', 'В проекте нет модулей для экспорта')
+    uiStore.addToast('warning', t('exportView.noModules'))
     return
   }
   try {
@@ -251,10 +247,10 @@ async function exportGLBfile() {
       new Blob([buffer], { type: 'model/gltf-binary' }),
       'furniture.glb',
     )
-    uiStore.addToast('success', 'GLB выгружен (glTF Binary, для AR/просмотра)')
+    uiStore.addToast('success', t('exportView.glbExported'))
   } catch (e) {
     console.error('GLB export failed:', e)
-    uiStore.addToast('error', 'Ошибка экспорта GLB')
+    uiStore.addToast('error', t('exportView.glbFailed'))
   }
 }
 
@@ -262,7 +258,7 @@ function exportCSV() {
   if (parts.value.length === 0) {
     uiStore.addToast(
       'warning',
-      'Сначала рассчитайте детали (кнопка «Рассчитать детали»)',
+      t('exportView.calculateFirstHint'),
     )
     return
   }
@@ -273,22 +269,22 @@ function exportCSV() {
   )
   uiStore.addToast(
     'success',
-    'CSV раскроя выгружен (совместим с Базис-Мебельщик)',
+    t('exportView.partsCsvExported'),
   )
 }
 
 function exportDXFfile() {
   if (parts.value.length === 0) {
-    uiStore.addToast('warning', 'Сначала рассчитайте детали')
+    uiStore.addToast('warning', t('nesting.toastCalculateFirst'))
     return
   }
   download(exportDXF(parts.value), 'parts.dxf', 'application/dxf')
-  uiStore.addToast('success', 'DXF выгружен (R12, полилинии деталей)')
+  uiStore.addToast('success', t('exportView.dxfExported'))
 }
 
 function exportHW() {
   if (hardwareList.value.length === 0) {
-    uiStore.addToast('warning', 'Нет фурнитуры для выгрузки')
+    uiStore.addToast('warning', t('exportView.noHardware'))
     return
   }
   const flat = hardwareList.value.map(h => ({
@@ -303,7 +299,7 @@ function exportHW() {
     'hardware.csv',
     'text/csv;charset=utf-8',
   )
-  uiStore.addToast('success', 'Ведомость фурнитуры выгружена')
+  uiStore.addToast('success', t('exportView.hardwareExported'))
 }
 
 const proposalBusy = ref(false)
@@ -320,10 +316,10 @@ async function exportProposal() {
       totals: totals.value,
     })
     await exportProposalPdf(doc)
-    uiStore.addToast('success', 'Коммерческое предложение сохранено (PDF)')
+    uiStore.addToast('success', t('exportView.proposalSaved'))
   } catch (e) {
     console.error('Proposal PDF failed:', e)
-    uiStore.addToast('error', 'Ошибка экспорта КП')
+    uiStore.addToast('error', t('exportView.proposalFailed'))
   } finally {
     proposalBusy.value = false
   }
@@ -331,7 +327,7 @@ async function exportProposal() {
 
 function exportGcodeFile() {
   if (projectStore.parts.length === 0) {
-    uiStore.addToast('warning', 'Сначала рассчитайте детали')
+    uiStore.addToast('warning', t('nesting.toastCalculateFirst'))
     return
   }
   const gcode = generateGcode(
@@ -340,20 +336,20 @@ function exportGcodeFile() {
     { post: gcodePost.value },
   )
   download(gcode, gcodeFilename(projectStore.project.name), 'text/x-gcode;charset=utf-8')
-  uiStore.addToast('success', `G-code выгружен (${gcodePost.value.toUpperCase()})`)
+  uiStore.addToast('success', t('exportView.gcodeExported', { post: gcodePost.value.toUpperCase() }))
 }
 
 async function exportInstruction() {
   if (projectStore.modules.length === 0) {
-    uiStore.addToast('warning', 'Нет модулей для инструкции сборки')
+    uiStore.addToast('warning', t('exportView.noModulesInstruction'))
     return
   }
   try {
     await exportInstructionPdf(projectStore.modules, projectStore.project.name)
-    uiStore.addToast('success', 'PDF-инструкция сборки выгружена')
+    uiStore.addToast('success', t('exportView.instructionSaved'))
   } catch (e) {
     console.error('Instruction PDF failed:', e)
-    uiStore.addToast('error', 'Ошибка экспорта PDF-инструкции')
+    uiStore.addToast('error', t('exportView.instructionFailed'))
   }
 }
 </script>
@@ -361,7 +357,7 @@ async function exportInstruction() {
 <template>
   <div class="export-view">
     <h2 class="view-title">
-      Экспорт производства
+      {{ t('exportView.title') }}
     </h2>
 
     <div class="export-grid">
@@ -369,13 +365,12 @@ async function exportInstruction() {
         <div class="export-card-icon">
           ▤
         </div>
-        <h3>Раскрой (CSV)</h3>
+        <h3>{{ t('exportView.cardCsvTitle') }}</h3>
         <p class="text-muted text-sm">
-          Детали с размерами, материалом, кромкой и количеством. Разделитель
-          «;», BOM — открывается в Excel и импортируется в Базис-Мебельщик.
+          {{ t('exportView.cardCsvText') }}
         </p>
         <button class="btn btn-primary btn-sm" @click="exportCSV">
-          Скачать CSV
+          {{ t('exportView.downloadCsv') }}
         </button>
       </div>
 
@@ -383,13 +378,12 @@ async function exportInstruction() {
         <div class="export-card-icon">
           ◫
         </div>
-        <h3>Чертёж (DXF)</h3>
+        <h3>{{ t('exportView.cardDxfTitle') }}</h3>
         <p class="text-muted text-sm">
-          Контуры всех деталей в DXF R12 (POLYLINE) — для ЧПУ и раскройных
-          станков.
+          {{ t('exportView.cardDxfText') }}
         </p>
         <button class="btn btn-secondary btn-sm" @click="exportDXFfile">
-          Скачать DXF
+          {{ t('exportView.downloadDxf') }}
         </button>
       </div>
 
@@ -397,12 +391,12 @@ async function exportInstruction() {
         <div class="export-card-icon">
           ⚙
         </div>
-        <h3>Фурнитура (CSV)</h3>
+        <h3>{{ t('exportView.cardHardwareTitle') }}</h3>
         <p class="text-muted text-sm">
-          Ведомость фурнитуры с брендом, артикулом, количеством и суммой.
+          {{ t('exportView.cardHardwareText') }}
         </p>
         <button class="btn btn-secondary btn-sm" @click="exportHW">
-          Скачать CSV
+          {{ t('exportView.downloadCsv') }}
         </button>
       </div>
 
@@ -410,13 +404,12 @@ async function exportInstruction() {
         <div class="export-card-icon">
           ◈
         </div>
-        <h3>3D-модель (GLB)</h3>
+        <h3>{{ t('exportView.cardGlbTitle') }}</h3>
         <p class="text-muted text-sm">
-          glTF Binary со всеми модулями — для просмотра на телефоне и
-          AR-презентации клиенту.
+          {{ t('exportView.cardGlbText') }}
         </p>
         <button class="btn btn-secondary btn-sm" @click="exportGLBfile">
-          Скачать GLB
+          {{ t('exportView.downloadGlb') }}
         </button>
       </div>
 
@@ -424,17 +417,16 @@ async function exportInstruction() {
         <div class="export-card-icon">
           ▦
         </div>
-        <h3>Инструкция сборки (PDF)</h3>
+        <h3>{{ t('exportView.cardInstructionTitle') }}</h3>
         <p class="text-muted text-sm">
-          Разнесённые схемы каждого модуля с подписями деталей и ведомостью
-          крепежа — по странице на модуль.
+          {{ t('exportView.cardInstructionText') }}
         </p>
         <button
           class="btn btn-secondary btn-sm"
           data-testid="export-instruction-pdf"
           @click="exportInstruction"
         >
-          Скачать PDF
+          {{ t('exportView.downloadPdf') }}
         </button>
       </div>
 
@@ -442,10 +434,9 @@ async function exportInstruction() {
         <div class="export-card-icon">
           📑
         </div>
-        <h3>Коммерческое предложение (PDF)</h3>
+        <h3>{{ t('exportView.cardProposalTitle') }}</h3>
         <p class="text-muted text-sm">
-          КП клиенту: состав проекта, габариты модулей, материалы, фурнитура,
-          услуги и итоговая сумма по текущей смете.
+          {{ t('exportView.cardProposalText') }}
         </p>
         <button
           class="btn btn-primary btn-sm"
@@ -453,7 +444,7 @@ async function exportInstruction() {
           :disabled="proposalBusy"
           @click="exportProposal"
         >
-          {{ proposalBusy ? 'Формирование…' : 'Скачать КП (PDF)' }}
+          {{ proposalBusy ? t('nesting.forming') : t('exportView.downloadProposal') }}
         </button>
       </div>
 
@@ -461,10 +452,9 @@ async function exportInstruction() {
         <div class="export-card-icon">
           ⚙
         </div>
-        <h3>G-code для ЧПУ (.nc)</h3>
+        <h3>{{ t('exportView.cardGcodeTitle') }}</h3>
         <p class="text-muted text-sm">
-          Контуры деталей и отверстия присадки по постпроцессорам GRBL, Mach3,
-          LinuxCNC. Детали раскладываются в поле с зазором 10 мм.
+          {{ t('exportView.cardGcodeText') }}
         </p>
         <div class="gcode-export-row">
           <select
@@ -481,7 +471,7 @@ async function exportInstruction() {
             data-testid="export-gcode-file"
             @click="exportGcodeFile"
           >
-            Скачать .nc
+            {{ t('nesting.downloadNc') }}
           </button>
         </div>
       </div>
@@ -491,7 +481,7 @@ async function exportInstruction() {
       <div class="prop-grid">
         <div>
           <div class="prop-label">
-            Деталей в раскрое
+            {{ t('exportView.statParts') }}
           </div>
           <div class="prop-value">
             {{ parts.length }}
@@ -499,7 +489,7 @@ async function exportInstruction() {
         </div>
         <div>
           <div class="prop-label">
-            Материалов
+            {{ t('exportView.statMaterials') }}
           </div>
           <div class="prop-value">
             {{ totalSheets }}
@@ -507,7 +497,7 @@ async function exportInstruction() {
         </div>
         <div>
           <div class="prop-label">
-            Позиций фурнитуры
+            {{ t('exportView.statHardware') }}
           </div>
           <div class="prop-value">
             {{ hardwareList.length }}
@@ -515,7 +505,7 @@ async function exportInstruction() {
         </div>
         <div>
           <div class="prop-label">
-            Смета (с выбором)
+            {{ t('exportView.statQuote') }}
           </div>
           <div class="prop-value">
             {{ formatPrice(totals.selected, currency) }}
@@ -526,20 +516,20 @@ async function exportInstruction() {
 
     <div class="panel quote-panel">
       <div class="quote-head">
-        <h3>Смета производства</h3>
+        <h3>{{ t('exportView.quoteTitle') }}</h3>
         <div class="quote-head-actions">
           <span v-if="pricingStore.quote && pricingStore.priceBook" class="source-badge">
-            цены поставщиков (БД)
+            {{ t('exportView.supplierPrices') }}
           </span>
           <button
             class="btn btn-secondary btn-sm"
             :disabled="pricingStore.loading"
             @click="pricingStore.requestQuote()"
           >
-            Пересчитать
+            {{ t('exportView.recalc') }}
           </button>
           <button class="btn btn-secondary btn-sm" @click="exportQuoteCSV">
-            Смета CSV
+            {{ t('exportView.quoteCsv') }}
           </button>
         </div>
       </div>
@@ -556,7 +546,7 @@ async function exportInstruction() {
           >
             <tr v-if="rows.length">
               <td colspan="4" class="quote-group">
-                {{ rows === materialRows ? 'Материалы' : rows === hardwareRows ? 'Фурнитура' : 'Услуги' }}
+                {{ rows === materialRows ? t('exportView.groupMaterials') : rows === hardwareRows ? t('exportView.groupHardware') : t('exportView.groupServices') }}
               </td>
             </tr>
             <tr
@@ -585,13 +575,13 @@ async function exportInstruction() {
                   >
                   <span class="variant-name">{{ v.supplier_name }}</span>
                   <span class="variant-price">{{ formatPrice(v.price_byn, currency) }}</span>
-                  <span v-if="v.is_best" class="best-badge">лучшая</span>
+                  <span v-if="v.is_best" class="best-badge">{{ t('exportView.best') }}</span>
                   <span v-else-if="deltaToBest(row, v.total)" class="delta">
                     {{ deltaToBest(row, v.total) }}
                   </span>
                 </label>
                 <span v-if="!variantsOf(row).length" class="text-muted text-sm">
-                  нет предложений
+                  {{ t('exportView.noOffers') }}
                 </span>
               </td>
               <td class="quote-total">
@@ -602,7 +592,7 @@ async function exportInstruction() {
         </tbody>
         <tfoot>
           <tr>
-            <td>Итого (лучшие варианты)</td>
+            <td>{{ t('exportView.totalBest') }}</td>
             <td />
             <td />
             <td class="quote-total">
@@ -610,7 +600,7 @@ async function exportInstruction() {
             </td>
           </tr>
           <tr>
-            <td>Итого (с выбором закупки)</td>
+            <td>{{ t('exportView.totalSelected') }}</td>
             <td />
             <td />
             <td class="quote-total">
@@ -620,7 +610,7 @@ async function exportInstruction() {
         </tfoot>
       </table>
       <p v-else class="text-muted text-sm">
-        Смета пуста — добавьте модули и рассчитайте детали.
+        {{ t('exportView.quoteEmpty') }}
       </p>
     </div>
   </div>

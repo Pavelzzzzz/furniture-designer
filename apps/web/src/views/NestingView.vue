@@ -16,6 +16,7 @@ import { nestParts } from '@/engine/nesting'
 import { getAlgorithmInfo, NESTING_ALGORITHMS, type NestingAlgorithm } from '@/engine/nesting/algorithms'
 import { partDrawingSvg } from '@/engine/viz/drawings'
 import { boringMapSvg, sheetMapSvg } from '@/engine/viz/svg'
+import { t } from '@/i18n'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
 
@@ -158,7 +159,7 @@ function detailSvg(part: BoredPart): string {
 
 function exportResult() {
   if (materialGroups.value.length === 0) {
-    uiStore.addToast('warning', 'Нет результата раскроя для экспорта')
+    uiStore.addToast('warning', t('nesting.toastNoResult'))
     return
   }
   const data = JSON.stringify({
@@ -180,7 +181,7 @@ function exportResult() {
   a.download = 'nesting_result.json'
   a.click()
   URL.revokeObjectURL(url)
-  uiStore.addToast('success', 'Результат экспортирован')
+  uiStore.addToast('success', t('nesting.toastExported'))
 }
 
 // === Вкладка «Чертежи» ===
@@ -203,7 +204,7 @@ async function downloadDrawingsPdf() {
   if (drawingsExporting.value)
     return
   if (projectStore.parts.length === 0) {
-    uiStore.addToast('warning', 'Сначала рассчитайте детали')
+    uiStore.addToast('warning', t('nesting.toastCalculateFirst'))
     return
   }
   drawingsExporting.value = true
@@ -214,10 +215,10 @@ async function downloadDrawingsPdf() {
       materialName,
       projectStore.project.name,
     )
-    uiStore.addToast('success', 'Размерные чертежи сохранены (PDF)')
+    uiStore.addToast('success', t('nesting.toastDrawingsSaved'))
   } catch (e) {
     console.error('Drawings PDF failed:', e)
-    uiStore.addToast('error', 'Ошибка экспорта чертежей')
+    uiStore.addToast('error', t('nesting.toastDrawingsFailed'))
   } finally {
     drawingsExporting.value = false
   }
@@ -245,7 +246,7 @@ const selectedPostNote = computed(() =>
 
 function downloadGcode() {
   if (projectStore.parts.length === 0) {
-    uiStore.addToast('warning', 'Сначала рассчитайте детали')
+    uiStore.addToast('warning', t('nesting.toastCalculateFirst'))
     return
   }
   const blob = new Blob([gcode.value], { type: 'text/x-gcode;charset=utf-8' })
@@ -255,14 +256,14 @@ function downloadGcode() {
   a.download = gcodeFilename(projectStore.project.name)
   a.click()
   URL.revokeObjectURL(url)
-  uiStore.addToast('success', 'G-code выгружен')
+  uiStore.addToast('success', t('nesting.toastGcodeDownloaded'))
 }
 </script>
 
 <template>
   <div class="nesting-view">
     <h2 class="text-2xl font-bold mb-4">
-      Производственные карты
+      {{ t('nesting.title') }}
     </h2>
 
     <div class="tabs" data-testid="production-tabs">
@@ -272,7 +273,7 @@ function downloadGcode() {
         data-testid="tab-nesting"
         @click="activeTab = 'nesting'"
       >
-        Раскрой
+        {{ t('nesting.tabNesting') }}
       </button>
       <button
         class="tab"
@@ -280,7 +281,7 @@ function downloadGcode() {
         data-testid="tab-boring"
         @click="activeTab = 'boring'"
       >
-        Присадка
+        {{ t('nesting.tabBoring') }}
       </button>
       <button
         class="tab"
@@ -288,7 +289,7 @@ function downloadGcode() {
         data-testid="tab-drawings"
         @click="activeTab = 'drawings'"
       >
-        Чертежи
+        {{ t('nesting.tabDrawings') }}
       </button>
       <button
         class="tab"
@@ -296,7 +297,7 @@ function downloadGcode() {
         data-testid="tab-cnc"
         @click="activeTab = 'cnc'"
       >
-        ЧПУ (G-code)
+        {{ t('nesting.tabCnc') }}
       </button>
     </div>
 
@@ -304,7 +305,7 @@ function downloadGcode() {
     <template v-if="activeTab === 'nesting'">
       <div class="card mb-6">
         <h3 class="font-semibold mb-4">
-          Алгоритм раскроя
+          {{ t('nesting.algorithm') }}
         </h3>
         <div class="space-y-2">
           <select v-model="selectedAlgorithm" class="select w-full">
@@ -320,10 +321,10 @@ function downloadGcode() {
         <div class="flex items-center gap-4 mt-4">
           <label class="flex items-center gap-2">
             <input v-model="allowRotation" type="checkbox" class="checkbox">
-            <span class="text-sm">Разрешить поворот на 90°</span>
+            <span class="text-sm">{{ t('nesting.allowRotation') }}</span>
           </label>
           <label class="flex items-center gap-2">
-            <span class="text-sm">Ширина пропила (мм):</span>
+            <span class="text-sm">{{ t('nesting.kerf') }}</span>
             <input v-model="kerf" type="number" min="0" max="10" class="input input-sm w-20">
           </label>
         </div>
@@ -336,7 +337,7 @@ function downloadGcode() {
             {{ totalParts }}
           </div>
           <div class="text-sm text-muted">
-            деталей
+            {{ t('nesting.statParts') }}
           </div>
         </div>
         <div class="card text-center" data-testid="stat-sheets">
@@ -344,7 +345,7 @@ function downloadGcode() {
             {{ totalSheets }}
           </div>
           <div class="text-sm text-muted">
-            листов
+            {{ t('nesting.statSheets') }}
           </div>
         </div>
         <div class="card text-center" data-testid="stat-waste">
@@ -352,14 +353,14 @@ function downloadGcode() {
             {{ totalWasteM2.toFixed(2) }}
           </div>
           <div class="text-sm text-muted">
-            м² отхода
+            {{ t('nesting.statWaste') }}
           </div>
         </div>
       </div>
 
       <!-- Группы по материалу -->
       <p v-if="materialGroups.length === 0" class="text-muted mb-4">
-        Нет деталей для раскроя. Добавьте модули в проект.
+        {{ t('nesting.noParts') }}
       </p>
 
       <div
@@ -373,10 +374,15 @@ function downloadGcode() {
             {{ group.name }}
           </h3>
           <div class="text-sm text-muted">
-            лист {{ group.sheetSize.width }}×{{ group.sheetSize.height }} мм ·
-            {{ group.result.totalSheets }} лист(ов) · утилизация
-            {{ group.result.averageUtilization.toFixed(1) }}% ·
-            отход {{ group.wasteM2.toFixed(2) }} м² (≈{{ group.wasteCost.toFixed(2) }} {{ group.priceCurrency }})
+            {{ t('nesting.groupInfo', {
+              w: group.sheetSize.width,
+              h: group.sheetSize.height,
+              sheets: group.result.totalSheets,
+              util: group.result.averageUtilization.toFixed(1),
+              waste: group.wasteM2.toFixed(2),
+              cost: group.wasteCost.toFixed(2),
+              currency: group.priceCurrency,
+            }) }}
           </div>
         </div>
         <div
@@ -392,7 +398,7 @@ function downloadGcode() {
         data-testid="export-nesting"
         @click="exportResult"
       >
-        Экспорт результата (JSON)
+        {{ t('nesting.exportJson') }}
       </button>
     </template>
 
@@ -404,15 +410,15 @@ function downloadGcode() {
             {{ totalHoles }}
           </div>
           <div class="text-sm text-muted">
-            отверстий всего
+            {{ t('nesting.holesTotal') }}
           </div>
         </div>
         <div class="card text-center">
           <div class="text-3xl font-bold">
-            Ø{{ SYSTEM_32.diameter }} мм
+            {{ t('nesting.diameter', { d: SYSTEM_32.diameter }) }}
           </div>
           <div class="text-sm text-muted">
-            32-я система: шаг {{ SYSTEM_32.pitch }}, первое — {{ SYSTEM_32.firstHole }} мм
+            {{ t('nesting.system32Info', { pitch: SYSTEM_32.pitch, first: SYSTEM_32.firstHole }) }}
           </div>
         </div>
         <div class="card text-center" data-testid="stat-boring-cost">
@@ -420,24 +426,21 @@ function downloadGcode() {
             {{ boringCostByn.toFixed(2) }} BYN
           </div>
           <div class="text-sm text-muted">
-            стоимость присадки (ставка {{ projectStore.project.settings.serviceRates.boring }} BYN/отв.)
+            {{ t('nesting.boringCost', { rate: projectStore.project.settings.serviceRates.boring }) }}
           </div>
         </div>
       </div>
 
       <p class="text-sm text-muted mb-4">
-        Присадка рассчитывается по 32-й системе (EN 14793): боковины — колонна Ø5 мм
-        (первое отверстие {{ SYSTEM_32.firstHole }} мм от кромки, шаг {{ SYSTEM_32.pitch }} мм);
-        фасады — чашки петель Ø35 мм, глубина 12.5 мм, крайние петли в {{ HINGE_CUP.endOffset }} мм от краёв.
-        На схеме синие кружки — отверстия 32-й системы Ø5, красные с перекрестием — чашки петель Ø35.
+        {{ t('nesting.boringDescription', { first: SYSTEM_32.firstHole, pitch: SYSTEM_32.pitch, endOffset: HINGE_CUP.endOffset }) }}
       </p>
 
       <p v-if="allBoredParts.length === 0" class="text-muted">
-        Нет деталей. Добавьте модули в проект.
+        {{ t('nesting.noPartsShort') }}
       </p>
 
       <p v-else class="text-sm text-muted mb-4">
-        Нажмите на карточку детали, чтобы открыть детальный просмотр схемы присадки.
+        {{ t('nesting.clickCardHint') }}
       </p>
 
       <div class="boring-grid" data-testid="boring-grid">
@@ -447,21 +450,20 @@ function downloadGcode() {
           class="boring-card card"
           :class="{ empty: part.holes.length === 0 }"
           :data-testid="`boring-part-${part.name}`"
-          :title="`Открыть детальный просмотр: ${part.name}`"
+          :title="t('nesting.openDetailTitle', { name: part.name })"
           @click="modalBoringPart = part"
         >
           <div class="boring-card-head">
             <span class="font-semibold truncate">№{{ part.numbers.join(', ') }} {{ part.name }}</span>
             <span class="badge" :class="part.holes.length === 0 ? 'badge-plain' : 'badge-holes'">
-              {{ part.holes.length > 0 ? `${part.holes.length} отв./шт` : 'без присадки' }}
+              {{ part.holes.length > 0 ? t('nesting.holesPerPart', { n: part.holes.length }) : t('nesting.noBoring') }}
             </span>
           </div>
           <div class="text-xs text-muted">
-            {{ part.width }}×{{ part.height }} мм · {{ part.quantity }} шт · всего
-            {{ part.holes.length * part.quantity }} отв.
+            {{ t('nesting.partDims', { w: part.width, h: part.height, qty: part.quantity, holes: part.holes.length * part.quantity }) }}
           </div>
           <div class="boring-thumb" data-testid="boring-map">
-            <span v-if="part.holes.length === 0" class="text-xs text-muted">без присадки</span>
+            <span v-if="part.holes.length === 0" class="text-xs text-muted">{{ t('nesting.noBoring') }}</span>
             <span v-else v-html="previewSvg(part)" />
           </div>
         </button>
@@ -474,7 +476,7 @@ function downloadGcode() {
         data-testid="boring-modal"
         role="dialog"
         aria-modal="true"
-        :aria-label="`Присадка: ${modalBoringPart.name}`"
+        :aria-label="t('nesting.boringModalLabel', { name: modalBoringPart.name })"
         @click.self="modalBoringPart = null"
       >
         <div class="boring-modal card">
@@ -484,16 +486,19 @@ function downloadGcode() {
                 №{{ modalBoringPart.numbers.join(', ') }} {{ modalBoringPart.name }}
               </h3>
               <div class="text-sm text-muted">
-                {{ modalBoringPart.width }}×{{ modalBoringPart.height }} мм ·
-                {{ modalBoringPart.holes.length }} отв./шт ·
-                {{ modalBoringPart.quantity }} шт · всего
-                {{ modalBoringPart.holes.length * modalBoringPart.quantity }}
+                {{ t('nesting.partDimsModal', {
+                  w: modalBoringPart.width,
+                  h: modalBoringPart.height,
+                  holes: modalBoringPart.holes.length,
+                  qty: modalBoringPart.quantity,
+                  total: modalBoringPart.holes.length * modalBoringPart.quantity,
+                }) }}
               </div>
             </div>
             <button
               class="btn btn-secondary boring-modal-close"
               data-testid="boring-modal-close"
-              aria-label="Закрыть"
+              :aria-label="t('nesting.close')"
               @click="modalBoringPart = null"
             >
               ✕
@@ -504,7 +509,7 @@ function downloadGcode() {
               v-if="modalBoringPart.holes.length === 0"
               class="text-sm text-muted"
             >
-              Деталь без присадки по 32-й системе (полка, задняя стенка и т. п.).
+              {{ t('nesting.noBoringDetail') }}
             </span>
             <span v-else v-html="detailSvg(modalBoringPart)" />
           </div>
@@ -517,11 +522,10 @@ function downloadGcode() {
       <div class="card mb-6 flex items-center justify-between gap-4">
         <div>
           <h3 class="font-semibold">
-            Размерные чертежи деталей
+            {{ t('nesting.drawingsTitle') }}
           </h3>
           <p class="text-sm text-muted">
-            Контур панели, габариты, кромка (синяя линия), отверстия присадки и основная надпись.
-            PDF: титульная спецификация + по странице на каждую позицию.
+            {{ t('nesting.drawingsDesc') }}
           </p>
         </div>
         <button
@@ -530,12 +534,12 @@ function downloadGcode() {
           :disabled="drawingsExporting || projectStore.parts.length === 0"
           @click="downloadDrawingsPdf"
         >
-          {{ drawingsExporting ? 'Формирование…' : 'Скачать чертежи (PDF)' }}
+          {{ drawingsExporting ? t('nesting.forming') : t('nesting.downloadDrawings') }}
         </button>
       </div>
 
       <p v-if="allBoredParts.length === 0" class="text-muted">
-        Нет деталей. Добавьте модули в проект и рассчитайте детали.
+        {{ t('nesting.noPartsCalculate') }}
       </p>
 
       <div class="boring-grid" data-testid="drawings-grid">
@@ -547,10 +551,10 @@ function downloadGcode() {
         >
           <div class="boring-card-head">
             <span class="font-semibold truncate">№{{ part.numbers.join(', ') }} {{ part.name }}</span>
-            <span class="badge badge-plain">{{ part.quantity }} шт</span>
+            <span class="badge badge-plain">{{ t('nesting.qtyShort', { n: part.quantity }) }}</span>
           </div>
           <div class="text-xs text-muted">
-            {{ part.width }}×{{ part.height }} мм · {{ part.holes.length }} отв.
+            {{ t('nesting.partDimsShort', { w: part.width, h: part.height, holes: part.holes.length }) }}
           </div>
           <div class="boring-thumb drawing-thumb" v-html="drawingSvg(part)" />
         </div>
@@ -561,11 +565,11 @@ function downloadGcode() {
     <template v-else>
       <div class="card mb-6">
         <h3 class="font-semibold mb-2">
-          Постпроцессор и режимы
+          {{ t('nesting.cncTitle') }}
         </h3>
         <div class="grid grid-cols-2 gap-4">
           <label class="flex flex-col gap-1">
-            <span class="text-sm">Постпроцессор</span>
+            <span class="text-sm">{{ t('nesting.post') }}</span>
             <select v-model="gcodePost" class="select" data-testid="gcode-post">
               <option v-for="p in GCODE_POSTS" :key="p.id" :value="p.id">
                 {{ p.label }}
@@ -574,21 +578,21 @@ function downloadGcode() {
             <span class="text-xs text-muted">{{ selectedPostNote }}</span>
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-sm">Подача при резании (мм/мин)</span>
+            <span class="text-sm">{{ t('nesting.feed') }}</span>
             <input v-model.number="gcodeFeed" type="number" min="100" max="20000" class="input">
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-sm">Обороты шпинделя (об/мин)</span>
+            <span class="text-sm">{{ t('nesting.spindle') }}</span>
             <input v-model.number="gcodeSpindle" type="number" min="1000" max="30000" class="input">
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-sm">Зазор между деталями (мм)</span>
+            <span class="text-sm">{{ t('nesting.gap') }}</span>
             <input v-model.number="gcodeGap" type="number" min="0" max="100" class="input">
           </label>
         </div>
         <label class="flex items-center gap-2 mt-4">
           <input v-model="gcodeHoles" type="checkbox" class="checkbox" data-testid="gcode-holes">
-          <span class="text-sm">Прорезать отверстия присадки (32-я система, чашки петель)</span>
+          <span class="text-sm">{{ t('nesting.cutHoles') }}</span>
         </label>
       </div>
 
@@ -598,7 +602,7 @@ function downloadGcode() {
             {{ gcodeSimulation.cutMoves }}
           </div>
           <div class="text-sm text-muted">
-            режущих ходов
+            {{ t('nesting.cutMoves') }}
           </div>
         </div>
         <div class="card text-center">
@@ -606,15 +610,15 @@ function downloadGcode() {
             {{ gcodeSimulation.rapidMoves }}
           </div>
           <div class="text-sm text-muted">
-            быстрых переходов
+            {{ t('nesting.rapidMoves') }}
           </div>
         </div>
         <div class="card text-center" data-testid="gcode-duration">
           <div class="text-3xl font-bold">
-            {{ Math.ceil(gcodeSimulation.durationSec / 60) }} мин
+            {{ t('nesting.duration', { n: Math.ceil(gcodeSimulation.durationSec / 60) }) }}
           </div>
           <div class="text-sm text-muted">
-            оценка времени
+            {{ t('nesting.timeEstimate') }}
           </div>
         </div>
         <div class="card text-center">
@@ -622,7 +626,7 @@ function downloadGcode() {
             {{ gcodeSimulation.bounds.maxX.toFixed(0) }}×{{ gcodeSimulation.bounds.maxY.toFixed(0) }}
           </div>
           <div class="text-sm text-muted">
-            поле обработки, мм
+            {{ t('nesting.workArea') }}
           </div>
         </div>
       </div>
@@ -637,7 +641,7 @@ function downloadGcode() {
             data-testid="export-gcode"
             @click="downloadGcode"
           >
-            Скачать .nc
+            {{ t('nesting.downloadNc') }}
           </button>
         </div>
         <pre class="gcode-preview" data-testid="gcode-preview">{{ gcode }}</pre>

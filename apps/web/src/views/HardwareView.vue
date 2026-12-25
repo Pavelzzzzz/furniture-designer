@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { selectAllHardware } from '@/engine/hardware/selector'
 import { formatPrice } from '@/engine/pricing/currency'
+import { t } from '@/i18n'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 
@@ -39,13 +40,12 @@ const total = computed(() =>
 <template>
   <div class="hw-view">
     <h2 class="view-title">
-      Фурнитура
+      {{ t('hardwareView.title') }}
     </h2>
 
     <div v-if="grouped.length === 0" class="panel">
       <p class="text-muted">
-        Нет данных. Добавьте модули во вкладке «Конструктор» и нажмите
-        «Рассчитать детали».
+        {{ t('hardwareView.empty') }}
       </p>
     </div>
 
@@ -54,7 +54,7 @@ const total = computed(() =>
         <div class="prop-grid">
           <div>
             <div class="prop-label">
-              Позиций
+              {{ t('hardwareView.positions') }}
             </div>
             <div class="prop-value">
               {{ grouped.length }}
@@ -62,7 +62,7 @@ const total = computed(() =>
           </div>
           <div>
             <div class="prop-label">
-              Общая стоимость
+              {{ t('hardwareView.totalCost') }}
             </div>
             <div class="prop-value">
               {{ formatPrice(total, projectStore.project.currency) }}
@@ -82,7 +82,7 @@ const total = computed(() =>
                 {{ row.item.name }}
               </div>
               <div class="text-xs text-muted">
-                Арт. {{ row.item.article }} · {{ row.moduleName }}
+                {{ t('hardwareView.article', { article: row.item.article, module: row.moduleName }) }}
               </div>
             </div>
             <div class="hw-qty">

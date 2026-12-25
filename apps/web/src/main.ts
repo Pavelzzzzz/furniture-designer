@@ -2,6 +2,7 @@ import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import App from './App.vue'
 import { parseOAuthCallback } from './engine/cloud/oauth'
+import { getLocale, i18n, setLocale } from './i18n'
 import router from './router'
 import { useCloudStore } from './stores/cloud'
 import './polyfills'
@@ -10,7 +11,9 @@ import './styles/main.css'
 const pinia = createPinia()
 const app = createApp(App)
 app.use(pinia)
+app.use(i18n)
 app.use(router)
+setLocale(getLocale())
 app.mount('#app')
 
 // OAuth2 callback: the backend redirects to /settings#oauth-token=... (or

@@ -3,6 +3,7 @@ import type { Module } from '@/engine/model/project'
 import type { ShelfCheck } from '@/engine/structural'
 import { computed } from 'vue'
 import { shelfCheckForModule, structuralIssuesForProject } from '@/engine/structural'
+import { t } from '@/i18n'
 import { useProjectStore } from '@/stores/project'
 import { useStandardsStore } from '@/stores/standards'
 
@@ -35,17 +36,15 @@ function setShelfLoad(modId: string, value: number): void {
   <div class="flex flex-col h-full">
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Конструктор
+        {{ t('constructor.title') }}
       </div>
 
       <div class="text-xs text-muted mb-3" data-testid="constructor-norms">
-        ЛДСП 16/18/25 мм · норматив нагрузки полок
-        {{ standardsStore.structural.shelfBaseLoadKgPerM }} кг/м (посуда) ·
-        прогиб ∝ нагрузка·пролёт⁴ / толщина³
+        {{ t('constructor.norms', { load: standardsStore.structural.shelfBaseLoadKgPerM }) }}
       </div>
 
       <div v-if="!issues.length" class="constructor-ok" data-testid="constructor-ok">
-        Структурных замечаний нет.
+        {{ t('constructor.ok') }}
       </div>
       <div v-else class="flex flex-col gap-2 mb-3">
         <div
@@ -61,7 +60,7 @@ function setShelfLoad(modId: string, value: number): void {
 
       <template v-if="shelves.length">
         <div class="toolbar-title mt-2">
-          Полки и нагрузка
+          {{ t('constructor.shelves') }}
         </div>
         <div
           v-for="{ mod, check } in shelves"
@@ -75,11 +74,11 @@ function setShelfLoad(modId: string, value: number): void {
               class="text-xs"
               :class="check.spanMm > check.limitMm ? 'over-limit' : 'text-muted'"
             >
-              {{ Math.round(check.spanMm) }} / {{ check.limitMm }} мм
+              {{ t('constructor.dims', { span: Math.round(check.spanMm), limit: check.limitMm }) }}
             </span>
           </div>
           <label class="flex items-center gap-2 text-xs text-muted mt-1">
-            Нагрузка, кг/м
+            {{ t('constructor.load') }}
             <input
               class="form-input"
               type="number"

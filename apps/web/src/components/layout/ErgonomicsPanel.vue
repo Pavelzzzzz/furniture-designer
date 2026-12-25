@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { checkErgonomics } from '@/engine/ergonomics'
+import { t } from '@/i18n'
 import { useAnimationStore } from '@/stores/animation'
 import { useProjectStore } from '@/stores/project'
 import { useStandardsStore } from '@/stores/standards'
@@ -19,17 +20,15 @@ const issues = computed(() =>
   <div class="flex flex-col h-full">
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Эргономика
+        {{ t('ergonomics.title') }}
       </div>
 
       <div class="text-xs text-muted mb-3" data-testid="ergonomics-norms">
-        Рабочая поверхность {{ norms.worktopMinMm }}–{{ norms.worktopMaxMm }} мм ·
-        проход от {{ norms.passageMinMm }} мм ·
-        коллизии дверей и ящиков при открытии
+        {{ t('ergonomics.norms', { min: norms.worktopMinMm, max: norms.worktopMaxMm, passage: norms.passageMinMm }) }}
       </div>
 
       <div v-if="!issues.length" class="ergo-ok" data-testid="ergonomics-ok">
-        Нормы соблюдены, коллизий нет.
+        {{ t('ergonomics.ok') }}
       </div>
       <div v-else class="flex flex-col gap-2">
         <div

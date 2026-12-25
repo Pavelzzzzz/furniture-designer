@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { getLocale, t } from '@/i18n'
 import { useCommunityStore } from '@/stores/community'
 import { useUIStore } from '@/stores/ui'
 
@@ -12,7 +13,7 @@ function formatDate(value: string): string {
   const d = new Date(value)
   if (Number.isNaN(d.getTime()))
     return value
-  return d.toLocaleDateString('ru-RU', {
+  return d.toLocaleDateString(getLocale() === 'ru' ? 'ru-RU' : 'en-US', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -30,9 +31,9 @@ function openProject(index: number) {
     return
   if (communityStore.openCommunityProject(item)) {
     void router.push({ name: 'editor' })
-    uiStore.addToast('success', `Проект «${item.name}» открыт в редакторе`)
+    uiStore.addToast('success', t('community.opened', { name: item.name }))
   } else {
-    uiStore.addToast('error', 'Не удалось открыть проект')
+    uiStore.addToast('error', t('community.openFailed'))
   }
 }
 
@@ -42,14 +43,14 @@ async function like(index: number) {
     return
   const ok = await communityStore.toggleLike(item.id)
   if (!ok) {
-    uiStore.addToast('error', communityStore.error ?? 'Не удалось поставить лайк')
+    uiStore.addToast('error', communityStore.error ?? t('community.likeFailed'))
   }
 }
 
 async function refresh() {
   const ok = await communityStore.loadList()
   if (!ok) {
-    uiStore.addToast('error', communityStore.error ?? 'Не удалось загрузить галерею')
+    uiStore.addToast('error', communityStore.error ?? t('community.loadFailed'))
   }
 }
 
@@ -63,11 +64,10 @@ onMounted(() => {
     <div class="community-head">
       <div>
         <h2 class="view-title">
-          Сообщество
+          {{ t('community.title') }}
         </h2>
         <p class="text-sm text-muted">
-          Публичные проекты участников: откройте чужую планировку как основу
-          для своей или опубликуйте собственный проект в «Настройках».
+          {{ t('community.description') }}
         </p>
       </div>
       <div class="community-controls">
@@ -75,7 +75,7 @@ onMounted(() => {
           v-model="communityStore.query"
           class="input input-sm"
           data-testid="community-search"
-          placeholder="Поиск по названию и описанию…"
+          :placeholder="t('community.searchPlaceholder')"
           @keyup.enter="refresh"
         >
         <select
@@ -85,10 +85,10 @@ onMounted(() => {
           @change="refresh"
         >
           <option value="popular">
-            Популярные
+            {{ t('community.sortPopular') }}
           </option>
           <option value="recent">
-            Новые
+            {{ t('community.sortRecent') }}
           </option>
         </select>
         <button
@@ -97,7 +97,7 @@ onMounted(() => {
           :disabled="communityStore.loading"
           @click="refresh"
         >
-          {{ communityStore.loading ? 'Загрузка…' : 'Найти' }}
+          {{ communityStore.loading ? t('common.loading') : t('common.find') }}
         </button>
       </div>
     </div>
@@ -108,8 +108,7 @@ onMounted(() => {
 
     <div v-if="!communityStore.loading && communityStore.items.length === 0" class="panel">
       <p class="text-muted">
-        Пока нет опубликованных проектов. Сохраните проект в облако и
-        опубликуйте его на вкладке «Настройки».
+        {{ t('community.empty') }}
       </p>
     </div>
 
@@ -124,23 +123,23 @@ onMounted(() => {
           <h3 class="community-card-title">
             {{ item.name }}
           </h3>
-          <span class="badge badge-plain">{{ moduleCount(item.data) }} мод.</span>
+          <span class="badge badge-plain">{{ t('community.modulesShort', { n: moduleCount(item.data) }) }}</span>
         </div>
         <p v-if="item.description" class="text-sm community-desc">
           {{ item.description }}
         </p>
         <p v-else class="text-sm text-muted">
-          Без описания
+          {{ t('community.noDescription') }}
         </p>
         <div class="community-card-meta text-xs text-muted">
-          Обновлён {{ formatDate(item.updated_at) }}
+          {{ t('community.updatedAt', { date: formatDate(item.updated_at) }) }}
         </div>
         <div class="community-card-actions">
           <button
             class="btn btn-secondary btn-sm community-like"
             :class="{ liked: item.liked_by_me }"
             :data-testid="`community-like-${item.id}`"
-            :title="item.liked_by_me ? 'Убрать лайк' : 'Нравится'"
+            :title="item.liked_by_me ? t('community.likeRemove') : t('community.likeAdd')"
             @click="like(index)"
           >
             {{ item.liked_by_me ? '♥' : '♡' }} {{ item.like_count }}
@@ -150,7 +149,7 @@ onMounted(() => {
             :data-testid="`community-open-${item.id}`"
             @click="openProject(index)"
           >
-            Открыть в редакторе
+            {{ t('community.openInEditor') }}
           </button>
         </div>
       </article>

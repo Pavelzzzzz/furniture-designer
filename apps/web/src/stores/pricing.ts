@@ -17,6 +17,7 @@ import {
   buildQuoteRequest,
   quoteTotals,
 } from '@/engine/pricing/quote'
+import { t } from '@/i18n'
 import { useCloudStore } from '@/stores/cloud'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
@@ -46,7 +47,7 @@ export const usePricingStore = defineStore('pricing', () => {
       priceBook.value = await pricingApi.priceBook(cloudStore.apiBase)
       return true
     } catch (e) {
-      error.value = e instanceof Error ? e.message : 'Ошибка загрузки цен'
+      error.value = e instanceof Error ? e.message : t('stores.pricing.loadPricesFailed')
       priceBook.value = null
       return false
     } finally {
@@ -66,7 +67,7 @@ export const usePricingStore = defineStore('pricing', () => {
       return res
     } catch (e) {
       quote.value = null
-      error.value = e instanceof Error ? e.message : 'Ошибка расчёта'
+      error.value = e instanceof Error ? e.message : t('stores.pricing.calculateFailed')
       return null
     } finally {
       loading.value = false

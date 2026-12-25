@@ -30,20 +30,21 @@
 - **Экспорт**: DXF, CSV/XLSX, GLB, PDF (инструкция сборки, чертежи, КП, презентация), G-code (.nc).
 - **PWA**: офлайн-кэш, установка на устройство.
 - **Тёмная тема**: интерфейс следует системной теме; читаемость текста и контролов в тёмной теме обеспечивается переопределениями жёстко заданных светлых утилит (`main.css`); белый фон оставлен только подложкой для SVG-карт раскроя/присадки.
+- **Локализация ru/en**: строки UI проходят через `vue-i18n` (словари `apps/web/src/i18n/locales/{ru,en}.ts`, паритет ключей проверяется unit-тестом); переключатель языка — в шапке (`locale-select`) и настройках (`settings-locale`), выбор сохраняется в `localStorage` (`furniture-locale`) и выживает после перезагрузки, `<html lang>` синхронен; дефолт — русский.
 - **Облако (обязательно для проектов)**: регистрация с подтверждением email по коду из письма, вход по паролю или через Google OAuth2, восстановление пароля по коду из email; проект автоматически сохраняется в аккаунт (debounce-автосейв при авторизации), загрузка и ручное сохранение — в «Настройках»; роль администратора (`users.is_admin`, env `ADMIN_EMAILS`) открывает страницу «База знаний» (`/admin`) для CRUD каталогов. Без входа изменения сохраняются в гостевой черновик браузера и при входе переезжают в облако.
 
 ## Стек
 
 | Часть | Технологии |
 |---|---|
-| `apps/web` | Vue 3 + TypeScript + Vite, Pinia, Vue Router, fabric.js 6, Three.js / TresJS, jsPDF |
+| `apps/web` | Vue 3 + TypeScript + Vite, Pinia, Vue Router, vue-i18n, fabric.js 6, Three.js / TresJS, jsPDF |
 | `backend/` | Rust (axum 0.7, sqlx/PostgreSQL, tokio) — заготовка API для multi-user режима |
 | Инфраструктура | Docker (nginx), k3s, GHCR, GitHub Actions |
 
 ## Структура репозитория
 
 ```
-apps/web/            SPA: src/ (components, stores, engine/cloud, views), e2e/ (Playwright), unit-тесты рядом с кодом
+apps/web/            SPA: src/ (components, stores, engine/cloud, i18n, views), e2e/ (Playwright), unit-тесты рядом с кодом
 backend/             Rust API: src/ (auth, routes, models), migrations/, .env.example, Dockerfile
 deploy/              deployment.yaml (единый манифест), .env.example, deploy.sh, setup-node.sh, furniture-deploy.sh, systemd-юниты
 benchmarks/          Исследование алгоритмов раскроя (Python, rectpack)

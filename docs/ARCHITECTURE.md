@@ -87,6 +87,8 @@ apps/web/src/
 │   └── feedback/           # ToastContainer
 ├── stores/                 # Pinia: project/ (срезы history/modules/selection), kb, pricing,
 │                           #   standards, cloud, appliances, animation, ui, community, renderPrefs
+├── i18n/                  # vue-i18n: синглтон, обёртка t(), SUPPORTED_LOCALES;
+│                           #   locales/{ru,en}.ts — генерируемые словари (паритет ключей в unit-тесте)
 ├── engine/
 │   ├── model/project.ts    # чистая доменная модель Project/Module/Material/Part, дефолты, sanitize
 │   ├── catalog/            # порт CatalogProvider + адаптеры kbBackend/staticFixtures
@@ -407,7 +409,6 @@ web (Deployment + Service NodePort), опциональный HTTPS-блок (ce
 - `POST /api/nest` и `POST /api/export/:format` — учебные заглушки без
   аутентификации; производственный экспорт (PDF, G-code, чертежи) выполняется
   на клиенте;
-- локализация ru/en (словари vue-i18n) не внедрена — интерфейс на русском;
 - отзыв ссылки-приглашения освобождает `share_token`, уже выданные ссылки
   становятся недействительными (`404`);
 - встроенный каталог техники содержит 15 моделей в 5 категориях (включая мойки),

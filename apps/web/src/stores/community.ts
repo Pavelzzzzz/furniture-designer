@@ -6,6 +6,7 @@ import type {
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { cloudApi, CloudApiError } from '@/engine/cloud/api'
+import { t } from '@/i18n'
 import { useCloudStore } from './cloud'
 import { useProjectStore } from './project'
 
@@ -14,7 +15,7 @@ function describeError(e: unknown): string {
     return e.message
   if (e instanceof Error)
     return e.message
-  return 'Неизвестная ошибка'
+  return t('stores.unknownError')
 }
 
 /**
@@ -97,7 +98,7 @@ export const useCommunityStore = defineStore('community', () => {
 
   async function createShareLink(projectId: string): Promise<string | null> {
     if (!cloud.token) {
-      error.value = 'Войдите, чтобы создать ссылку'
+      error.value = t('stores.community.loginToCreateLink')
       return null
     }
     busy.value = true
@@ -145,7 +146,7 @@ export const useCommunityStore = defineStore('community', () => {
     description?: string,
   ): Promise<boolean> {
     if (!cloud.token) {
-      error.value = 'Войдите, чтобы опубликовать проект'
+      error.value = t('stores.community.loginToPublish')
       return false
     }
     busy.value = true
@@ -169,7 +170,7 @@ export const useCommunityStore = defineStore('community', () => {
 
   async function toggleLike(id: string): Promise<boolean> {
     if (!cloud.token) {
-      error.value = 'Войдите, чтобы ставить лайки'
+      error.value = t('stores.community.loginToLike')
       return false
     }
     error.value = null

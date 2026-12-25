@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { OpeningSpec } from '@/engine/animation/openings'
 import { computed } from 'vue'
+import { t } from '@/i18n'
 import { useAnimationStore } from '@/stores/animation'
 
 const anim = useAnimationStore()
@@ -42,11 +43,11 @@ function onSlide(key: string, event: Event) {
   <div class="flex flex-col h-full">
     <div class="toolbar-section">
       <div class="toolbar-title">
-        Анимация открытия
+        {{ t('animation.title') }}
       </div>
 
       <div v-if="!groups.length" class="text-xs text-muted" data-testid="openings-empty">
-        В проекте нет дверей и ящиков.
+        {{ t('animation.empty') }}
       </div>
 
       <template v-else>
@@ -56,14 +57,14 @@ function onSlide(key: string, event: Event) {
             data-testid="openings-open-all"
             @click="anim.setAll(1)"
           >
-            Открыть всё
+            {{ t('animation.openAll') }}
           </button>
           <button
             class="btn btn-secondary btn-sm"
             data-testid="openings-close-all"
             @click="anim.setAll(0)"
           >
-            Закрыть всё
+            {{ t('animation.closeAll') }}
           </button>
         </div>
 

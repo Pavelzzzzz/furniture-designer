@@ -8,6 +8,7 @@ import {
   buildPresentationDocument,
   exportPresentationPdf,
 } from '@/engine/export/presentationPdf'
+import { t } from '@/i18n'
 import { usePricingStore } from '@/stores/pricing'
 import { useProjectStore } from '@/stores/project'
 import { useRenderPrefsStore } from '@/stores/renderPrefs'
@@ -69,26 +70,26 @@ function toggleRuler() {
 function downloadPanorama() {
   const url = canvasRef.value?.panorama()
   if (!url) {
-    uiStore.addToast('error', 'Не удалось получить панораму 360°')
+    uiStore.addToast('error', t('editor.panoramaFailed'))
     return
   }
   downloadUrl(url, 'panorama-360.png')
-  uiStore.addToast('success', 'Панорама 360° сохранена (PNG 2:1)')
+  uiStore.addToast('success', t('editor.panoramaSaved'))
 }
 
 async function downloadVideo() {
   if (busy.value || !canvasRef.value)
     return
   busy.value = true
-  uiStore.addToast('info', 'Идёт запись видеооблёта (5 сек)…')
+  uiStore.addToast('info', t('editor.videoRecording'))
   try {
     const url = await canvasRef.value.recordVideo(5)
     if (!url) {
-      uiStore.addToast('error', 'Запись видео не поддерживается браузером')
+      uiStore.addToast('error', t('editor.videoUnsupported'))
       return
     }
     downloadUrl(url, 'flythrough.webm')
-    uiStore.addToast('success', 'Видеооблёт сохранён (WebM)')
+    uiStore.addToast('success', t('editor.videoSaved'))
   } finally {
     busy.value = false
   }
@@ -107,27 +108,27 @@ async function exportPresentation() {
       screenshots: screenshot ? [screenshot] : [],
     })
     await exportPresentationPdf(doc)
-    uiStore.addToast('success', 'Презентация проекта сохранена (PDF)')
+    uiStore.addToast('success', t('editor.presentationSaved'))
   } catch (e) {
     console.error('Presentation PDF failed:', e)
-    uiStore.addToast('error', 'Ошибка экспорта презентации')
+    uiStore.addToast('error', t('editor.presentationFailed'))
   } finally {
     busy.value = false
   }
 }
 
-const TONE_LABELS: Record<RenderPrefs['toneMapping'], string> = {
-  aces: 'ACES (кинематографичный)',
-  reinhard: 'Reinhard',
-  linear: 'Линейный',
-  none: 'Без тон-маппинга',
-}
+const TONE_LABELS = computed<Record<RenderPrefs['toneMapping'], string>>(() => ({
+  aces: t('editor.toneAces'),
+  reinhard: t('editor.toneReinhard'),
+  linear: t('editor.toneLinear'),
+  none: t('editor.toneNone'),
+}))
 
-const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
-  'auto': 'Авто (DPR)',
-  '1x': '1× (быстро)',
-  '2x': '2× (качество)',
-}
+const RES_LABELS = computed<Record<RenderPrefs['resolution'], string>>(() => ({
+  'auto': t('editor.resAuto'),
+  '1x': t('editor.res1x'),
+  '2x': t('editor.res2x'),
+}))
 </script>
 
 <template>
@@ -143,15 +144,15 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
             data-testid="render-mode-toggle"
             class="render-btn"
             :class="{ active: photoreal }"
-            :title="photoreal ? 'Переключить в схематичный вид' : 'Фотореалистичный рендер'"
+            :title="photoreal ? t('editor.toSolid') : t('editor.toPhotoreal')"
             @click="toggleMode"
           >
-            {{ photoreal ? '🌆 Фотореализм' : '📐 Схема' }}
+            {{ photoreal ? t('editor.photoreal') : t('editor.scheme') }}
           </button>
           <button
             data-testid="render-screenshot"
             class="render-btn"
-            title="Снимок вида в PNG"
+            :title="t('editor.snapshot')"
             @click="downloadScreenshot"
           >
             📷 PNG
@@ -160,24 +161,24 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
             data-testid="render-walk"
             class="render-btn"
             :class="{ active: walkMode }"
-            title="Полёт по помещению: WASD + обзор мышью"
+            :title="t('editor.walkTitle')"
             @click="toggleWalk"
           >
-            🚶 Полёт
+            {{ t('editor.walk') }}
           </button>
           <button
             data-testid="render-ruler"
             class="render-btn"
             :class="{ active: rulerActive }"
-            title="Линейка: два клика по сцене"
+            :title="t('editor.rulerTitle')"
             @click="toggleRuler"
           >
-            📏 Линейка
+            {{ t('editor.ruler') }}
           </button>
           <button
             data-testid="render-panorama"
             class="render-btn"
-            title="Панорама 360° (PNG 2:1)"
+            :title="t('editor.panoramaTitle')"
             @click="downloadPanorama"
           >
             🌐 360°
@@ -186,25 +187,25 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
             data-testid="render-video"
             class="render-btn"
             :disabled="busy"
-            title="Видеооблёт сцены (WebM, 5 сек)"
+            :title="t('editor.videoTitle')"
             @click="downloadVideo"
           >
-            🎬 Видео
+            {{ t('editor.video') }}
           </button>
           <button
             data-testid="render-presentation"
             class="render-btn"
             :disabled="busy"
-            title="Презентация проекта для клиента (PDF)"
+            :title="t('editor.presentationTitle')"
             @click="exportPresentation"
           >
-            📑 Презентация
+            {{ t('editor.presentation') }}
           </button>
           <button
             data-testid="render-settings-toggle"
             class="render-btn"
             :class="{ active: showSettings }"
-            title="Настройки рендера и слоёв"
+            :title="t('editor.renderSettings')"
             @click="showSettings = !showSettings"
           >
             ⚙
@@ -218,7 +219,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
         >
           <button
             class="walk-btn walk-up"
-            aria-label="Вперёд"
+            :aria-label="t('editor.walkForward')"
             @pointerdown.prevent="walkMove(1, 0)"
             @pointerup="stopWalkMove"
             @pointerleave="stopWalkMove"
@@ -228,7 +229,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
           </button>
           <button
             class="walk-btn walk-left"
-            aria-label="Влево"
+            :aria-label="t('editor.walkLeft')"
             @pointerdown.prevent="walkMove(0, -1)"
             @pointerup="stopWalkMove"
             @pointerleave="stopWalkMove"
@@ -238,7 +239,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
           </button>
           <button
             class="walk-btn walk-down"
-            aria-label="Назад"
+            :aria-label="t('editor.walkBack')"
             @pointerdown.prevent="walkMove(-1, 0)"
             @pointerup="stopWalkMove"
             @pointerleave="stopWalkMove"
@@ -248,7 +249,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
           </button>
           <button
             class="walk-btn walk-right"
-            aria-label="Вправо"
+            :aria-label="t('editor.walkRight')"
             @pointerdown.prevent="walkMove(0, 1)"
             @pointerup="stopWalkMove"
             @pointerleave="stopWalkMove"
@@ -258,7 +259,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
           </button>
           <button
             class="walk-btn walk-boost"
-            aria-label="Ускорение"
+            :aria-label="t('editor.walkBoost')"
             @pointerdown.prevent="walkMove(1.8, 0)"
             @pointerup="stopWalkMove"
             @pointerleave="stopWalkMove"
@@ -274,10 +275,10 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
           data-testid="render-settings"
         >
           <div class="settings-title">
-            Рендер и слои
+            {{ t('editor.renderPanel') }}
           </div>
           <label class="settings-row">
-            <span>Тон-маппинг</span>
+            <span>{{ t('editor.toneMapping') }}</span>
             <select
               class="settings-select"
               data-testid="render-tone-mapping"
@@ -290,7 +291,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
             </select>
           </label>
           <label class="settings-row">
-            <span>Разрешение</span>
+            <span>{{ t('editor.resolution') }}</span>
             <select
               class="settings-select"
               data-testid="render-resolution"
@@ -309,7 +310,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
               data-testid="render-bloom"
               @change="renderPrefs.setPref('bloom', ($event.target as HTMLInputElement).checked)"
             >
-            Свечение (Bloom)
+            {{ t('editor.bloom') }}
           </label>
           <label class="settings-check">
             <input
@@ -318,7 +319,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
               data-testid="render-wireframe"
               @change="renderPrefs.setPref('wireframe', ($event.target as HTMLInputElement).checked)"
             >
-            Каркас (wireframe)
+            {{ t('editor.wireframe') }}
           </label>
           <label class="settings-check">
             <input
@@ -326,10 +327,10 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
               :checked="prefs.showGrid"
               @change="renderPrefs.setPref('showGrid', ($event.target as HTMLInputElement).checked)"
             >
-            Сетка пола
+            {{ t('editor.grid') }}
           </label>
           <div class="settings-sep">
-            Слои сцены
+            {{ t('editor.layers') }}
           </div>
           <label class="settings-check">
             <input
@@ -338,7 +339,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
               data-testid="layer-room"
               @change="renderPrefs.setPref('showRoom', ($event.target as HTMLInputElement).checked)"
             >
-            Комната и интерьер
+            {{ t('editor.roomLayer') }}
           </label>
           <label class="settings-check">
             <input
@@ -346,7 +347,7 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
               :checked="prefs.showAppliances"
               @change="renderPrefs.setPref('showAppliances', ($event.target as HTMLInputElement).checked)"
             >
-            Техника
+            {{ t('editor.appliances') }}
           </label>
           <label class="settings-check">
             <input
@@ -355,10 +356,10 @@ const RES_LABELS: Record<RenderPrefs['resolution'], string> = {
               data-testid="layer-decor"
               @change="renderPrefs.setPref('showDecor', ($event.target as HTMLInputElement).checked)"
             >
-            Декор
+            {{ t('editor.decor') }}
           </label>
           <button class="settings-reset" @click="renderPrefs.reset()">
-            Сбросить настройки
+            {{ t('editor.reset') }}
           </button>
         </div>
       </div>
