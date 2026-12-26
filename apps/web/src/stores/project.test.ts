@@ -76,6 +76,22 @@ describe('project store', () => {
     expect(store.project.modules).toHaveLength(0)
   })
 
+  it('updateModule sanitizes module dimensions to integer 10…6000 мм', () => {
+    const store = useProjectStore()
+    const id = store.addModule(baseModule())
+    store.updateModule(id, { dimensions: { width: 5, height: 99999, depth: 599.6 } })
+    expect(store.project.modules[0]!.dimensions).toEqual({ width: 10, height: 6000, depth: 600 })
+  })
+
+  it('generateParts is blocked while module dimensions are invalid', () => {
+    const store = useProjectStore()
+    const id = store.addModule(baseModule({ dimensions: { width: 0, height: 720, depth: 400 } }))
+    expect(store.generateParts()).toBe(0)
+    expect(store.project.parts).toEqual([])
+    store.updateModule(id, { dimensions: { width: 800, height: 720, depth: 400 } })
+    expect(store.generateParts()).toBeGreaterThan(0)
+  })
+
   it('deleteModule removes children recursively', () => {
     const store = useProjectStore()
     const parentId = store.addModule(baseModule())
@@ -97,7 +113,8 @@ describe('project store', () => {
     store.addModule(baseModule())
     const count = store.generateParts()
     expect(count).toBeGreaterThan(0)
-    expect(store.project.parts).toHaveLength(count)
+    // Возвращается количество деталей в штуках (сумма quantity), а не позиций.
+    expect(count).toBe(store.project.parts.reduce((sum, p) => sum + p.quantity, 0))
     // material id resolved from defaults
     expect(store.project.parts[0]!.materialId).toBeTruthy()
   })

@@ -7,13 +7,15 @@ import type { Project } from '@/engine/model/project'
 import type { CurrencyCode } from '@/engine/pricing/currency'
 import type { QuoteResponseDto, QuoteTotals } from '@/engine/pricing/quote'
 import { applianceLabelFromCategory } from '@/engine/appliances/catalog'
-import { formatPrice } from '@/engine/pricing/currency'
+import { countPartPieces } from '@/engine/model/project'
+import { convertAmount, formatPrice } from '@/engine/pricing/currency'
 import {
   addCanvasPageToPdf,
   createCanvasPage,
   drawPageHeader,
   drawWrappedText,
   PDF_MARGIN,
+  pdfDocumentOptions,
   safeFileName,
 } from './pdfHelpers'
 
@@ -136,10 +138,10 @@ export function buildProposalDocument(input: {
       name: m.name,
       dimensions: `${m.dimensions.width}×${m.dimensions.height}×${m.dimensions.depth} мм`,
     })),
-    partsCount: project.parts.length,
+    partsCount: countPartPieces(project.parts),
     sections,
-    bestTotal: totals.best,
-    selectedTotal: totals.selected,
+    bestTotal: toProject(totals.best),
+    selectedTotal: toProject(totals.selected),
     hasQuote: quote !== null,
   }
 }
@@ -214,7 +216,7 @@ export async function exportProposalPdf(doc: ProposalDocument): Promise<void> {
   ctx.fillStyle = '#475569'
   ctx.font = '18px sans-serif'
   ctx.fillText(
-    `Позиций деталей: ${doc.partsCount}${doc.room ? ` · высота помещения ${doc.room.height} мм` : ''}`,
+    `Деталей: ${doc.partsCount} шт${doc.room ? ` · высота помещения ${doc.room.height} мм` : ''}`,
     margin,
     y,
   )

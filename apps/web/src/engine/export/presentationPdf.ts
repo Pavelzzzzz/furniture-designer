@@ -131,7 +131,7 @@ export async function exportPresentationPdf(doc: PresentationDocument): Promise<
   c.fillStyle = '#334155'
   let cy = 1284
   const facts = [
-    `Модулей: ${doc.modules.length} · позиций деталей: ${doc.partsCount}`,
+    `Модулей: ${doc.modules.length} · деталей: ${doc.partsCount} шт`,
     doc.room
       ? `Помещение: ${doc.room.width}×${doc.room.depth}×${doc.room.height} мм · окна: ${doc.room.windows} · двери: ${doc.room.doors}`
       : 'Помещение: не задано',

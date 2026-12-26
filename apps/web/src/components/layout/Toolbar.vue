@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { selectAllHardware } from '@/engine/hardware/selector'
+import { countPartPieces, hasValidModuleDimensions } from '@/engine/model/project'
 import { t } from '@/i18n'
 import { useCloudStore } from '@/stores/cloud'
 import { useKbStore } from '@/stores/kb'
@@ -11,7 +13,14 @@ const cloudStore = useCloudStore()
 const uiStore = useUIStore()
 const kbStore = useKbStore()
 const catalog = kbStore.catalog
-const hardwareCount = computed(() => catalog.hardware().length)
+// Чип фурнитуры — по составу текущего проекта, а не по размеру каталога.
+const hardwareCount = computed(
+  () => selectAllHardware(projectStore.modules, catalog.hardware()).length,
+)
+const partsCount = computed(() => countPartPieces(projectStore.parts))
+const invalidDimensions = computed(
+  () => projectStore.modules.some(m => !hasValidModuleDimensions(m.dimensions)),
+)
 
 async function save() {
   const ok = await cloudStore.saveCurrentProject()
@@ -23,6 +32,10 @@ async function save() {
 }
 
 function generate() {
+  if (invalidDimensions.value) {
+    uiStore.addToast('error', t('toolbar.invalidDimensions'))
+    return
+  }
   const n = projectStore.generateParts()
   uiStore.addToast(
     n > 0 ? 'success' : 'warning',
@@ -34,7 +47,13 @@ function generate() {
 <template>
   <div class="toolbar">
     <div class="toolbar-group">
-      <button class="btn btn-primary btn-sm" @click="generate">
+      <button
+        class="btn btn-primary btn-sm"
+        data-testid="generate-parts-toolbar"
+        :disabled="invalidDimensions"
+        :title="invalidDimensions ? t('toolbar.invalidDimensions') : undefined"
+        @click="generate"
+      >
         {{ t('toolbar.generate') }}
       </button>
       <button class="btn btn-secondary btn-sm" @click="save">
@@ -63,7 +82,7 @@ function generate() {
 
     <div class="toolbar-group toolbar-meta">
       <span class="chip">{{ t('toolbar.modulesCount', { n: projectStore.modules.length }) }}</span>
-      <span class="chip">{{ t('toolbar.partsCount', { n: projectStore.parts.length }) }}</span>
+      <span class="chip">{{ t('toolbar.partsCount', { n: partsCount }) }}</span>
       <span class="chip">{{ t('toolbar.hardwareCount', { n: hardwareCount }) }}</span>
     </div>
 

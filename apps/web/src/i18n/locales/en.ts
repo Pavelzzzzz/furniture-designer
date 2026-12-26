@@ -63,6 +63,7 @@ export default {
     panel: 'Panel',
     calculated: 'Parts calculated: {n}',
     nothingToCalculate: 'No modules to calculate',
+    invalidDimensions: 'Invalid module dimensions: integers 10–6000 mm are allowed',
   },
   app: {
     shareOpened: 'Project opened by link',
@@ -378,6 +379,7 @@ export default {
     sliding: 'Sliding (tracks)',
     deleteModule: 'Delete module',
     selectModule: 'Select a module to edit its properties',
+    dimensionRange: 'Enter an integer from 10 to 6000 mm',
   },
   hardwareView: {
     title: 'Hardware',

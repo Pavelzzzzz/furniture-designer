@@ -16,7 +16,13 @@ import {
   resolveBaseMaterial,
   resolveCountertopMaterial,
 } from '@/engine/materials/countertop'
-import { createEmptyProject, sanitizeProject } from '@/engine/model/project'
+import {
+  countPartPieces,
+  createEmptyProject,
+  hasValidModuleDimensions,
+  sanitizeModuleDimensions,
+  sanitizeProject,
+} from '@/engine/model/project'
 import {
   convertAmount,
   sanitizeCurrency,
@@ -265,7 +271,21 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function updateModule(id: string, updates: Partial<Module>) {
-    if (!updateModuleIn(project.value, id, updates))
+    const current = project.value.modules.find(m => m.id === id)
+    if (!current)
+      return
+    // Габариты — всегда целые мм в пределах 10…6000 (защита раскроя/3D от
+    // некорректного ввода: 0, отрицательных, дробных, огромных значений).
+    const sanitized: Partial<Module> = updates.dimensions
+      ? {
+          ...updates,
+          dimensions: sanitizeModuleDimensions({
+            ...current.dimensions,
+            ...updates.dimensions,
+          }),
+        }
+      : updates
+    if (!updateModuleIn(project.value, id, sanitized))
       return
     project.value.updatedAt = Date.now()
     persist() // cloud autosave is debounced, so drag gestures coalesce there
@@ -338,6 +358,10 @@ export const useProjectStore = defineStore('project', () => {
   }
 
   function generateParts() {
+    // Блокируем расчёт при некорректных габаритах (целые 10…6000 мм):
+    // иначе генератор строит отрицательные/нулевые детали и ломает раскрой.
+    if (project.value.modules.some(m => !hasValidModuleDimensions(m.dimensions)))
+      return 0
     const baseMaterial = resolveBaseMaterial(
       project.value.materials,
       project.value.settings.defaultMaterialId,
@@ -356,7 +380,7 @@ export const useProjectStore = defineStore('project', () => {
     })
     project.value.updatedAt = Date.now()
     persist()
-    return project.value.parts.length
+    return countPartPieces(project.value.parts)
   }
 
   /** Добавить материал в проект; новая столешница сразу становится выбранной. */

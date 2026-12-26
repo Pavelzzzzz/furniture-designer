@@ -23,6 +23,7 @@ import { exportGLB } from '@/engine/export/glb'
 import { exportInstructionPdf } from '@/engine/export/instructionPdf'
 import { buildProposalDocument, exportProposalPdf } from '@/engine/export/proposalPdf'
 import { selectAllHardware } from '@/engine/hardware/selector'
+import { countPartPieces } from '@/engine/model/project'
 import { formatPrice } from '@/engine/pricing/currency'
 import { materialRowKey } from '@/engine/pricing/quote'
 import { t } from '@/i18n'
@@ -42,6 +43,8 @@ function materialName(id: string) {
 }
 
 const parts = computed(() => projectStore.parts)
+// Единая метрика «деталей» — штуки (сумма quantity), как в раскрое.
+const partPieces = computed(() => countPartPieces(parts.value))
 // Каталог фурнитуры — из базы знаний (backend), не из проекта.
 const hardwareList = computed(() =>
   selectAllHardware(projectStore.modules, catalog.hardware()),
@@ -484,7 +487,7 @@ async function exportInstruction() {
             {{ t('exportView.statParts') }}
           </div>
           <div class="prop-value">
-            {{ parts.length }}
+            {{ partPieces }}
           </div>
         </div>
         <div>

@@ -12,6 +12,7 @@ import {
   generateGcode,
   simulateGcode,
 } from '@/engine/export/gcode'
+import { countPartPieces } from '@/engine/model/project'
 import { nestParts } from '@/engine/nesting'
 import { getAlgorithmInfo, NESTING_ALGORITHMS, type NestingAlgorithm } from '@/engine/nesting/algorithms'
 import { partDrawingSvg } from '@/engine/viz/drawings'
@@ -90,9 +91,7 @@ const materialGroups = computed<MaterialGroup[]>(() => {
   return groups
 })
 
-const totalParts = computed(() => {
-  return projectStore.parts.reduce((sum, p) => sum + p.quantity, 0)
-})
+const totalParts = computed(() => countPartPieces(projectStore.parts))
 
 const totalSheets = computed(() => {
   return materialGroups.value.reduce((sum, g) => sum + g.result.totalSheets, 0)

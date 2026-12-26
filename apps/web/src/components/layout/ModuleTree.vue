@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { modulePreset } from '@/engine/cabinet/presets'
+import { hasValidModuleDimensions } from '@/engine/model/project'
 import { t } from '@/i18n'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
@@ -8,6 +10,9 @@ import { useUIStore } from '@/stores/ui'
 const projectStore = useProjectStore()
 const kbStore = useKbStore()
 const catalog = kbStore.catalog
+const invalidDimensions = computed(
+  () => projectStore.modules.some(m => !hasValidModuleDimensions(m.dimensions)),
+)
 
 function presetIcon(type: string): string {
   return (catalog.presetFor(type) ?? modulePreset(type)).icon
@@ -89,6 +94,8 @@ function onTreeClick(id: string, e: MouseEvent) {
       <button
         class="btn btn-primary btn-sm w-full"
         data-testid="generate-parts"
+        :disabled="invalidDimensions"
+        :title="invalidDimensions ? t('toolbar.invalidDimensions') : undefined"
         @click="projectStore.generateParts()"
       >
         {{ t('tree.calculate') }}

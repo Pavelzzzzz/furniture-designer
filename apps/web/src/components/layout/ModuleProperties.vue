@@ -37,18 +37,99 @@ const applianceInfo = computed(() => {
   const brand = typeof p.brand === 'string' ? p.brand : ''
   const modelCode = typeof p.modelCode === 'string' ? p.modelCode : ''
   const price = typeof p.price === 'number' ? p.price : 0
+  const priceCurrency = typeof p.currency === 'string' && isCurrencyCode(p.currency)
+    ? p.currency
+    : 'BYN'
   return {
     category: category ? t(`appliancePanel.categorySingular.${category}`) : applianceCategoryMeta(category).singular,
     brand,
     modelCode,
-    price,
+    price: projectStore.convertPrice(price, priceCurrency),
   }
 })
 
-function updateDim(field: 'width' | 'height' | 'depth', value: number) {
-  if (currentModule.value) {
-    projectStore.updateModule(currentModule.value.id, {
-      dimensions: { ...currentModule.value.dimensions, [field]: value },
+type DimField = 'width' | 'height' | 'depth'
+const DIM_FIELDS: DimField[] = ['width', 'height', 'depth']
+
+/**
+ * Локальные черновики полей габаритов. Без них любая перерисовка панели
+ * (появление ошибки) возвращала бы в input значение из модели и стирала
+ * набираемое число.
+ */
+const dimDrafts = ref<Record<DimField, string>>({
+  width: '',
+  height: '',
+  depth: '',
+})
+
+/** Поля габаритов с недопустимым черновиком (целые 10…6000 мм). */
+const dimErrors = ref<Record<DimField, boolean>>({
+  width: false,
+  height: false,
+  depth: false,
+})
+
+function syncDims() {
+  const mod = currentModule.value
+  dimErrors.value = { width: false, height: false, depth: false }
+  if (!mod) {
+    dimDrafts.value = { width: '', height: '', depth: '' }
+    return
+  }
+  dimDrafts.value = {
+    width: String(mod.dimensions.width),
+    height: String(mod.dimensions.height),
+    depth: String(mod.dimensions.depth),
+  }
+}
+
+watch(() => projectStore.currentModuleId, syncDims, { immediate: true })
+
+// Внешние изменения габаритов (undo/redo, загрузка) подтягиваем в черновики,
+// не затирая поле с незавершённым некорректным вводом.
+watch(
+  () => currentModule.value?.dimensions,
+  (dims) => {
+    if (!dims)
+      return
+    for (const field of DIM_FIELDS) {
+      if (!dimErrors.value[field] && dimDrafts.value[field] !== String(dims[field]))
+        dimDrafts.value[field] = String(dims[field])
+    }
+  },
+)
+
+function updateDim(field: DimField, e: Event) {
+  const mod = currentModule.value
+  if (!mod)
+    return
+  const rawValue = (e.target as HTMLInputElement).value
+  dimDrafts.value = { ...dimDrafts.value, [field]: rawValue }
+  const raw = rawValue.trim()
+  const value = Number(raw)
+  if (raw === '' || !isValidModuleDimension(value)) {
+    // Некорректный черновик не пишем в модель; на blur/Enter значение
+    // приводится к допустимому в commitDim.
+    dimErrors.value = { ...dimErrors.value, [field]: true }
+    return
+  }
+  dimErrors.value = { ...dimErrors.value, [field]: false }
+  projectStore.updateModule(mod.id, {
+    dimensions: { ...mod.dimensions, [field]: value },
+  })
+}
+
+/** Привести значение к целым мм 10…6000 (округление и ограничение). */
+function commitDim(field: DimField) {
+  const mod = currentModule.value
+  if (!mod)
+    return
+  const value = sanitizeModuleDimension(Number(dimDrafts.value[field]))
+  dimDrafts.value = { ...dimDrafts.value, [field]: String(value) }
+  dimErrors.value = { ...dimErrors.value, [field]: false }
+  if (mod.dimensions[field] !== value) {
+    projectStore.updateModule(mod.id, {
+      dimensions: { ...mod.dimensions, [field]: value },
     })
   }
 }
@@ -128,12 +209,18 @@ function snapToWall(wall: WallSide) {
           <input
             class="form-input"
             type="number"
-            :value="currentModule.dimensions.width"
+            :min="MODULE_DIMENSION_LIMITS.min"
+            :max="MODULE_DIMENSION_LIMITS.max"
+            step="1"
+            :value="dimDrafts.width"
             data-testid="prop-width"
-            @input="
-              (e) => updateDim('width', +(e.target as HTMLInputElement).value)
-            "
+            :aria-invalid="dimErrors.width || undefined"
+            @input="(e) => updateDim('width', e)"
+            @change="commitDim('width')"
           >
+          <p v-if="dimErrors.width" class="text-xs dim-error" data-testid="prop-width-error">
+            {{ t('properties.dimensionRange') }}
+          </p>
         </div>
 
         <div class="form-group">
@@ -141,12 +228,18 @@ function snapToWall(wall: WallSide) {
           <input
             class="form-input"
             type="number"
-            :value="currentModule.dimensions.height"
+            :min="MODULE_DIMENSION_LIMITS.min"
+            :max="MODULE_DIMENSION_LIMITS.max"
+            step="1"
+            :value="dimDrafts.height"
             data-testid="prop-height"
-            @input="
-              (e) => updateDim('height', +(e.target as HTMLInputElement).value)
-            "
+            :aria-invalid="dimErrors.height || undefined"
+            @input="(e) => updateDim('height', e)"
+            @change="commitDim('height')"
           >
+          <p v-if="dimErrors.height" class="text-xs dim-error" data-testid="prop-height-error">
+            {{ t('properties.dimensionRange') }}
+          </p>
         </div>
 
         <div class="form-group">
@@ -154,12 +247,18 @@ function snapToWall(wall: WallSide) {
           <input
             class="form-input"
             type="number"
-            :value="currentModule.dimensions.depth"
+            :min="MODULE_DIMENSION_LIMITS.min"
+            :max="MODULE_DIMENSION_LIMITS.max"
+            step="1"
+            :value="dimDrafts.depth"
             data-testid="prop-depth"
-            @input="
-              (e) => updateDim('depth', +(e.target as HTMLInputElement).value)
-            "
+            :aria-invalid="dimErrors.depth || undefined"
+            @input="(e) => updateDim('depth', e)"
+            @change="commitDim('depth')"
           >
+          <p v-if="dimErrors.depth" class="text-xs dim-error" data-testid="prop-depth-error">
+            {{ t('properties.dimensionRange') }}
+          </p>
         </div>
 
         <div class="form-group">
@@ -318,5 +417,11 @@ function snapToWall(wall: WallSide) {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
+}
+
+.dim-error {
+  color: var(--color-danger-text);
+  margin-top: 4px;
+  line-height: 1.3;
 }
 </style>

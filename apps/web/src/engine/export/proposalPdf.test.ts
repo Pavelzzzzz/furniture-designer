@@ -70,7 +70,7 @@ describe('buildProposalDocument', () => {
     expect(doc.modules).toHaveLength(1)
     expect(doc.modules[0]!.dimensions).toBe('600×850×600 мм')
     expect(doc.room).toEqual({ width: 5000, depth: 4000, height: 2700 })
-    expect(doc.partsCount).toBe(1)
+    expect(doc.partsCount).toBe(2)
     expect(doc.sections.map(s => s.title)).toEqual([
       'Материалы',
       'Фурнитура и техника',
