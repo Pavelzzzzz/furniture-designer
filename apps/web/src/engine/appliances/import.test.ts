@@ -5,6 +5,7 @@ import {
   detectStoreId,
   dimensionsFromHtmlTable,
   extractJsonLdBlocks,
+  findProductGroupNode,
   findProductNode,
   ImportError,
   inferCategory,
@@ -14,6 +15,7 @@ import {
   parseImportedAppliance,
   parseJsonLdBlocks,
   parsePriceValue,
+  pickVariantForUrl,
   slugFromUrl,
 } from './import'
 
@@ -81,6 +83,37 @@ const TWELVEVEK_HTML = `<!DOCTYPE html><html><head>
 
 const FIVEELEMENT_URL = 'https://5element.by/products/483961-holodilnik-atlant-hm-4624-101'
 const TWELVEVEK_URL = 'https://www.21vek.by/refrigerators/atlant_282280.html'
+
+/**
+ * 5element.by: реальный layout — ProductGroup (без цены/габаритов/sku)
+ * с единственным вариантом в `hasVariant`, который может быть ДРУГОЙ
+ * моделью, чем в URL. Габариты варианта неполные (только Высота),
+ * полные — в HTML-таблице характеристик.
+ */
+const FIVEELEMENT_GROUP_HTML = `<!DOCTYPE html><html><head>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ProductGroup",
+  "name": "Холодильник ATLANT ХМ-4624-101",
+  "brand": { "@type": "Brand", "name": "Atlant" },
+  "productGroupID": "b7c64b69-6d3c-11ec-bb91-005056012465",
+  "hasVariant": [
+    {
+      "@type": "Product",
+      "name": "Холодильник ATLANT ХМ-4624-181",
+      "brand": { "@type": "Brand", "name": "Atlant" },
+      "additionalProperty": [{ "name": "Высота", "value": "196.8 см" }],
+      "offers": { "@type": "Offer", "price": "1578.00", "priceCurrency": "BYN" }
+    }
+  ]
+}
+</script>
+</head><body><table>
+<tr><td>Ширина</td><td>59.5 см</td></tr>
+<tr><td>Высота</td><td>196.8 см</td></tr>
+<tr><td>Глубина</td><td>62.9 см</td></tr>
+</table></body></html>`
 
 describe('detectStoreId', () => {
   it('maps whitelisted hosts to store ids', () => {
@@ -305,5 +338,89 @@ describe('parseImportedAppliance', () => {
     expect(model.id.startsWith('import:')).toBe(true)
     // Реестр импорта ещё пуст в этом файле — модель видна только после регистрации.
     expect(applianceById(model.id)).toBeUndefined()
+  })
+})
+
+describe('findProductGroupNode', () => {
+  it('finds ProductGroup in a top-level block', () => {
+    const nodes = parseJsonLdBlocks(extractJsonLdBlocks(FIVEELEMENT_GROUP_HTML))
+    const group = findProductGroupNode(nodes)
+    expect(group?.name).toBe('Холодильник ATLANT ХМ-4624-101')
+  })
+
+  it('returns undefined when there is no ProductGroup', () => {
+    const nodes = parseJsonLdBlocks(extractJsonLdBlocks(FIVEELEMENT_HTML))
+    expect(findProductGroupNode(nodes)).toBeUndefined()
+  })
+})
+
+describe('pickVariantForUrl', () => {
+  const nodes = parseJsonLdBlocks(extractJsonLdBlocks(FIVEELEMENT_GROUP_HTML))
+  const group = findProductGroupNode(nodes)!
+
+  it('rejects a variant of another model than the URL (mismatch case)', () => {
+    // Вариант «...-181» не соответствует модели «...-101» из URL:
+    // общих цифровых последовательностей ≥5 цифр нет.
+    expect(pickVariantForUrl(group, FIVEELEMENT_URL)).toBeUndefined()
+  })
+
+  it('does not match on short digit runs (<5 digits)', () => {
+    // И в URL, и в варианте есть «4624» (4 цифры) — совпадения нет,
+    // порог ≥5 цифр отсекает ложное срабатывание.
+    const variant = { '@type': 'Product', 'name': 'Холодильник ATLANT ХМ-4624-181' }
+    expect(pickVariantForUrl({ hasVariant: [variant] }, FIVEELEMENT_URL)).toBeUndefined()
+  })
+
+  it('matches a variant whose model digits appear in the URL', () => {
+    const variant = { '@type': 'Product', 'name': 'Холодильник ATLANT', 'sku': '483961' }
+    expect(pickVariantForUrl({ hasVariant: [variant] }, FIVEELEMENT_URL)).toBe(variant)
+  })
+
+  it('handles a single (non-array) hasVariant and skips junk entries', () => {
+    const variant = { '@type': 'Product', 'name': 'X', 'sku': '12345678' }
+    expect(pickVariantForUrl({ hasVariant: variant }, 'https://5element.by/products/12345678-x'))
+      .toBe(variant)
+    expect(pickVariantForUrl({ hasVariant: [null, 42, variant] }, 'https://5element.by/products/12345678-x'))
+      .toBe(variant)
+    expect(pickVariantForUrl({}, FIVEELEMENT_URL)).toBeUndefined()
+  })
+})
+
+describe('parseImportedAppliance (ProductGroup, 5element layout)', () => {
+  it('uses the group as identity and hides offers of a foreign variant', () => {
+    const model = parseImportedAppliance(FIVEELEMENT_GROUP_HTML, FIVEELEMENT_URL)
+    // Идентичность — группа: её name совпадает с запрошенной моделью из URL.
+    expect(model.name).toBe('Холодильник ATLANT ХМ-4624-101')
+    expect(model.brand).toBe('Atlant')
+    // У группы нет sku → id из слага URL.
+    expect(model.id).toBe('import:5element:483961-holodilnik-atlant-hm-4624-101')
+    expect(model.model).toBe('483961-holodilnik-atlant-hm-4624-101')
+    expect(model.category).toBe('fridge')
+    // Вариант — другая модель: чужую цену не выдаём.
+    expect(model.offers).toEqual([])
+    expect(model.features).toEqual([])
+    expect(model.energyClass).toBeUndefined()
+  })
+
+  it('fills dimensions per key: variant additionalProperty + HTML table', () => {
+    const model = parseImportedAppliance(FIVEELEMENT_GROUP_HTML, FIVEELEMENT_URL)
+    // Высота есть в additionalProperty варианта, ширина/глубина — в таблице.
+    expect(model.dimensions).toEqual({ width: 595, height: 1968, depth: 629 })
+  })
+
+  it('uses variant offers and specs when the variant matches the URL model', () => {
+    const html = FIVEELEMENT_GROUP_HTML.replace(
+      'Холодильник ATLANT ХМ-4624-181',
+      'Холодильник ATLANT ХМ-4624-101,sku 483961',
+    )
+    const model = parseImportedAppliance(html, FIVEELEMENT_URL)
+    expect(model.offers).toHaveLength(1)
+    expect(model.offers[0]).toMatchObject({
+      storeId: '5element',
+      price: 1578,
+      currency: 'BYN',
+      url: FIVEELEMENT_URL,
+    })
+    expect(model.features).toEqual(['Импорт: 5element.by'])
   })
 })

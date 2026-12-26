@@ -24,6 +24,7 @@ const URL_5ELEMENT = 'https://5element.by/products/483961-holodilnik-atlant-hm-4
 const URL_21VEK = 'https://www.21vek.by/ovens/gorenje_b822ss03_301234.html'
 const URL_NO_PRODUCT = 'https://5element.by/products/000000-ne nayden'
 const URL_UNSUPPORTED = 'https://example.com/product/1'
+const URL_5ELEMENT_GROUP = 'https://5element.by/products/555555-holodilnik-atlant-hm-4624-101'
 
 /** 5element.by: один ld+json Product, brand — объект, цена — строка. */
 const FIVEELEMENT_HTML = `<!DOCTYPE html><html><head>
@@ -88,10 +89,40 @@ const VEK_HTML = `<!DOCTYPE html><html><head>
 const NO_PRODUCT_HTML = `<!DOCTYPE html><html><head><title>Магазин</title></head>
 <body><h1>Товар не найден</h1></body></html>`
 
+/**
+ * 5element.by: реальный layout ProductGroup — у группы нет цены и sku,
+ * в hasVariant лежит ДРУГАЯ модель (…-181), габариты — в HTML-таблице.
+ */
+const FIVEELEMENT_GROUP_HTML = `<!DOCTYPE html><html><head>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ProductGroup",
+  "name": "Холодильник ATLANT ХМ-4624-101",
+  "brand": { "@type": "Brand", "name": "Atlant" },
+  "productGroupID": "b7c64b69-6d3c-11ec-bb91-005056012465",
+  "hasVariant": [
+    {
+      "@type": "Product",
+      "name": "Холодильник ATLANT ХМ-4624-181",
+      "brand": { "@type": "Brand", "name": "Atlant" },
+      "additionalProperty": [{ "name": "Высота", "value": "196.8 см" }],
+      "offers": { "@type": "Offer", "price": "1578.00", "priceCurrency": "BYN" }
+    }
+  ]
+}
+</script>
+</head><body><table>
+<tr><td>Ширина</td><td>59.5 см</td></tr>
+<tr><td>Высота</td><td>196.8 см</td></tr>
+<tr><td>Глубина</td><td>62.9 см</td></tr>
+</table></body></html>`
+
 const FIXTURES: Record<string, string> = {
   [URL_5ELEMENT]: FIVEELEMENT_HTML,
   [URL_21VEK]: VEK_HTML,
   [URL_NO_PRODUCT]: NO_PRODUCT_HTML,
+  [URL_5ELEMENT_GROUP]: FIVEELEMENT_GROUP_HTML,
 }
 
 /** Мок бэкенд-прокси импорта: HTML зависит от URL в теле запроса. */
@@ -243,6 +274,39 @@ test('импорт с 21vek.by и негативные сценарии: нет 
   await page.getByTestId('import-url-input').fill(URL_UNSUPPORTED)
   await page.getByTestId('import-url-btn').click()
   await expect(page.getByTestId('import-error')).toContainText('5element.by и 21vek.by')
+
+  // Ошибка очищается, как только пользователь правит ссылку.
+  await page.getByTestId('import-url-input').fill(`${URL_UNSUPPORTED}/2`)
+  await expect(page.getByTestId('import-error')).toHaveCount(0)
+
+  expect(pageErrors, pageErrors.join('\n')).toEqual([])
+})
+
+test('импорт с 5element.by (ProductGroup): модель из группы, чужой вариант не даёт цену', async ({ page }) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', err => pageErrors.push(String(err)))
+
+  await mockImportApi(page)
+  await newProject(page)
+  await page.getByTestId('sidebar-tab-appliances').click()
+
+  await page.getByTestId('import-url-input').fill(URL_5ELEMENT_GROUP)
+  await page.getByTestId('import-url-btn').click()
+
+  // У группы нет sku → id из слага URL.
+  const modelId = 'import:5element:555555-holodilnik-atlant-hm-4624-101'
+  await expect(page.getByTestId(`appliance-imported-badge-${modelId}`)).toBeVisible()
+  await expect(page.getByTestId('appliance-count')).toContainText(`${IMPORTED_COUNT} из ${IMPORTED_COUNT}`)
+
+  const card = page.getByTestId(`appliance-card-${modelId}`)
+  // Идентичность — группа (запрошенная модель), а не вариант «…-181».
+  await expect(card).toContainText('Холодильник ATLANT ХМ-4624-101')
+  await expect(card).not.toContainText('4624-181')
+  // Габариты: высота из additionalProperty варианта, ширина/глубина из таблицы.
+  await expect(card).toContainText('595×1968×629 мм')
+  // Чужой вариант не даёт ни цены, ни фич: карточка честно без предложений.
+  await expect(card.locator('.offer-row')).toHaveCount(0)
+  await expect(card).toContainText('Цена магазина недоступна')
 
   expect(pageErrors, pageErrors.join('\n')).toEqual([])
 })

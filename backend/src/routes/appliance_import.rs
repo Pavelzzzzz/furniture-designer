@@ -28,8 +28,44 @@ pub const ALLOWED_IMPORT_HOSTS: &[&str] =
 const MAX_HTML_BYTES: usize = 4 * 1024 * 1024;
 const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_REDIRECTS: usize = 5;
+/// Количество попыток при временных ошибках (429/5xx/сеть): антибот
+/// магазинов иногда отвечает 429/503 при первом заходе без куки.
+const MAX_ATTEMPTS: usize = 3;
+/// Базовая пауза перед повтором; растёт вдвое с каждой следующей попыткой.
+const RETRY_BASE_DELAY: Duration = Duration::from_millis(300);
+/// Потолок ожидания по заголовку Retry-After (защита от зависания запроса).
+const RETRY_AFTER_CAP: Duration = Duration::from_secs(3);
 const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 \
     (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+/// Временная ошибка попытки: запрос можно повторить.
+struct RetryableError {
+    message: String,
+    retry_after: Option<Duration>,
+}
+
+enum FetchAttemptError {
+    Retryable(RetryableError),
+    Fatal(String),
+}
+
+impl FetchAttemptError {
+    fn retryable(message: impl Into<String>) -> Self {
+        Self::Retryable(RetryableError {
+            message: message.into(),
+            retry_after: None,
+        })
+    }
+}
+
+impl RetryableError {
+    fn new(message: impl Into<String>, retry_after: Option<Duration>) -> Self {
+        Self {
+            message: message.into(),
+            retry_after,
+        }
+    }
+}
 
 #[derive(Debug, Deserialize)]
 pub struct ImportPageRequest {
@@ -81,40 +117,79 @@ async fn fetch_page(url: reqwest::Url) -> Result<ImportPageResponse, String> {
         .timeout(FETCH_TIMEOUT)
         .redirect(reqwest::redirect::Policy::limited(MAX_REDIRECTS))
         .user_agent(USER_AGENT)
+        // Магазины (21vek.by) выставляют антибот-куки и проверяют их на
+        // редиректах и повторных запросах — храним cookie между попытками.
+        .cookie_store(true)
         .build()
         .map_err(|e| format!("Не удалось создать HTTP-клиент: {e}"))?;
 
+    let mut attempt = 1;
+    loop {
+        match fetch_page_once(&client, &url).await {
+            Ok(page) => return Ok(page),
+            Err(FetchAttemptError::Fatal(message)) => return Err(message),
+            Err(FetchAttemptError::Retryable(err)) if attempt >= MAX_ATTEMPTS => {
+                return Err(err.message);
+            }
+            Err(FetchAttemptError::Retryable(err)) => {
+                let delay = retry_delay(attempt, err.retry_after);
+                tracing::warn!(
+                    attempt,
+                    delay_ms = delay.as_millis() as u64,
+                    error = %err.message,
+                    "Повторная загрузка страницы магазина"
+                );
+                tokio::time::sleep(delay).await;
+                attempt += 1;
+            }
+        }
+    }
+}
+
+async fn fetch_page_once(
+    client: &reqwest::Client,
+    url: &reqwest::Url,
+) -> Result<ImportPageResponse, FetchAttemptError> {
     let mut res = client
-        .get(url)
+        .get(url.clone())
         .header(reqwest::header::ACCEPT, "text/html,application/xhtml+xml")
         .header(reqwest::header::ACCEPT_LANGUAGE, "ru,be;q=0.8,en;q=0.5")
         .send()
         .await
-        .map_err(|e| format!("Не удалось загрузить страницу магазина: {e}"))?;
+        .map_err(|e| {
+            FetchAttemptError::retryable(format!("Не удалось загрузить страницу магазина: {e}"))
+        })?;
 
-    if !res.status().is_success() {
-        return Err(format!(
-            "Магазин ответил статусом {}",
-            res.status().as_u16()
-        ));
+    let status = res.status();
+    if !status.is_success() {
+        let message = format!("Магазин ответил статусом {}", status.as_u16());
+        if should_retry_status(status) {
+            return Err(FetchAttemptError::Retryable(RetryableError::new(
+                message,
+                parse_retry_after(res.headers()),
+            )));
+        }
+        return Err(FetchAttemptError::Fatal(message));
     }
     // После редиректов хост тоже должен остаться в белом списке.
     let final_url = res.url().to_string();
-    validate_import_url(&final_url)?;
+    validate_import_url(&final_url).map_err(FetchAttemptError::Fatal)?;
     if let Some(len) = res.content_length() {
         if len as usize > MAX_HTML_BYTES {
-            return Err("Страница товара слишком большая".into());
+            return Err(FetchAttemptError::Fatal(
+                "Страница товара слишком большая".into(),
+            ));
         }
     }
 
     let mut bytes: Vec<u8> = Vec::new();
-    while let Some(chunk) = res
-        .chunk()
-        .await
-        .map_err(|e| format!("Не удалось прочитать ответ магазина: {e}"))?
-    {
+    while let Some(chunk) = res.chunk().await.map_err(|e| {
+        FetchAttemptError::retryable(format!("Не удалось прочитать ответ магазина: {e}"))
+    })? {
         if bytes.len() + chunk.len() > MAX_HTML_BYTES {
-            return Err("Страница товара слишком большая".into());
+            return Err(FetchAttemptError::Fatal(
+                "Страница товара слишком большая".into(),
+            ));
         }
         bytes.extend_from_slice(&chunk);
     }
@@ -123,6 +198,31 @@ async fn fetch_page(url: reqwest::Url) -> Result<ImportPageResponse, String> {
         url: final_url,
         html: String::from_utf8_lossy(&bytes).into_owned(),
     })
+}
+
+/// Временные статусы, при которых магазин/антибот просит повторить запрос.
+fn should_retry_status(status: reqwest::StatusCode) -> bool {
+    status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
+}
+
+/// Задержка перед повтором: Retry-After (в секундах, с потолком) или
+/// экспоненциальный бэкофф от RETRY_BASE_DELAY.
+fn retry_delay(attempt: usize, retry_after: Option<Duration>) -> Duration {
+    if let Some(after) = retry_after {
+        return after.min(RETRY_AFTER_CAP);
+    }
+    let exp = attempt.saturating_sub(1).min(4) as u32;
+    RETRY_BASE_DELAY * (1u32 << exp)
+}
+
+/// Retry-After в формате числа секунд (HTTP-date намеренно не парсим —
+/// для магазинов достаточно секундной формы, остальное — через бэкофф).
+fn parse_retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
+    headers
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(Duration::from_secs)
 }
 
 #[cfg(test)]
@@ -181,5 +281,47 @@ mod tests {
         ] {
             assert!(validate_import_url(raw).is_err(), "{raw:?} must fail");
         }
+    }
+
+    #[test]
+    fn retries_only_transient_statuses() {
+        assert!(should_retry_status(reqwest::StatusCode::TOO_MANY_REQUESTS));
+        assert!(should_retry_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR));
+        assert!(should_retry_status(reqwest::StatusCode::BAD_GATEWAY));
+        assert!(should_retry_status(reqwest::StatusCode::SERVICE_UNAVAILABLE));
+        assert!(!should_retry_status(reqwest::StatusCode::FORBIDDEN));
+        assert!(!should_retry_status(reqwest::StatusCode::NOT_FOUND));
+        assert!(!should_retry_status(reqwest::StatusCode::OK));
+    }
+
+    #[test]
+    fn backs_off_exponentially_without_retry_after() {
+        assert_eq!(retry_delay(1, None), Duration::from_millis(300));
+        assert_eq!(retry_delay(2, None), Duration::from_millis(600));
+        assert_eq!(retry_delay(3, None), Duration::from_millis(1200));
+        assert_eq!(retry_delay(10, None), Duration::from_millis(4800));
+    }
+
+    #[test]
+    fn honours_retry_after_with_a_cap() {
+        assert_eq!(
+            retry_delay(1, Some(Duration::from_secs(2))),
+            Duration::from_secs(2)
+        );
+        assert_eq!(
+            retry_delay(1, Some(Duration::from_secs(60))),
+            RETRY_AFTER_CAP
+        );
+    }
+
+    #[test]
+    fn parses_numeric_retry_after_header() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(reqwest::header::RETRY_AFTER, "5".parse().unwrap());
+        assert_eq!(parse_retry_after(&headers), Some(Duration::from_secs(5)));
+
+        headers.insert(reqwest::header::RETRY_AFTER, "oops".parse().unwrap());
+        assert_eq!(parse_retry_after(&headers), None);
+        assert_eq!(parse_retry_after(&reqwest::header::HeaderMap::new()), None);
     }
 }
