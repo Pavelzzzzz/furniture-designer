@@ -286,9 +286,13 @@ mod tests {
     #[test]
     fn retries_only_transient_statuses() {
         assert!(should_retry_status(reqwest::StatusCode::TOO_MANY_REQUESTS));
-        assert!(should_retry_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR));
+        assert!(should_retry_status(
+            reqwest::StatusCode::INTERNAL_SERVER_ERROR
+        ));
         assert!(should_retry_status(reqwest::StatusCode::BAD_GATEWAY));
-        assert!(should_retry_status(reqwest::StatusCode::SERVICE_UNAVAILABLE));
+        assert!(should_retry_status(
+            reqwest::StatusCode::SERVICE_UNAVAILABLE
+        ));
         assert!(!should_retry_status(reqwest::StatusCode::FORBIDDEN));
         assert!(!should_retry_status(reqwest::StatusCode::NOT_FOUND));
         assert!(!should_retry_status(reqwest::StatusCode::OK));
