@@ -16,6 +16,7 @@ import {
   drawSvgInBox,
   drawWrappedText,
   PDF_MARGIN,
+  pdfDocumentOptions,
   safeFileName,
 } from './pdfHelpers'
 import { buildProposalDocument, type ProposalSection } from './proposalPdf'
@@ -89,7 +90,7 @@ export function buildPresentationDocument(input: {
 /** Собрать и скачать PDF-презентацию проекта. */
 export async function exportPresentationPdf(doc: PresentationDocument): Promise<void> {
   const { jsPDF: JsPdf } = await import('jspdf')
-  const pdf = new JsPdf({ unit: 'mm', format: 'a4' })
+  const pdf = new JsPdf(pdfDocumentOptions())
   const margin = PDF_MARGIN
   const contentW = 1240 - margin * 2
 

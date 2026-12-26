@@ -1,11 +1,26 @@
 /**
- * Общие помощники для PDF-документов клиенту (презентация, КП, чертежи):
- * страница A4 растрируется через canvas (кириллица шрифтами браузера),
- * затем добавляется в jsPDF как PNG.
+ * Общие помощники для PDF-документов клиенту (презентация, КП, чертежи,
+ * инструкция): страница A4 растрируется через canvas (кириллица шрифтами
+ * браузера), затем сжимается в JPEG 0.82 и добавляется в jsPDF.
  */
 
 export const A4_PAGE = { width: 1240, height: 1754 } as const
 export const PDF_MARGIN = 64
+/** Качество JPEG для растровых страниц PDF: баланс читаемости и размера. */
+export const PDF_JPEG_QUALITY = 0.82
+
+/** Опции конструктора jsPDF: A4, мм и сжатие потоков (`compress: true`). */
+export function pdfDocumentOptions() {
+  return { unit: 'mm' as const, format: 'a4' as const, compress: true }
+}
+
+/** canvas → data URL JPEG с заданным качеством (по умолчанию 0.82). */
+export function canvasToJpegDataUrl(
+  canvas: Pick<HTMLCanvasElement, 'toDataURL'>,
+  quality = PDF_JPEG_QUALITY,
+): string {
+  return canvas.toDataURL('image/jpeg', quality)
+}
 
 export interface CanvasPage {
   canvas: HTMLCanvasElement
@@ -28,9 +43,10 @@ export function createCanvasPage(width = A4_PAGE.width, height = A4_PAGE.height)
 }
 
 export async function canvasPageToBlob(page: CanvasPage): Promise<Blob> {
-  const blob = await new Promise<Blob | null>(resolve => page.canvas.toBlob(resolve, 'image/png'))
+  const blob = await new Promise<Blob | null>(resolve =>
+    page.canvas.toBlob(resolve, 'image/jpeg', PDF_JPEG_QUALITY))
   if (!blob)
-    throw new Error('PNG encoding failed')
+    throw new Error('JPEG encoding failed')
   return blob
 }
 
@@ -160,11 +176,11 @@ export function safeFileName(name: string, prefix: string, ext: string): string 
   return `${prefix}-${clean}.${ext}`
 }
 
-/** Добавить canvas-страницу (PNG) в jsPDF на всю A4. */
+/** Добавить canvas-страницу (JPEG 0.82) в jsPDF на всю A4. */
 export async function addCanvasPageToPdf(
   pdf: { addImage: (data: string, format: string, x: number, y: number, w: number, h: number) => unknown },
   page: CanvasPage,
 ): Promise<void> {
-  const dataUrl = await blobToDataUrl(await canvasPageToBlob(page))
-  pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297)
+  const dataUrl = canvasToJpegDataUrl(page.canvas)
+  pdf.addImage(dataUrl, 'JPEG', 0, 0, 210, 297)
 }

@@ -178,7 +178,7 @@ function drawSummaryCard(
 /** Собрать и скачать PDF коммерческого предложения. */
 export async function exportProposalPdf(doc: ProposalDocument): Promise<void> {
   const { jsPDF: JsPdf } = await import('jspdf')
-  const pdf = new JsPdf({ unit: 'mm', format: 'a4' })
+  const pdf = new JsPdf(pdfDocumentOptions())
   const margin = PDF_MARGIN
   const contentW = 1240 - margin * 2
 

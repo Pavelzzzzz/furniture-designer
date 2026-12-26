@@ -1,5 +1,6 @@
 import type { Module } from '@/engine/model/project'
 import { assemblySvg } from '../assembly'
+import { addCanvasPageToPdf, type CanvasPage, createCanvasPage, pdfDocumentOptions } from './pdfHelpers'
 
 /**
  * Инструкция сборки проекта: по странице на модуль с разнесённой схемой.
@@ -32,14 +33,10 @@ function loadImage(svg: string): Promise<HTMLImageElement> {
   return loaded.then(() => img)
 }
 
-/** Страница инструкции как PNG-canvas: заголовок + схема (кириллица из шрифтов браузера). */
-async function renderPage(page: InstructionPage, projectName: string): Promise<Blob> {
-  const canvas = document.createElement('canvas')
-  canvas.width = PAGE_W
-  canvas.height = PAGE_H
-  const ctx = canvas.getContext('2d')
-  if (!ctx)
-    throw new Error('Canvas 2D unavailable')
+/** Страница инструкции как canvas: заголовок + схема (кириллица из шрифтов браузера). */
+async function renderPage(page: InstructionPage, projectName: string): Promise<CanvasPage> {
+  const canvasPage = createCanvasPage(PAGE_W, PAGE_H)
+  const ctx = canvasPage.ctx
 
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, PAGE_W, PAGE_H)
@@ -70,28 +67,18 @@ async function renderPage(page: InstructionPage, projectName: string): Promise<B
   const dh = svgH * scale
   ctx.drawImage(img, (PAGE_W - dw) / 2, MARGIN + 100 + (availH - dh) / 2, dw, dh)
 
-  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
-  if (!blob)
-    throw new Error('PNG encoding failed')
-  return blob
+  return canvasPage
 }
 
 /** Собрать и скачать PDF-инструкцию сборки всего проекта. */
 export async function exportInstructionPdf(modules: Module[], projectName: string): Promise<void> {
   const { jsPDF: JsPdf } = await import('jspdf')
-  const pdf = new JsPdf({ unit: 'mm', format: 'a4' })
+  const pdf = new JsPdf(pdfDocumentOptions())
 
   for (const [i, page] of buildInstructionPages(modules).entries()) {
     if (i > 0)
       pdf.addPage()
-    const blob = await renderPage(page, projectName)
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const fr = new FileReader()
-      fr.onload = () => resolve(String(fr.result))
-      fr.onerror = () => reject(new Error('PNG to dataURL failed'))
-      fr.readAsDataURL(blob)
-    })
-    pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297)
+    await addCanvasPageToPdf(pdf, await renderPage(page, projectName))
   }
 
   pdf.save(`instruction-${projectName.replace(/[^\p{L}\p{N}_\s-]+/gu, '').trim() || 'project'}.pdf`)

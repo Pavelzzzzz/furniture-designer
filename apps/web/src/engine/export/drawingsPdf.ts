@@ -6,6 +6,7 @@
 import type { BoredPart } from '@/engine/boring'
 import type { Part } from '@/engine/model/project'
 import { drawingsIndexSvg, partDrawingSvg, partToBoredPart } from '@/engine/viz/drawings'
+import { addCanvasPageToPdf, type CanvasPage, createCanvasPage, pdfDocumentOptions } from './pdfHelpers'
 
 export interface DrawingPage {
   part: BoredPart
@@ -84,13 +85,9 @@ async function renderSvgPage(
   svg: string,
   title: string,
   subtitle: string,
-): Promise<Blob> {
-  const canvas = document.createElement('canvas')
-  canvas.width = PAGE_W
-  canvas.height = PAGE_H
-  const ctx = canvas.getContext('2d')
-  if (!ctx)
-    throw new Error('Canvas 2D unavailable')
+): Promise<CanvasPage> {
+  const page = createCanvasPage(PAGE_W, PAGE_H)
+  const ctx = page.ctx
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, PAGE_W, PAGE_H)
   ctx.fillStyle = '#0f172a'
@@ -115,10 +112,7 @@ async function renderSvgPage(
   const dw = svgW * scale
   const dh = svgH * scale
   ctx.drawImage(img, (PAGE_W - dw) / 2, MARGIN + 92 + (availH - dh) / 2, dw, dh)
-  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
-  if (!blob)
-    throw new Error('PNG encoding failed')
-  return blob
+  return page
 }
 
 /** Собрать и скачать PDF с размерными чертежами. */
@@ -129,20 +123,10 @@ export async function exportDrawingsPdf(
   projectName: string,
 ): Promise<void> {
   const { jsPDF: JsPdf } = await import('jspdf')
-  const pdf = new JsPdf({ unit: 'mm', format: 'a4' })
-
-  const addPageFromBlob = async (blob: Blob) => {
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const fr = new FileReader()
-      fr.onload = () => resolve(String(fr.result))
-      fr.onerror = () => reject(new Error('PNG to dataURL failed'))
-      fr.readAsDataURL(blob)
-    })
-    pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297)
-  }
+  const pdf = new JsPdf(pdfDocumentOptions())
 
   const indexSvg = buildIndexSvg(parts, boredParts, materialName, projectName)
-  await addPageFromBlob(await renderSvgPage(
+  await addCanvasPageToPdf(pdf, await renderSvgPage(
     indexSvg,
     'Спецификация деталей',
     `${projectName} · позиций: ${parts.length}`,
@@ -150,12 +134,11 @@ export async function exportDrawingsPdf(
 
   for (const page of buildDrawingPages(parts, boredParts, materialName)) {
     pdf.addPage()
-    const blob = await renderSvgPage(
+    await addCanvasPageToPdf(pdf, await renderSvgPage(
       page.svg,
       `№${page.part.numbers.join(', ')} ${page.part.name}`,
       `${page.part.width}×${page.part.height} мм · ${page.materialName} · ${page.part.quantity} шт`,
-    )
-    await addPageFromBlob(blob)
+    ))
   }
 
   const safe = projectName.replace(/[^\p{L}\p{N}_\s-]+/gu, '').trim() || 'project'
