@@ -2,6 +2,7 @@ import type { Module, Part } from '@/engine/model/project'
 import { paramNum } from '@/utils/params'
 import { type CountertopMaterialSpec, generateCountertopParts } from './countertop'
 import { generateCustomParts } from './custom'
+import { autoEdgeBanding } from './edgeBanding'
 
 /**
  * Проставить номеру детали порядковый номер в выводе генератора и
@@ -37,7 +38,7 @@ export function generateCabinetParts(module: Module, materialId: string): Part[]
     depth: t,
     materialId,
     quantity: 2,
-    edgeBanding: { top: false, right: false, bottom: false, left: false },
+    edgeBanding: autoEdgeBanding('Боковина'),
     grainDirection: 'vertical',
   })
 
@@ -50,7 +51,7 @@ export function generateCabinetParts(module: Module, materialId: string): Part[]
     depth: t,
     materialId,
     quantity: 2,
-    edgeBanding: { top: false, right: false, bottom: false, left: false },
+    edgeBanding: autoEdgeBanding('Верх/Низ'),
     grainDirection: 'horizontal',
   })
 
@@ -63,22 +64,23 @@ export function generateCabinetParts(module: Module, materialId: string): Part[]
     depth: backT,
     materialId,
     quantity: 1,
-    edgeBanding: { top: false, right: false, bottom: false, left: false },
+    edgeBanding: autoEdgeBanding('Задняя стенка'),
     grainDirection: 'none',
   })
 
   // Shelves
   const shelfCount = paramNum(module.parameters.shelfCount, 0)
   for (let i = 0; i < shelfCount; i++) {
+    const name = `Полка ${i + 1}`
     parts.push({
       id: crypto.randomUUID(),
-      name: `Полка ${i + 1}`,
+      name,
       width: innerW,
       height: innerD,
       depth: t,
       materialId,
       quantity: 1,
-      edgeBanding: { top: false, right: false, bottom: false, left: false },
+      edgeBanding: autoEdgeBanding(name),
       grainDirection: 'horizontal',
     })
   }
@@ -88,15 +90,16 @@ export function generateCabinetParts(module: Module, materialId: string): Part[]
   if (doorCount > 0) {
     const doorW = (w + 2) / doorCount // +2 for overlay
     for (let i = 0; i < doorCount; i++) {
+      const name = `Дверь ${i + 1}`
       parts.push({
         id: crypto.randomUUID(),
-        name: `Дверь ${i + 1}`,
+        name,
         width: doorW,
         height: h + 2,
         depth: 18,
         materialId,
         quantity: 1,
-        edgeBanding: { top: true, right: true, bottom: true, left: true },
+        edgeBanding: autoEdgeBanding(name),
         grainDirection: 'vertical',
       })
     }
@@ -133,48 +136,52 @@ function generateDrawerUnitParts(mod: Module, materialId: string): Part[] {
     materialId,
   )
   for (let i = 0; i < count; i++) {
+    const frontName = `Фасад ящика ${i + 1}`
     parts.push({
       id: crypto.randomUUID(),
-      name: `Фасад ящика ${i + 1}`,
+      name: frontName,
       width: Math.max(w - 2, 1),
       height: frontH,
       depth: 18,
       materialId,
       quantity: 1,
-      edgeBanding: { top: true, right: true, bottom: true, left: true },
+      edgeBanding: autoEdgeBanding(frontName),
       grainDirection: 'horizontal',
     })
+    const sideName = `Боковина ящика ${i + 1}`
     parts.push({
       id: crypto.randomUUID(),
-      name: `Боковина ящика ${i + 1}`,
+      name: sideName,
       width: boxD,
       height: boxH,
       depth: t,
       materialId,
       quantity: 2,
-      edgeBanding: { top: true, right: false, bottom: false, left: false },
+      edgeBanding: autoEdgeBanding(sideName),
       grainDirection: 'horizontal',
     })
+    const backName = `Задняя стенка ящика ${i + 1}`
     parts.push({
       id: crypto.randomUUID(),
-      name: `Задняя стенка ящика ${i + 1}`,
+      name: backName,
       width: boxW,
       height: boxH,
       depth: t,
       materialId,
       quantity: 1,
-      edgeBanding: { top: true, right: false, bottom: false, left: false },
+      edgeBanding: autoEdgeBanding(backName),
       grainDirection: 'horizontal',
     })
+    const bottomName = `Дно ящика ${i + 1}`
     parts.push({
       id: crypto.randomUUID(),
-      name: `Дно ящика ${i + 1}`,
+      name: bottomName,
       width: boxW,
       height: boxD,
       depth: backT > 0 ? Math.max(Math.min(backT, 8), 3) : 6,
       materialId,
       quantity: 1,
-      edgeBanding: { top: false, right: false, bottom: false, left: false },
+      edgeBanding: autoEdgeBanding(bottomName),
       grainDirection: 'horizontal',
     })
   }
