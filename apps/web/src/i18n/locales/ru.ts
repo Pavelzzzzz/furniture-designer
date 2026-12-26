@@ -37,6 +37,13 @@ export default {
     newCreated: 'Новый проект создан',
     savedCloud: 'Проект сохранён в облако',
     saveFailed: 'Не удалось сохранить проект',
+    saving: 'Сохранение…',
+    unsaved: 'Есть изменения',
+    saved: 'Сохранено',
+    autosaveError: 'Не сохранено',
+    autosaveReady: 'Автосохранение',
+    localDraft: 'Локальный черновик',
+    draftSaved: 'Черновик сохранён',
     language: 'Язык',
   },
   sidebar: {

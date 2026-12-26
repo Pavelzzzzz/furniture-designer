@@ -15,6 +15,40 @@ const importInput = ref<HTMLInputElement | null>(null)
 
 const locale = computed(() => i18n.global.locale.value as AppLocale)
 
+/** Подпись индикатора автосохранения в шапке. */
+const autosaveLabel = computed(() => {
+  if (cloudStore.isAuthenticated) {
+    switch (cloudStore.autosaveStatus) {
+      case 'saving':
+        return t('header.saving')
+      case 'pending':
+        return t('header.unsaved')
+      case 'error':
+        return t('header.autosaveError')
+      case 'saved':
+        return t('header.saved')
+      default:
+        return t('header.autosaveReady')
+    }
+  }
+  return projectStore.guestDraftSavedAt
+    ? t('header.draftSaved')
+    : t('header.localDraft')
+})
+
+const autosaveTitle = computed(() => {
+  if (cloudStore.autosaveStatus === 'error')
+    return cloudStore.autosaveError ?? t('header.autosaveError')
+  if (cloudStore.lastSavedAt !== null) {
+    return `${t('header.saved')}: ${new Date(cloudStore.lastSavedAt).toLocaleTimeString()}`
+  }
+  return autosaveLabel.value
+})
+
+function retryAutosave() {
+  void cloudStore.saveCurrentProject({ silent: true })
+}
+
 const baseNavItems = computed(() => [
   { name: 'editor', label: t('nav.editor'), icon: '◧' },
   { name: 'nesting', label: t('nav.nesting'), icon: '▤' },
@@ -119,6 +153,24 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     </nav>
 
     <div class="header-right">
+      <button
+        v-if="cloudStore.autosaveStatus === 'error'"
+        class="autosave-status autosave-error"
+        data-testid="autosave-status"
+        :title="autosaveTitle"
+        @click="retryAutosave"
+      >
+        {{ autosaveLabel }}
+      </button>
+      <span
+        v-else
+        class="autosave-status"
+        data-testid="autosave-status"
+        :class="`autosave-${cloudStore.autosaveStatus}`"
+        :title="autosaveTitle"
+      >
+        {{ autosaveLabel }}
+      </span>
       <button
         class="btn btn-ghost btn-sm"
         data-testid="new-project"
@@ -247,6 +299,24 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   display: none;
 }
 
+.autosave-status {
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+}
+.autosave-status.autosave-pending,
+.autosave-status.autosave-saving {
+  color: var(--color-primary-text);
+}
+.autosave-status.autosave-error {
+  color: var(--color-danger, #dc2626);
+  cursor: pointer;
+}
+
 .locale-select {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -264,6 +334,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   .header-left,
   .header-right {
     min-width: auto;
+  }
+  .autosave-status {
+    display: none;
   }
 }
 @media (max-width: 600px) {

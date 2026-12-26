@@ -465,6 +465,25 @@ describe('project store reactive updates', () => {
     }
   })
 
+  it('flushGuestDraft записывает отложенный черновик сразу (pagehide/visibilitychange)', () => {
+    vi.useFakeTimers()
+    try {
+      const store = useProjectStore()
+      store.addModule(baseModule({ name: 'Срочный черновик' }))
+      // До истечения debounce в localStorage ещё пусто.
+      expect(globalThis.localStorage.getItem('furniture-draft')).toBeNull()
+      expect(store.flushGuestDraft()).toBe(true)
+      expect(store.guestDraftSavedAt).not.toBeNull()
+      const saved = JSON.parse(globalThis.localStorage.getItem('furniture-draft')!)
+      expect(saved.modules).toHaveLength(1)
+      expect(saved.modules[0].name).toBe('Срочный черновик')
+      // Повторный flush без отложенной записи ничего не делает.
+      expect(store.flushGuestDraft()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('mutations schedule a debounced cloud autosave when authenticated', () => {
     globalThis.localStorage.setItem(
       'furniture-cloud',

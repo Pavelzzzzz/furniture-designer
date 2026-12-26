@@ -85,7 +85,7 @@ export function normalizeApiBase(input: string): string {
 export async function request<T>(
   base: string,
   path: string,
-  opts: { method?: string, token?: string, body?: unknown } = {},
+  opts: { method?: string, token?: string, body?: unknown, keepalive?: boolean } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {}
   if (opts.body !== undefined)
@@ -99,6 +99,7 @@ export async function request<T>(
       method: opts.method ?? 'GET',
       headers,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      ...(opts.keepalive ? { keepalive: true } : {}),
     })
   } catch {
     throw new CloudApiError(0, 'Сервер недоступен')
@@ -165,22 +166,31 @@ export const cloudApi = {
     request<CloudProject[]>(base, '/projects', { token }),
   getProject: (base: string, token: string, id: string) =>
     request<CloudProject>(base, `/projects/${id}`, { token }),
-  createProject: (base: string, token: string, name: string, data: unknown) =>
+  createProject: (
+    base: string,
+    token: string,
+    name: string,
+    data: unknown,
+    opts: { keepalive?: boolean } = {},
+  ) =>
     request<CloudProject>(base, '/projects', {
       method: 'POST',
       token,
       body: { name, data },
+      keepalive: opts.keepalive,
     }),
   updateProject: (
     base: string,
     token: string,
     id: string,
     patch: { name?: string, data?: unknown },
+    opts: { keepalive?: boolean } = {},
   ) =>
     request<CloudProject>(base, `/projects/${id}`, {
       method: 'PUT',
       token,
       body: patch,
+      keepalive: opts.keepalive,
     }),
   deleteProject: (base: string, token: string, id: string) =>
     request<void>(base, `/projects/${id}`, { method: 'DELETE', token }),

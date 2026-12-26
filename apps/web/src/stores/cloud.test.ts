@@ -420,6 +420,59 @@ describe('cloud store project sync', () => {
     expect(project.project.cloudId).toBe('cloud-2')
   })
 
+  it('autosave ставит pending, flushAutosave сохраняет сразу с keepalive и обновляет статус', async () => {
+    const cloud = await loginCloud()
+    const project = useProjectStore()
+    const fetchMock = mockFetch({
+      'POST /api/projects': body => ({
+        body: {
+          id: 'cloud-1',
+          name: body.name,
+          data: body.data,
+          created_at: 'c',
+          updated_at: 'u',
+        },
+      }),
+      'GET /api/projects': () => ({ body: [] }),
+    })
+
+    vi.useFakeTimers()
+    try {
+      project.renameProject('Автосохранённый')
+      expect(cloud.autosavePending).toBe(true)
+      expect(cloud.autosaveStatus).toBe('pending')
+      // Сброс по pagehide/visibilitychange не ждёт debounce.
+      expect(await cloud.flushAutosave({ keepalive: true })).toBe(true)
+      expect(cloud.autosavePending).toBe(false)
+      expect(cloud.autosaveError).toBeNull()
+      expect(cloud.lastSavedAt).not.toBeNull()
+      expect(cloud.autosaveStatus).toBe('saved')
+      expect(project.project.cloudId).toBe('cloud-1')
+      const createCall = fetchMock.mock.calls.find(
+        ([url, init]) => String(url).endsWith('/api/projects') && init?.method === 'POST',
+      )
+      expect(createCall?.[1]).toMatchObject({ keepalive: true })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ошибка фонового автосохранения попадает в autosaveError и статус error', async () => {
+    const cloud = await loginCloud()
+    mockFetch({
+      'POST /api/projects': () => ({
+        status: 500,
+        body: { error: 'Диск переполнен' },
+      }),
+    })
+    cloud.scheduleAutosave()
+    expect(await cloud.flushAutosave()).toBe(false)
+    expect(cloud.autosavePending).toBe(false)
+    expect(cloud.autosaveSaving).toBe(false)
+    expect(cloud.autosaveError).toContain('Диск переполнен')
+    expect(cloud.autosaveStatus).toBe('error')
+  })
+
   it('loadCloudProject replaces the local project and links cloudId', async () => {
     const cloud = await loginCloud()
     const project = useProjectStore()

@@ -79,6 +79,12 @@ export const useCloudStore = defineStore('cloud', () => {
   const status = ref<string | null>(null)
   /** Последняя ошибка фонового автосохранения (отдельно от ручной ошибки). */
   const autosaveError = ref<string | null>(null)
+  /** Есть изменения, ожидающие отложенного автосохранения. */
+  const autosavePending = ref(false)
+  /** Идёт запрос фонового/ручного сохранения. */
+  const autosaveSaving = ref(false)
+  /** Время последнего успешного сохранения в облако (мс). */
+  const lastSavedAt = ref<number | null>(null)
   /** Email waiting for the verification code from registration. */
   const pendingEmail = ref<string | null>(null)
   /** Email waiting for the password reset code. */
@@ -86,10 +92,25 @@ export const useCloudStore = defineStore('cloud', () => {
   /** Dev/e2e only: code returned by a backend with AUTH_DEV_EXPOSE_CODES. */
   const devCode = ref<string | null>(null)
   const providers = ref<CloudProviders>({ google: false })
+  let autosaveTimer: ReturnType<typeof setTimeout> | null = null
 
   const isAuthenticated = computed(() => Boolean(token.value && user.value))
   /** Администратор базы знаний: видит запись /api/kb/* и страницу «Админ». */
   const isAdmin = computed(() => user.value?.is_admin === true)
+  /** Состояние индикатора автосохранения в шапке. */
+  const autosaveStatus = computed<'idle' | 'pending' | 'saving' | 'saved' | 'error'>(() => {
+    if (!isAuthenticated.value)
+      return 'idle'
+    if (autosaveError.value)
+      return 'error'
+    if (autosaveSaving.value)
+      return 'saving'
+    if (autosavePending.value)
+      return 'pending'
+    if (lastSavedAt.value !== null)
+      return 'saved'
+    return 'idle'
+  })
 
   function persist() {
     try {
@@ -157,6 +178,14 @@ export const useCloudStore = defineStore('cloud', () => {
     pendingEmail.value = null
     resetEmail.value = null
     devCode.value = null
+    if (autosaveTimer) {
+      clearTimeout(autosaveTimer)
+      autosaveTimer = null
+    }
+    autosavePending.value = false
+    autosaveSaving.value = false
+    autosaveError.value = null
+    lastSavedAt.value = null
     persist()
   }
 
@@ -349,47 +378,71 @@ export const useCloudStore = defineStore('cloud', () => {
   }
 
   /** Create or update the current local project in the cloud. */
-  async function saveCurrentProject(opts: { silent?: boolean } = {}): Promise<boolean> {
+  async function saveCurrentProject(opts: { silent?: boolean, keepalive?: boolean } = {}): Promise<boolean> {
     const projectStore = useProjectStore()
+    if (autosaveTimer) {
+      clearTimeout(autosaveTimer)
+      autosaveTimer = null
+    }
+    if (!opts.silent)
+      autosavePending.value = false
     if (!token.value) {
       error.value = t('stores.cloud.loginToSave')
       return false
     }
-    const ok = await run(async () => {
-      const name = projectStore.project.name
-      const data = JSON.parse(JSON.stringify(projectStore.project)) as unknown
-      const cloudId = projectStore.project.cloudId
-      let saved: CloudProject | undefined
+    if (opts.silent) {
+      autosavePending.value = false
+      autosaveSaving.value = true
+      autosaveError.value = null
+    } else {
+      autosaveSaving.value = true
+    }
+    try {
+      const ok = await run(async () => {
+        const name = projectStore.project.name
+        const data = JSON.parse(JSON.stringify(projectStore.project)) as unknown
+        const cloudId = projectStore.project.cloudId
+        let saved: CloudProject | undefined
 
-      if (cloudId) {
-        try {
-          saved = await cloudApi.updateProject(
+        if (cloudId) {
+          try {
+            saved = await cloudApi.updateProject(
+              apiBase.value,
+              token.value!,
+              cloudId,
+              { name, data },
+              { keepalive: opts.keepalive },
+            )
+          } catch (e) {
+            if (e instanceof CloudApiError && e.status === 404)
+              projectStore.setCloudId(undefined) // cloud copy was deleted — create a new one
+            else
+              throw e
+          }
+        }
+        if (!saved) {
+          saved = await cloudApi.createProject(
             apiBase.value,
             token.value!,
-            cloudId,
-            { name, data },
+            name,
+            data,
+            { keepalive: opts.keepalive },
           )
-        } catch (e) {
-          if (e instanceof CloudApiError && e.status === 404)
-            projectStore.setCloudId(undefined) // cloud copy was deleted — create a new one
-          else
-            throw e
         }
-      }
-      if (!saved)
-        saved = await cloudApi.createProject(apiBase.value, token.value!, name, data)
 
-      autosaveError.value = null
-      projectStore.setCloudId(saved.id)
-      projects.value = await cloudApi.listProjects(apiBase.value, token.value!)
-      if (!opts.silent)
-        status.value = t('stores.cloud.savedToCloud', { name: saved.name })
-      return true
-    }, opts.silent)
-    return ok ?? false
+        autosaveError.value = null
+        lastSavedAt.value = Date.now()
+        projectStore.setCloudId(saved.id)
+        projects.value = await cloudApi.listProjects(apiBase.value, token.value!)
+        if (!opts.silent)
+          status.value = t('stores.cloud.savedToCloud', { name: saved.name })
+        return true
+      }, opts.silent)
+      return ok ?? false
+    } finally {
+      autosaveSaving.value = false
+    }
   }
-
-  let autosaveTimer: ReturnType<typeof setTimeout> | null = null
 
   /**
    * Debounced autosave after project edits. No-op without a session — the
@@ -398,12 +451,31 @@ export const useCloudStore = defineStore('cloud', () => {
   function scheduleAutosave(): void {
     if (!isAuthenticated.value)
       return
+    autosavePending.value = true
+    autosaveError.value = null
     if (autosaveTimer)
       clearTimeout(autosaveTimer)
     autosaveTimer = setTimeout(() => {
       autosaveTimer = null
-      void saveCurrentProject({ silent: true })
+      void flushAutosave()
     }, AUTOSAVE_DEBOUNCE_MS)
+  }
+
+  /**
+   * Немедленно выполнить отложенное автосохранение (например, при уходе
+   * со страницы/сворачивании вкладки). `keepalive` позволяет запросу
+   * завершиться после выгрузки документа.
+   */
+  async function flushAutosave(opts: { keepalive?: boolean } = {}): Promise<boolean> {
+    if (!isAuthenticated.value)
+      return false
+    if (autosaveTimer) {
+      clearTimeout(autosaveTimer)
+      autosaveTimer = null
+    }
+    if (!autosavePending.value)
+      return false
+    return saveCurrentProject({ silent: true, keepalive: opts.keepalive })
   }
 
   /** Replace the local project with a cloud copy (manual load). */
@@ -447,6 +519,10 @@ export const useCloudStore = defineStore('cloud', () => {
     error,
     status,
     autosaveError,
+    autosavePending,
+    autosaveSaving,
+    autosaveStatus,
+    lastSavedAt,
     pendingEmail,
     resetEmail,
     devCode,
@@ -472,6 +548,7 @@ export const useCloudStore = defineStore('cloud', () => {
     fetchProjects,
     saveCurrentProject,
     scheduleAutosave,
+    flushAutosave,
     loadCloudProject,
     deleteCloudProject,
   }

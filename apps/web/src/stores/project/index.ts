@@ -93,6 +93,22 @@ export const useProjectStore = defineStore('project', () => {
   } = selection
 
   let guestDraftTimer: ReturnType<typeof setTimeout> | null = null
+  /** Время последней записи гостевого черновика в localStorage. */
+  const guestDraftSavedAt = ref<number | null>(null)
+
+  function writeGuestDraftNow(): boolean {
+    try {
+      globalThis.localStorage?.setItem(
+        GUEST_DRAFT_KEY,
+        JSON.stringify(project.value),
+      )
+      guestDraftSavedAt.value = Date.now()
+      return true
+    } catch {
+      // storage unavailable (private mode / quota)
+      return false
+    }
+  }
 
   /**
    * Автосохранение: в аккаунт (debounce) при входе, иначе — локальный
@@ -109,15 +125,17 @@ export const useProjectStore = defineStore('project', () => {
       clearTimeout(guestDraftTimer)
     guestDraftTimer = setTimeout(() => {
       guestDraftTimer = null
-      try {
-        globalThis.localStorage?.setItem(
-          GUEST_DRAFT_KEY,
-          JSON.stringify(project.value),
-        )
-      } catch {
-        // storage unavailable (private mode / quota)
-      }
+      writeGuestDraftNow()
     }, GUEST_DRAFT_DEBOUNCE_MS)
+  }
+
+  /** Срочно записать отложенный гостевой черновик (pagehide/visibilitychange). */
+  function flushGuestDraft(): boolean {
+    if (!guestDraftTimer)
+      return false
+    clearTimeout(guestDraftTimer)
+    guestDraftTimer = null
+    return writeGuestDraftNow()
   }
 
   /** Восстановить гостевой черновик при старте (только без входа). */
@@ -701,6 +719,8 @@ export const useProjectStore = defineStore('project', () => {
     modules,
     materials,
     parts,
+    guestDraftSavedAt,
+    flushGuestDraft,
     convertPrice,
     setProjectCurrency,
     setExchangeRate,

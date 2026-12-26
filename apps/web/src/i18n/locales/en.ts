@@ -37,6 +37,13 @@ export default {
     newCreated: 'New project created',
     savedCloud: 'Project saved to cloud',
     saveFailed: 'Failed to save project',
+    saving: 'Saving…',
+    unsaved: 'Unsaved changes',
+    saved: 'Saved',
+    autosaveError: 'Not saved',
+    autosaveReady: 'Autosave',
+    localDraft: 'Local draft',
+    draftSaved: 'Draft saved',
     language: 'Language',
   },
   sidebar: {

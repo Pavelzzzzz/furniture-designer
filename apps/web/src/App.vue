@@ -5,6 +5,7 @@ import ToastContainer from '@/components/feedback/ToastContainer.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import AssemblyModal from '@/components/layout/AssemblyModal.vue'
 import { t } from '@/i18n'
+import { useCloudStore } from '@/stores/cloud'
 import { useCommunityStore } from '@/stores/community'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
@@ -13,9 +14,24 @@ import { useUIStore } from '@/stores/ui'
 const route = useRoute()
 const router = useRouter()
 const projectStore = useProjectStore()
+const cloudStore = useCloudStore()
 const kbStore = useKbStore()
 const uiStore = useUIStore()
 const communityStore = useCommunityStore()
+
+/**
+ * Сбросить отложенные сохранения перед уходом со страницы: гостевой
+ * черновик — в localStorage, облачный — запросом с keepalive.
+ */
+function flushPendingSaves() {
+  projectStore.flushGuestDraft()
+  void cloudStore.flushAutosave({ keepalive: true })
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'hidden')
+    flushPendingSaves()
+}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
@@ -131,10 +147,14 @@ onMounted(() => {
   // Дожидаемся начальной навигации роутера: до isReady() route.query пуст.
   void router.isReady().then(() => openShareFromQuery())
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('pagehide', flushPendingSaves)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('pagehide', flushPendingSaves)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>
 
