@@ -7,13 +7,15 @@ import type { Project } from '@/engine/model/project'
 import type { CurrencyCode } from '@/engine/pricing/currency'
 import type { QuoteResponseDto, QuoteTotals } from '@/engine/pricing/quote'
 import { applianceLabelFromCategory } from '@/engine/appliances/catalog'
-import { formatPrice } from '@/engine/pricing/currency'
+import { countPartPieces } from '@/engine/model/project'
+import { convertAmount, formatPrice } from '@/engine/pricing/currency'
 import {
   addCanvasPageToPdf,
   createCanvasPage,
   drawPageHeader,
   drawWrappedText,
   PDF_MARGIN,
+  pdfDocumentOptions,
   safeFileName,
 } from './pdfHelpers'
 
@@ -82,7 +84,12 @@ export function buildProposalDocument(input: {
   date?: Date
 }): ProposalDocument {
   const { project, quote, totals } = input
-  const currency = ((quote?.currency as CurrencyCode | undefined) ?? project.currency) as CurrencyCode
+  // Смета приходит в валюте ответа (у бэкенда — BYN); КП клиенту считаем
+  // и печатаем в валюте проекта, пересчитывая суммы по курсам проекта.
+  const quoteCurrency = ((quote?.currency as CurrencyCode | undefined) ?? project.currency) as CurrencyCode
+  const currency = project.currency
+  const toProject = (amount: number): number =>
+    convertAmount(amount, quoteCurrency, currency, project.exchangeRates)
   const sections: ProposalSection[] = []
   if (quote) {
     if (quote.materials.length > 0) {
@@ -92,7 +99,7 @@ export function buildProposalDocument(input: {
           label: m.name,
           quantity: m.sheets,
           unit: 'лист',
-          total: m.best_total,
+          total: toProject(m.best_total),
         })),
       })
     }
@@ -103,7 +110,7 @@ export function buildProposalDocument(input: {
           label: hardwareLabel(h.category),
           quantity: h.quantity,
           unit: 'шт',
-          total: h.best_total,
+          total: toProject(h.best_total),
         })),
       })
     }
@@ -114,7 +121,7 @@ export function buildProposalDocument(input: {
           label: SERVICE_LABELS[s.service] ?? s.service,
           quantity: s.quantity,
           unit: s.unit === 'm2' ? 'м²' : s.unit === 'm' ? 'п.м' : s.unit === 'hole' ? 'отв.' : 'шт',
-          total: s.best_total,
+          total: toProject(s.best_total),
         })),
       })
     }
@@ -136,10 +143,10 @@ export function buildProposalDocument(input: {
       name: m.name,
       dimensions: `${m.dimensions.width}×${m.dimensions.height}×${m.dimensions.depth} мм`,
     })),
-    partsCount: project.parts.length,
+    partsCount: countPartPieces(project.parts),
     sections,
-    bestTotal: totals.best,
-    selectedTotal: totals.selected,
+    bestTotal: toProject(totals.best),
+    selectedTotal: toProject(totals.selected),
     hasQuote: quote !== null,
   }
 }
@@ -171,7 +178,7 @@ function drawSummaryCard(
 /** Собрать и скачать PDF коммерческого предложения. */
 export async function exportProposalPdf(doc: ProposalDocument): Promise<void> {
   const { jsPDF: JsPdf } = await import('jspdf')
-  const pdf = new JsPdf({ unit: 'mm', format: 'a4' })
+  const pdf = new JsPdf(pdfDocumentOptions())
   const margin = PDF_MARGIN
   const contentW = 1240 - margin * 2
 
@@ -214,7 +221,7 @@ export async function exportProposalPdf(doc: ProposalDocument): Promise<void> {
   ctx.fillStyle = '#475569'
   ctx.font = '18px sans-serif'
   ctx.fillText(
-    `Позиций деталей: ${doc.partsCount}${doc.room ? ` · высота помещения ${doc.room.height} мм` : ''}`,
+    `Деталей: ${doc.partsCount} шт${doc.room ? ` · высота помещения ${doc.room.height} мм` : ''}`,
     margin,
     y,
   )

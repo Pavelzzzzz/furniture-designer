@@ -23,6 +23,7 @@ import { exportGLB } from '@/engine/export/glb'
 import { exportInstructionPdf } from '@/engine/export/instructionPdf'
 import { buildProposalDocument, exportProposalPdf } from '@/engine/export/proposalPdf'
 import { selectAllHardware } from '@/engine/hardware/selector'
+import { countPartPieces } from '@/engine/model/project'
 import { formatPrice } from '@/engine/pricing/currency'
 import { materialRowKey } from '@/engine/pricing/quote'
 import { t } from '@/i18n'
@@ -42,6 +43,8 @@ function materialName(id: string) {
 }
 
 const parts = computed(() => projectStore.parts)
+// Единая метрика «деталей» — штуки (сумма quantity), как в раскрое.
+const partPieces = computed(() => countPartPieces(parts.value))
 // Каталог фурнитуры — из базы знаний (backend), не из проекта.
 const hardwareList = computed(() =>
   selectAllHardware(projectStore.modules, catalog.hardware()),
@@ -66,9 +69,14 @@ onMounted(() => {
   void pricingStore.requestQuote()
 })
 
-const currency = computed<CurrencyCode>(() =>
-  (quote.value?.currency ?? 'BYN') as CurrencyCode,
-)
+// Смета приходит с бэкенда в валюте ответа (quote.currency, BYN). Все суммы
+// показываем и выгружаем в валюте проекта, пересчитывая по его курсам.
+const projectCurrency = computed<CurrencyCode>(() => projectStore.project.currency)
+
+function toProjectCurrency(amount: number): number {
+  const from = (quote.value?.currency ?? 'BYN') as CurrencyCode
+  return projectStore.convertPrice(amount, from)
+}
 
 interface QuoteRowView {
   key: string
@@ -176,7 +184,7 @@ function deltaToBest(row: QuoteRowView, total: number): string {
   const delta = Math.round((total - row.bestTotal) * 100) / 100
   if (delta <= 0)
     return ''
-  return `+${formatPrice(delta, currency.value)}`
+  return `+${formatPrice(toProjectCurrency(delta), projectCurrency.value)}`
 }
 
 function exportQuoteCSV() {
@@ -186,7 +194,7 @@ function exportQuoteCSV() {
     return
   }
   const lines: string[] = [
-    'group;row;quantity;unit;supplier;price_byn;total_byn;best',
+    'group;row;quantity;unit;supplier;price;total;best',
   ]
   const push = (
     group: string,
@@ -196,7 +204,7 @@ function exportQuoteCSV() {
   ) => {
     for (const v of variants) {
       lines.push(
-        [group, rowKey, qty, '', v.supplier_name, v.price_byn, v.total, v.is_best ? t('exportView.csvBestYes') : ''].join(';'),
+        [group, rowKey, qty, '', v.supplier_name, toProjectCurrency(v.price_byn), toProjectCurrency(v.total), v.is_best ? t('exportView.csvBestYes') : ''].join(';'),
       )
     }
   }
@@ -484,7 +492,7 @@ async function exportInstruction() {
             {{ t('exportView.statParts') }}
           </div>
           <div class="prop-value">
-            {{ parts.length }}
+            {{ partPieces }}
           </div>
         </div>
         <div>
@@ -508,7 +516,7 @@ async function exportInstruction() {
             {{ t('exportView.statQuote') }}
           </div>
           <div class="prop-value">
-            {{ formatPrice(totals.selected, currency) }}
+            {{ formatPrice(toProjectCurrency(totals.selected), projectCurrency) }}
           </div>
         </div>
       </div>
@@ -574,7 +582,7 @@ async function exportInstruction() {
                     @change="chooseVariant(row, v.supplier_id)"
                   >
                   <span class="variant-name">{{ v.supplier_name }}</span>
-                  <span class="variant-price">{{ formatPrice(v.price_byn, currency) }}</span>
+                  <span class="variant-price">{{ formatPrice(toProjectCurrency(v.price_byn), projectCurrency) }}</span>
                   <span v-if="v.is_best" class="best-badge">{{ t('exportView.best') }}</span>
                   <span v-else-if="deltaToBest(row, v.total)" class="delta">
                     {{ deltaToBest(row, v.total) }}
@@ -585,7 +593,7 @@ async function exportInstruction() {
                 </span>
               </td>
               <td class="quote-total">
-                {{ formatPrice(row.bestTotal, currency) }}
+                {{ formatPrice(toProjectCurrency(row.bestTotal), projectCurrency) }}
               </td>
             </tr>
           </template>
@@ -596,7 +604,7 @@ async function exportInstruction() {
             <td />
             <td />
             <td class="quote-total">
-              {{ formatPrice(totals.best, currency) }}
+              {{ formatPrice(toProjectCurrency(totals.best), projectCurrency) }}
             </td>
           </tr>
           <tr>
@@ -604,7 +612,7 @@ async function exportInstruction() {
             <td />
             <td />
             <td class="quote-total">
-              {{ formatPrice(totals.selected, currency) }}
+              {{ formatPrice(toProjectCurrency(totals.selected), projectCurrency) }}
             </td>
           </tr>
         </tfoot>

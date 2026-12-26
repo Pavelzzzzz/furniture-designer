@@ -12,6 +12,7 @@ import {
   generateGcode,
   simulateGcode,
 } from '@/engine/export/gcode'
+import { countPartPieces } from '@/engine/model/project'
 import { nestParts } from '@/engine/nesting'
 import { getAlgorithmInfo, NESTING_ALGORITHMS, type NestingAlgorithm } from '@/engine/nesting/algorithms'
 import { partDrawingSvg } from '@/engine/viz/drawings'
@@ -72,12 +73,14 @@ const materialGroups = computed<MaterialGroup[]>(() => {
     const sheetAreaM2 = (sheetSize.width * sheetSize.height) / 1e6
     const partsAreaM2 = parts.reduce((s, p) => s + (p.width * p.height * p.quantity) / 1e6, 0)
     const wasteM2 = Math.max(result.totalSheets * sheetAreaM2 - partsAreaM2, 0)
-    const priceBySheet = material?.pricePerSheet ?? 0
+    // Стоимость отходов — в валюте проекта (цена листа пересчитывается из
+    // валюты поставщика по курсам проекта).
+    const priceBySheet = projectStore.convertPrice(material?.pricePerSheet, material?.priceCurrency)
     groups.push({
       materialId,
       name: material?.name ?? materialId,
       priceBySheet,
-      priceCurrency: material?.priceCurrency ?? projectStore.project.currency,
+      priceCurrency: projectStore.project.currency,
       sheetSize,
       parts,
       result,
@@ -90,9 +93,7 @@ const materialGroups = computed<MaterialGroup[]>(() => {
   return groups
 })
 
-const totalParts = computed(() => {
-  return projectStore.parts.reduce((sum, p) => sum + p.quantity, 0)
-})
+const totalParts = computed(() => countPartPieces(projectStore.parts))
 
 const totalSheets = computed(() => {
   return materialGroups.value.reduce((sum, g) => sum + g.result.totalSheets, 0)

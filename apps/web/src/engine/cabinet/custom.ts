@@ -1,4 +1,5 @@
 import type { Module, PanelDef, Part } from '@/engine/model/project'
+import { autoEdgeBanding } from './edgeBanding'
 
 /**
  * Конструктор модулей: произвольные панели (плиты) внутри габаритного короба.
@@ -79,7 +80,7 @@ export function panelToPart(
     depth: Math.max(thickness, 1),
     materialId,
     quantity: 1,
-    edgeBanding: { top: false, right: false, bottom: false, left: false },
+    edgeBanding: autoEdgeBanding(p.name || 'Панель'),
     grainDirection: axis === 'y' ? 'horizontal' : 'vertical',
   }
 }

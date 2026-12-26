@@ -70,7 +70,7 @@ describe('buildProposalDocument', () => {
     expect(doc.modules).toHaveLength(1)
     expect(doc.modules[0]!.dimensions).toBe('600×850×600 мм')
     expect(doc.room).toEqual({ width: 5000, depth: 4000, height: 2700 })
-    expect(doc.partsCount).toBe(1)
+    expect(doc.partsCount).toBe(2)
     expect(doc.sections.map(s => s.title)).toEqual([
       'Материалы',
       'Фурнитура и техника',
@@ -82,6 +82,36 @@ describe('buildProposalDocument', () => {
     expect(doc.sections[2]!.rows[0]!.unit).toBe('м²')
     expect(doc.bestTotal).toBe(1500)
     expect(doc.selectedTotal).toBe(1450)
+  })
+
+  it('пересчитывает смету и итоги в валюту проекта по курсам', () => {
+    const project = createEmptyProject()
+    project.currency = 'RUB'
+    project.exchangeRates = { ...project.exchangeRates, RUB: 27 }
+    const doc = buildProposalDocument({
+      project,
+      quote,
+      totals: { best: 1500, selected: 1450 },
+      date: new Date(2026, 0, 5),
+    })
+    expect(doc.currency).toBe('RUB')
+    // Смета пришла в BYN; 1 BYN = 27 RUB.
+    expect(doc.sections[0]!.rows[0]!.total).toBe(27000)
+    expect(doc.sections[1]!.rows[0]!.total).toBe(3240)
+    expect(doc.sections[1]!.rows[1]!.total).toBe(8100)
+    expect(doc.sections[2]!.rows[0]!.total).toBe(2160)
+    expect(doc.bestTotal).toBe(40500)
+    expect(doc.selectedTotal).toBe(39150)
+
+    const presentation = buildPresentationDocument({
+      project,
+      quote,
+      totals: { best: 1500, selected: 1450 },
+      date: new Date(2026, 0, 5),
+    })
+    expect(presentation.currency).toBe('RUB')
+    expect(presentation.selectedTotal).toBe(39150)
+    expect(presentation.sections[0]!.rows[0]!.total).toBe(27000)
   })
 
   it('works without a quote and hides disabled room', () => {

@@ -123,6 +123,18 @@ export interface Part {
 }
 
 /**
+ * Количество деталей к производству в штуках: сумма quantity по всем
+ * позициям. Единая метрика для Toolbar, раскроя, экспорта и КП
+ * (в отличие от количества позиций — строк в списке деталей).
+ */
+export function countPartPieces(parts: readonly Pick<Part, 'quantity'>[]): number {
+  return parts.reduce(
+    (sum, p) => sum + (Number.isFinite(p.quantity) && p.quantity > 0 ? p.quantity : 0),
+    0,
+  )
+}
+
+/**
  * Панель произвольного модуля (конструктор): плита в локальных координатах
  * модуля. Начало — левый нижний задний угол габаритного короба; ось Z
  * направлена к зрителю (перед модуля). Наименьший из размеров sx/sy/sz —
@@ -139,6 +151,51 @@ export interface PanelDef {
   sx: number
   sy: number
   sz: number
+}
+
+/**
+ * Допустимые габариты модуля: целые миллиметры 10…6000.
+ * Меньше 10 мм — не деталь мебели, больше 6000 мм — заведомо ошибка ввода
+ * (ломает раскрой/3D и смету).
+ */
+export const MODULE_DIMENSION_LIMITS = { min: 10, max: 6000 } as const
+
+export interface ModuleDimensions { width: number, height: number, depth: number }
+
+/** true, если значение — целое число в пределах MODULE_DIMENSION_LIMITS. */
+export function isValidModuleDimension(value: number): boolean {
+  return Number.isInteger(value)
+    && value >= MODULE_DIMENSION_LIMITS.min
+    && value <= MODULE_DIMENSION_LIMITS.max
+}
+
+/** Все три габарита валидны (целые мм 10…6000). */
+export function hasValidModuleDimensions(dims: Partial<ModuleDimensions>): boolean {
+  return isValidModuleDimension(dims.width ?? Number.NaN)
+    && isValidModuleDimension(dims.height ?? Number.NaN)
+    && isValidModuleDimension(dims.depth ?? Number.NaN)
+}
+
+/** Округлить до целых мм и ограничить диапазоном 10…6000. */
+export function sanitizeModuleDimension(value: number): number {
+  const n = Number.isFinite(value) ? value : MODULE_DIMENSION_LIMITS.min
+  return Math.min(Math.max(Math.round(n), MODULE_DIMENSION_LIMITS.min), MODULE_DIMENSION_LIMITS.max)
+}
+
+/** Санитизация габаритов модуля (импорт/облако/правка): целые мм 10…6000. */
+export function sanitizeModuleDimensions(
+  dims: Partial<Record<keyof ModuleDimensions, unknown>>,
+  fallback: ModuleDimensions = { width: 600, height: 800, depth: 600 },
+): ModuleDimensions {
+  const axis = (value: unknown, def: number): number =>
+    sanitizeModuleDimension(
+      typeof value === 'number' && Number.isFinite(value) ? value : def,
+    )
+  return {
+    width: axis(dims.width, fallback.width),
+    height: axis(dims.height, fallback.height),
+    depth: axis(dims.depth, fallback.depth),
+  }
 }
 
 export interface Module {
@@ -162,7 +219,7 @@ export interface Module {
   name: string
   position: { x: number, y: number, z: number }
   rotation: { x: number, y: number, z: number }
-  dimensions: { width: number, height: number, depth: number }
+  dimensions: ModuleDimensions
   parameters: Record<string, number | string | boolean>
   /** Панели модуля типа 'custom' (конструктор); у остальных типов нет. */
   panels?: PanelDef[]
@@ -348,7 +405,11 @@ export function createEmptyProject(): Project {
  * Номера модулей — идентичность пользователя, порядок в массиве — источник истины.
  */
 function normalizeModules(list: Module[]): Module[] {
-  return list.map((m, i) => ({ ...m, number: i + 1 }))
+  return list.map((m, i) => ({
+    ...m,
+    number: i + 1,
+    dimensions: sanitizeModuleDimensions(m.dimensions ?? {}),
+  }))
 }
 
 /**

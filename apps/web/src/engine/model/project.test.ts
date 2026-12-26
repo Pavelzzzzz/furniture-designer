@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
+  countPartPieces,
   createEmptyProject,
   DEFAULT_COUNTERTOP_MATERIAL_ID,
   DEFAULT_SERVICE_RATES,
   defaultProjectMaterials,
   emptyPurchaseVariants,
+  hasValidModuleDimensions,
+  isValidModuleDimension,
+  MODULE_DIMENSION_LIMITS,
+  sanitizeModuleDimension,
+  sanitizeModuleDimensions,
   sanitizeProject,
 } from './project'
 
@@ -163,5 +169,68 @@ describe('pure project model', () => {
     // Legacy-деталь без moduleId получает пустую привязку
     expect(project!.parts[0]!.moduleId).toBe('')
     expect(project!.parts[1]!.moduleId).toBe('old')
+  })
+})
+
+describe('countPartPieces', () => {
+  it('sums quantities across part positions (штуки, не позиции)', () => {
+    expect(countPartPieces([])).toBe(0)
+    expect(countPartPieces([{ quantity: 2 }, { quantity: 1 }, { quantity: 4 }])).toBe(7)
+    // Защита от битых значений в legacy-деталях.
+    expect(countPartPieces([{ quantity: Number.NaN }, { quantity: -3 }, { quantity: 2 }])).toBe(2)
+  })
+})
+
+describe('module dimension limits', () => {
+  it('limits are integers 10…6000 mm', () => {
+    expect(MODULE_DIMENSION_LIMITS).toEqual({ min: 10, max: 6000 })
+    expect(isValidModuleDimension(10)).toBe(true)
+    expect(isValidModuleDimension(6000)).toBe(true)
+    expect(isValidModuleDimension(9)).toBe(false)
+    expect(isValidModuleDimension(6001)).toBe(false)
+    expect(isValidModuleDimension(12.5)).toBe(false)
+    expect(isValidModuleDimension(Number.NaN)).toBe(false)
+  })
+
+  it('sanitizeModuleDimension rounds and clamps', () => {
+    expect(sanitizeModuleDimension(0)).toBe(10)
+    expect(sanitizeModuleDimension(-100)).toBe(10)
+    expect(sanitizeModuleDimension(99999)).toBe(6000)
+    expect(sanitizeModuleDimension(595.6)).toBe(596)
+    expect(sanitizeModuleDimension(Number.NaN)).toBe(10)
+  })
+
+  it('sanitizeModuleDimensions fills missing axes with fallback and clamps', () => {
+    expect(sanitizeModuleDimensions({ width: 5, height: 9000, depth: 600.4 })).toEqual({
+      width: 10,
+      height: 6000,
+      depth: 600,
+    })
+    expect(sanitizeModuleDimensions({})).toEqual({ width: 600, height: 800, depth: 600 })
+    expect(hasValidModuleDimensions({ width: 10, height: 6000, depth: 500 })).toBe(true)
+    expect(hasValidModuleDimensions({ width: 10, height: 6000, depth: 0 })).toBe(false)
+  })
+
+  it('sanitizeProject clamps module dimensions of imported projects', () => {
+    const project = sanitizeProject({
+      modules: [
+        {
+          id: 'a',
+          number: 1,
+          type: 'cabinet',
+          name: 'A',
+          position: { x: 0, y: 0, z: 0 },
+          rotation: { x: 0, y: 0, z: 0 },
+          dimensions: { width: 0, height: 99999, depth: 599.6 },
+          parameters: {},
+          children: [],
+        },
+      ],
+      materials: [],
+      hardware: [],
+      parts: [],
+    })
+    expect(project).not.toBeNull()
+    expect(project!.modules[0]!.dimensions).toEqual({ width: 10, height: 6000, depth: 600 })
   })
 })

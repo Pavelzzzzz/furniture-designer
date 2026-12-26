@@ -5,6 +5,14 @@
  * в `ApplianceModel` каталога: schema.org JSON-LD — основной источник,
  * meta-теги (og:title/description) и HTML-таблица характеристик — запасные.
  *
+ * 5element.by отдаёт JSON-LD типа ProductGroup: у группы нет цены и
+ * габаритов, а в `hasVariant` лежат варианты (часто — другая модель, чем
+ * в URL). Идентичность товара берём из группы (её name совпадает с
+ * запрошенной моделью из URL); цену и характеристики варианта — только
+ * если его номер модели уверенно совпадает с номером из URL (цифровые
+ * последовательности ≥5 цифр, containment в обе стороны), иначе чужое
+ * предложение не выдаём: offers остаются пустыми.
+ *
  * Модуль чистый: без DOM, fetch и localStorage — только строки.
  */
 
@@ -81,6 +89,20 @@ function typeOf(node: Record<string, unknown>): string[] {
  * (@graph, массивы, вложенность). Возвращает undefined, если Product нет.
  */
 export function findProductNode(nodes: readonly unknown[]): Record<string, unknown> | undefined {
+  return findTypedNode(nodes, 'Product')
+}
+
+/**
+ * Находит первый узел schema.org ProductGroup (5element.by: группа
+ * товаров с вариантами в `hasVariant`). Возвращает undefined, если
+ * группы нет.
+ */
+export function findProductGroupNode(nodes: readonly unknown[]): Record<string, unknown> | undefined {
+  return findTypedNode(nodes, 'ProductGroup')
+}
+
+/** Общий обход дерева JSON-LD в поиске узла с данным @type. */
+function findTypedNode(nodes: readonly unknown[], type: string): Record<string, unknown> | undefined {
   const seen = new Set<unknown>()
   const walk = (node: unknown): Record<string, unknown> | undefined => {
     if (node === null || typeof node !== 'object' || seen.has(node))
@@ -95,7 +117,7 @@ export function findProductNode(nodes: readonly unknown[]): Record<string, unkno
       return undefined
     }
     const obj = node as Record<string, unknown>
-    if (typeOf(obj).includes('Product'))
+    if (typeOf(obj).includes(type))
       return obj
     // Рекурсивно обходим все значения (mainEntity, @graph, вложения).
     for (const value of Object.values(obj)) {
@@ -109,6 +131,46 @@ export function findProductNode(nodes: readonly unknown[]): Record<string, unkno
     const found = walk(node)
     if (found)
       return found
+  }
+  return undefined
+}
+
+/** Максимальные цифровые последовательности длиной ≥5 (номера моделей, id товара). */
+function longDigitRuns(text: string): string[] {
+  return text.match(/\d{5,}/g) ?? []
+}
+
+/**
+ * Выбирает из `hasVariant` группы вариант, соответствующий модели из URL.
+ * Уверенное совпадение: цифровая последовательность длины ≥5 из
+ * name/model/sku/productID/mpn варианта вложена в URL или наоборот
+ * (containment в обе стороны). Без совпадения возвращает undefined —
+ * магазин не продаёт именно эту модель, и выдавать его предложение
+ * за модель из URL значит врать в смете.
+ */
+export function pickVariantForUrl(
+  group: Record<string, unknown>,
+  url: string,
+): Record<string, unknown> | undefined {
+  const raw = group.hasVariant
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : []
+  const urlRuns = longDigitRuns(url)
+  for (const item of list) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item))
+      continue
+    const variant = item as Record<string, unknown>
+    if (!typeOf(variant).includes('Product'))
+      continue
+    const variantText = [
+      textOf(variant.name),
+      textOf(variant.model),
+      textOf(variant.sku),
+      textOf(variant.productID),
+      textOf(variant.mpn),
+    ].join(' ')
+    const variantRuns = longDigitRuns(variantText)
+    if (variantRuns.some(run => urlRuns.some(urlRun => urlRun.includes(run) || run.includes(urlRun))))
+      return variant
   }
   return undefined
 }
@@ -378,37 +440,49 @@ function parsePlainWatts(v: unknown): number | null {
 
 /**
  * Разбирает HTML страницы магазина в модель каталога техники.
- * Бросает `ImportError`, если товар не распознан (нет schema.org Product,
- * неподдерживаемый магазин или пустое название).
+ * Бросает `ImportError`, если товар не распознан (нет schema.org
+ * Product/ProductGroup, неподдерживаемый магазин или пустое название).
  */
 export function parseImportedAppliance(html: string, url: string): ApplianceModel {
   const storeId = detectStoreId(url)
   if (!storeId)
     throw new ImportError('Импорт поддерживается только для 5element.by и 21vek.by')
 
-  const product = findProductNode(parseJsonLdBlocks(extractJsonLdBlocks(html)))
-  if (!product)
+  const nodes = parseJsonLdBlocks(extractJsonLdBlocks(html))
+  const group = findProductGroupNode(nodes)
+
+  // Идентичность товара: у 5element.by это ProductGroup (её name —
+  // запрошенная модель из URL), у 21vek.by — одиночный Product. Предложение
+  // и характеристики берём из варианта hasVariant только если он уверенно
+  // совпадает с моделью из URL; иначе offers остаются пустыми (честнее,
+  // чем выдать цену чужой модели).
+  const identity = group ?? findProductNode(nodes)
+  if (!identity)
     throw new ImportError('Не удалось распознать товар: на странице нет schema.org Product')
 
-  const name = textOf(product.name)
+  const variant = group ? pickVariantForUrl(group, url) : undefined
+
+  const name = textOf(identity.name)
   if (!name)
     throw new ImportError('Не удалось распознать товар: пустое название')
 
-  const brand = textOf(product.brand) || 'Без бренда'
-  const sku = textOf(product.sku ?? product.productID ?? product.mpn)
-  const modelCode = textOf(product.model) || sku
+  const brand = textOf(identity.brand) || 'Без бренда'
+  const sku = textOf(identity.sku ?? identity.productID ?? identity.mpn)
+  const modelCode = textOf(identity.model) || sku
   const idKey = sanitizeIdPart(sku || modelCode || slugFromUrl(url))
   if (!idKey)
     throw new ImportError('Не удалось определить артикул импортированной модели')
   const id = `import:${storeId}:${idKey}`
 
-  const description = textOf(product.description)
+  const description = textOf(identity.description)
   const category = inferCategory(`${name} ${description} ${url}`)
   const finish = inferFinish(`${name} ${description}`)
 
-  const additional = product.additionalProperty
+  // Характеристики: у группы additionalProperty нет — берём из совпавшего
+  // варианта; поля габаритов добираем из HTML-таблицы по каждому параметру.
+  const additional = identity.additionalProperty ?? variant?.additionalProperty
   const dimProps = dimensionsFromAdditionalProperty(additional)
-  const tableDims = Object.keys(dimProps).length ? {} : dimensionsFromHtmlTable(html)
+  const tableDims = dimensionsFromHtmlTable(html)
   const defaults = defaultDimensions(category)
   const dimensions = {
     width: dimProps.width ?? tableDims.width ?? defaults.width,
@@ -416,7 +490,7 @@ export function parseImportedAppliance(html: string, url: string): ApplianceMode
     depth: dimProps.depth ?? tableDims.depth ?? defaults.depth,
   }
 
-  const offers = offersFromProduct(product, storeId, url)
+  const offers = offersFromProduct(variant ?? identity, storeId, url)
 
   return {
     id,

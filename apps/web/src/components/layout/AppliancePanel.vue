@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ApplianceCategory, ApplianceModel } from '@/engine/appliances/catalog'
 import { computed, ref } from 'vue'
-import { APPLIANCE_CATEGORIES, applianceBestOffer } from '@/engine/appliances/catalog'
+import { APPLIANCE_CATEGORIES } from '@/engine/appliances/catalog'
 import { applianceToModule } from '@/engine/appliances/module'
 import { formatPrice } from '@/engine/pricing/currency'
 import { t } from '@/i18n'
@@ -37,6 +37,20 @@ const totalCount = computed(
 
 function isImported(m: ApplianceModel): boolean {
   return m.id.startsWith('import:')
+}
+
+/** Лучшее предложение по цене, приведённой к валюте проекта. */
+function bestOfferId(m: ApplianceModel): string | undefined {
+  let bestId: string | undefined
+  let bestPrice = Number.POSITIVE_INFINITY
+  for (const o of m.offers) {
+    const converted = projectStore.convertPrice(o.price, o.currency)
+    if (converted < bestPrice) {
+      bestPrice = converted
+      bestId = o.storeId
+    }
+  }
+  return bestId
 }
 
 async function doImport() {
@@ -81,6 +95,7 @@ function removeImported(m: ApplianceModel) {
           :placeholder="t('appliancePanel.importPlaceholder')"
           data-testid="import-url-input"
           :disabled="applianceStore.importing"
+          @input="applianceStore.clearError()"
           @keyup.enter="doImport"
         >
         <button
@@ -164,12 +179,12 @@ function removeImported(m: ApplianceModel) {
             v-for="o in m.offers"
             :key="o.storeId"
             class="offer-row"
-            :class="{ best: o.storeId === applianceBestOffer(m)?.storeId }"
+            :class="{ best: o.storeId === bestOfferId(m) }"
           >
             <span class="offer-store">{{ o.storeName }}</span>
-            <span class="offer-price">{{ formatPrice(o.price, o.currency) }}</span>
+            <span class="offer-price">{{ formatPrice(projectStore.convertPrice(o.price, o.currency), projectStore.project.currency) }}</span>
             <span
-              v-if="o.storeId === applianceBestOffer(m)?.storeId"
+              v-if="o.storeId === bestOfferId(m)"
               class="best-badge"
             >{{ t('appliancePanel.best') }}</span>
           </div>

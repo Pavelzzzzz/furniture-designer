@@ -55,6 +55,11 @@ describe('generateCabinetParts', () => {
     expect(back!.quantity).toBe(1)
 
     for (const p of parts) expect(p.materialId).toBe('mat-1')
+
+    // Авто-кромка по роли: передний торец боковины и горизонтальных панелей.
+    expect(side!.edgeBanding).toEqual({ top: false, right: true, bottom: false, left: false })
+    expect(topBottom!.edgeBanding).toEqual({ top: true, right: false, bottom: false, left: false })
+    expect(back!.edgeBanding).toEqual({ top: false, right: false, bottom: false, left: false })
   })
 
   it('adds shelves and doors from parameters', () => {
@@ -69,6 +74,7 @@ describe('generateCabinetParts', () => {
     expect(shelves).toHaveLength(2)
     expect(shelves[0]!.width).toBe(768) // inner width
     expect(shelves[0]!.height).toBe(397) // innerD = depth - backThickness
+    expect(shelves[0]!.edgeBanding).toEqual({ top: true, right: false, bottom: false, left: false })
 
     const doors = parts.filter(p => p.name.startsWith('Дверь'))
     expect(doors).toHaveLength(2)
@@ -141,6 +147,35 @@ describe('generateAllParts', () => {
     expect(parts.filter(p => p.name.startsWith('Фасад ящика'))).toHaveLength(3)
     expect(parts.filter(p => p.name.startsWith('Боковина ящика'))).toHaveLength(3)
     expect(parts.filter(p => p.name.startsWith('Дно ящика'))).toHaveLength(3)
+    // Кромка деталей ящика: фасад — со всех сторон, боковина/зад — верх,
+    // дно — без кромки.
+    expect(parts.find(p => p.name === 'Фасад ящика 1')!.edgeBanding).toEqual({
+      top: true,
+      right: true,
+      bottom: true,
+      left: true,
+    })
+    expect(parts.find(p => p.name === 'Боковина ящика 1')!.edgeBanding).toEqual({
+      top: true,
+      right: false,
+      bottom: false,
+      left: false,
+    })
+    expect(parts.find(p => p.name === 'Задняя стенка ящика 1')!.edgeBanding).toEqual({
+      top: true,
+      right: false,
+      bottom: false,
+      left: false,
+    })
+    expect(parts.find(p => p.name === 'Дно ящика 1')!.edgeBanding).toEqual({
+      top: false,
+      right: false,
+      bottom: false,
+      left: false,
+    })
+    // У корпуса тумбы с ящиками кромка тоже назначается автоматически.
+    const unitSide = parts.find(p => p.moduleId === 'unit' && p.name === 'Боковина')!
+    expect(unitSide.edgeBanding).toEqual({ top: false, right: true, bottom: false, left: false })
     // Скошенный угол: диагональная дверь = chamfer*sqrt(2) - 6
     // (в списке также есть дверь карго с именем «Дверь 1» — берём последнюю).
     const doors = parts.filter(p => p.name === 'Дверь 1')
@@ -159,6 +194,20 @@ describe('generateAllParts', () => {
     expect(side.height).toBe(900)
     expect(side.depth).toBe(16)
     expect(side.grainDirection).toBe('vertical')
+    // Авто-кромка панелей конструктора по имени роли.
+    expect(side.edgeBanding).toEqual({ top: false, right: true, bottom: false, left: false })
+    expect(parts.find(p => p.name === 'Дно')!.edgeBanding).toEqual({
+      top: true,
+      right: false,
+      bottom: false,
+      left: false,
+    })
+    expect(parts.find(p => p.name === 'Задняя стенка')!.edgeBanding).toEqual({
+      top: false,
+      right: false,
+      bottom: false,
+      left: false,
+    })
     // Дно (толщина по Y): плоскость XZ, волокно вдоль ширины.
     const bottom = parts.find(p => p.name === 'Дно')!
     expect(bottom.width).toBe(668) // 700 - 2*16

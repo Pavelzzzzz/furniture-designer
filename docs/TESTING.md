@@ -45,27 +45,27 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
   - алиасы путей те же, что в `vite.config.ts` (`@`, `@engine`, `@stores`,
     `@components`, `@composables`).
 - **Команды:**
-  - `pnpm test` → `vitest run` (все 56 файлов, один прогон);
+  - `pnpm test` → `vitest run` (все файлы, один прогон);
   - `pnpm test:ui` → интерактивный UI Vitest.
-- **Расположение:** тесты лежат рядом с кодом (`*.test.ts`). Всего 56 файлов
-  (последний известный прогон — 522 тестов).
+- **Расположение:** тесты лежат рядом с кодом (`*.test.ts`). Всего 58 файлов
+  (последний известный прогон — 550 тестов).
 
 Покрытие по областям:
 
 | Область | Файлы тестов | Что проверяется |
 |---|---|---|
-| Движок модулей | `engine/cabinet/generator.test.ts`, `visuals.test.ts` | Детали корпусов/ящиков/`corner_angled`/`cargo`, панели `custom`, визуальные боксы и `visualKey` (включая legacy-типы дверей). |
+| Движок модулей | `engine/cabinet/generator.test.ts`, `engine/cabinet/edgeBanding.test.ts`, `visuals.test.ts` | Детали корпусов/ящиков/`corner_angled`/`cargo`, панели `custom`, авто-кромка по роли детали, визуальные боксы и `visualKey` (включая legacy-типы дверей). |
 | Структура и фурнитура | `engine/structural.test.ts`, `engine/ergonomics.test.ts`, `engine/hardware/selector.test.ts`, `engine/boring.test.ts` | План крепежа, пределы полок, замечания, подбор фурнитуры (без петель для раздвижных), 32-я система, чашки петель, карты присадки. |
 | Порты/адаптеры | `engine/catalog/providers.test.ts`, `engine/standards/providers.test.ts` | `CatalogProvider`/`StandardsProvider`: маппинг KB-DTO, сортировка без локального fallback, статические фикстуры, инъекция норм в проверки. |
 | Раскрой | `engine/nesting/guillotine.test.ts`, `engine/nesting/strategies.test.ts`, `engine/cabinet/countertop.test.ts` | Упаковка, повороты, kerf, число листов, утилизация; реестр всех 10 стратегий, инварианты размещения без пересечений, совместимость guillotine; плиты столешниц по рядам, деление по размеру листа. |
 | Анимация | `engine/animation/{openings,spring,collision}.test.ts` | Спецификации открытий; интегратор пружины; OBB+SAT. |
 | Техника | `engine/appliances/{catalog,import,imported,module}.test.ts` | Каталог (5 категорий/15 моделей), JSON-LD парсер и негативные сценарии, реестр импорта, преобразование в модуль. |
 | Смета | `engine/pricing/{quote,currency}.test.ts` | `buildQuoteRequest`, `localQuote`, итоги/выбор поставщика, курсы. |
-| Экспорт | `engine/export/{exporters,instructionPdf,gcode,proposalPdf}.test.ts`, `engine/viz/{svg,drawings,planSvg}.test.ts`, `engine/assembly.test.ts` | CSV/DXF/JSON, страницы PDF, G-code и симуляция (посты, отверстия с Y-флипом, зазор), КП (секции/итоги), SVG-карты, чертежи деталей, план помещения, схема сборки. |
+| Экспорт | `engine/export/{exporters,instructionPdf,gcode,proposalPdf,pdfHelpers}.test.ts`, `engine/viz/{svg,drawings,planSvg}.test.ts`, `engine/assembly.test.ts` | CSV/DXF/JSON, страницы PDF, общие PDF-опции сжатия (JPEG 0.82 + `compress`), G-code и симуляция (посты, отверстия с Y-флипом, зазор), КП (секции/итоги, пересчёт валют), SVG-карты, чертежи деталей, план помещения, схема сборки. |
 | Комната, декор, сценарии | `engine/room/room.test.ts`, `engine/wizards/scenarios.test.ts` | `defaultRoom`/`sanitizeRoom`, световой риг, подгонка/привязка к стенам, каталог декора, состав сценариев «Кухня по стене»/«Гардероб в нишу». |
 | Представление | `engine/plan/projection.test.ts`, `engine/snap.test.ts`, `engine/render/photoreal.test.ts`, `engine/render/mode.test.ts`, `engine/materials/catalog.test.ts`, `engine/materials/countertop.test.ts` | Проекции, магнитный снап, PBR-параметры, стратегии режимов и реестр постобработки, каталог материалов, выбор размеров/поставщиков столешниц и сопоставление с прайсом. |
 | Облако и сообщество | `engine/cloud/{api,oauth}.test.ts`, `stores/community.test.ts` | Нормализация `apiBase`, `CloudApiError`, разбор OAuth-фрагмента и сообщения; галерея, ссылки, публикация, лайки, открытие по `?share=`. |
-| Сторы/UI | `stores/project.test.ts`, `stores/project/{history,modules}.test.ts`, `stores/appliances.test.ts`, `stores/animation.test.ts`, `stores/standards.test.ts`, `stores/renderPrefs.test.ts`, `stores/community.test.ts`, `engine/model/project.test.ts`, `views/SettingsView.test.ts`, `components/layout/AppliancePanel.test.ts`, `components/layout/HardwarePanel.test.ts` | Санитизация/персист (гостевой черновик и миграция)/история проекта, срезы истории и модулей, чистая модель, стор норм, стор техники, анимации, настройки рендера, сообщество, настройки (happy-dom), панели техники/фурнитуры. |
+| Сторы/UI | `stores/project.test.ts`, `stores/cloud.test.ts`, `stores/project/{history,modules}.test.ts`, `stores/appliances.test.ts`, `stores/animation.test.ts`, `stores/standards.test.ts`, `stores/renderPrefs.test.ts`, `stores/community.test.ts`, `engine/model/project.test.ts`, `views/SettingsView.test.ts`, `components/layout/AppliancePanel.test.ts`, `components/layout/HardwarePanel.test.ts` | Санитизация/персист (гостевой черновик и миграция)/история проекта, лимиты габаритов 10–6000, автосохранение и статусы облака, срезы истории и модулей, чистая модель, стор норм, стор техники, анимации, настройки рендера, сообщество, настройки (happy-dom), панели техники/фурнитуры (валюта проекта). |
 | Локализация | `i18n/i18n.test.ts` | Паритет ключей ru/en (все значения непустые), переключение локали через `setLocale`, `<html lang>`, персист выбора в `localStorage` и восстановление при новом импорте модулей, интерполяция параметров. |
 
 Правила написания unit-тестов:
@@ -119,14 +119,15 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 - **Артефакты:** `playwright-report/` и `test-results/`; CI загружает их как
   артефакт при падении (retention 7 дней).
 
-Состав e2e-сценариев (38 тестов в 16 файлах):
+Состав e2e-сценариев (40 тестов в 18 файлах):
 
 | Файл | Сценарии |
 |---|---|
 | `smoke.spec.ts` | Монтирование SPA из собранного бандла, клиентский роутинг, тёмная тема (читаемость контролов). |
 | `auth.spec.ts` | Регистрация + код подтверждения + вход; сброс пароля по коду; вход через Google (редирект на start → подмена навигации на Google); OAuth-ошибка из `#oauth-error` в настройках. |
 | `appliances.spec.ts` | Каталог техники: фильтры, добавление в проект, свойства модуля; смета техники с живым бэкендом, лучший вариант и CSV. |
-| `import.spec.ts` | Импорт с 5element.by (модель в каталоге, смета бэкенда, persistence); импорт с 21vek.by + негативные сценарии (нет `Product`, чужой хост). |
+| `import.spec.ts` | Импорт с 5element.by (ProductGroup + вариант по URL, модель в каталоге, смета бэкенда, persistence); импорт с 21vek.by (Product) + негативные сценарии (нет `Product`, чужой хост). |
+| `validation.spec.ts` | Валидация габаритов модуля: инлайн-ошибки для 5/99999/12.5, приведение к 10–6000 мм на blur, разблокировка расчёта деталей. |
 | `openings.spec.ts` | Анимация открытия/закрытия подвижных элементов; эргономика узкого прохода между встречными рядами. |
 | `constructor-assembly.spec.ts` | Замечания конструктора, нагрузка полок, схема сборки, PDF-инструкция. |
 | `ushape-kitchen.spec.ts` | П-образная кухня через UI: расчёт, экспорт производства; смета с реальными поставщиками из бэкенда. |
@@ -162,7 +163,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 
 - **Расположение:** inline-модули `#[cfg(test)]` в `backend/src/*.rs` и
   интеграционные HTTP-тесты `backend/src/auth_flow_tests.rs`,
-  `backend/src/community_tests.rs`, `backend/src/kb_tests.rs` (46 тестов
+  `backend/src/community_tests.rs`, `backend/src/kb_tests.rs` (50 тестов
   `#[test]`/`#[tokio::test]`, DB-backed пропускаются без `DATABASE_URL`).
 - **Что проверяется:**
   - `auth.rs`: хеширование/проверка пароля, JWT encode/decode, истечение;
@@ -173,7 +174,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
   - `pricing.rs`: сопоставление материалов/фурнитуры/услуг, конвертация
     валют, округление, `is_best`, пустые варианты, техника;
   - `rate_limit.rs`: срабатывание лимита и освобождение окна;
-  - `routes/appliance_import.rs`: whitelist URL, схемы, credentials, редиректы;
+  - `routes/appliance_import.rs`: whitelist URL, схемы, credentials, редиректы, ретраи (429/5xx/сеть, `Retry-After`) и cookie-jar;
   - `auth_flow_tests.rs`: полный HTTP-цикл регистрации → подтверждение → вход →
     `me`, сброс пароля, OAuth-коллбэк, повторное использование state;
     требуется `DATABASE_URL` (Postgres с применёнными миграциями);

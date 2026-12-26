@@ -37,6 +37,13 @@ export default {
     newCreated: 'Новый проект создан',
     savedCloud: 'Проект сохранён в облако',
     saveFailed: 'Не удалось сохранить проект',
+    saving: 'Сохранение…',
+    unsaved: 'Есть изменения',
+    saved: 'Сохранено',
+    autosaveError: 'Не сохранено',
+    autosaveReady: 'Автосохранение',
+    localDraft: 'Локальный черновик',
+    draftSaved: 'Черновик сохранён',
     language: 'Язык',
   },
   sidebar: {
@@ -63,6 +70,7 @@ export default {
     panel: 'Панель',
     calculated: 'Рассчитано деталей: {n}',
     nothingToCalculate: 'Нет модулей для расчёта',
+    invalidDimensions: 'Некорректные размеры модулей: допустимы целые 10–6000 мм',
   },
   app: {
     shareOpened: 'Проект открыт по ссылке',
@@ -378,6 +386,7 @@ export default {
     sliding: 'Раздвижные (треки)',
     deleteModule: 'Удалить модуль',
     selectModule: 'Выберите модуль для редактирования свойств',
+    dimensionRange: 'Допустимо целое число от 10 до 6000 мм',
   },
   hardwareView: {
     title: 'Фурнитура',

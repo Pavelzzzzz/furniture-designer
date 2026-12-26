@@ -3,12 +3,14 @@ import type { KbAppliance } from '@/engine/cloud/kbApi'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import {
   APPLIANCE_CATALOG,
   APPLIANCE_CATEGORIES,
   applianceById,
 } from '@/engine/appliances/catalog'
 import { clearImportedModels } from '@/engine/appliances/imported'
+import { formatPrice } from '@/engine/pricing/currency'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import { useUIStore } from '@/stores/ui'
@@ -93,6 +95,25 @@ describe('панель техники', () => {
     expect(best).toHaveLength(1)
     expect(best[0]!.text()).toContain('лучшая')
     expect(best[0]!.text()).toContain('21vek.by')
+  })
+
+  it('показывает цены предложений в валюте проекта с пересчётом по курсам', async () => {
+    const wrapper = mountPanel()
+    const project = useProjectStore()
+    project.setProjectCurrency('RUB')
+    await nextTick()
+    const model = applianceById('samsung-ms23k3513ak')!
+    const card = wrapper.get(`[data-testid="appliance-card-${model.id}"]`)
+    const prices = card.findAll('.offer-price')
+    expect(prices).toHaveLength(model.offers.length)
+    model.offers.forEach((o, i) => {
+      expect(prices[i]!.text()).toBe(
+        formatPrice(project.convertPrice(o.price, o.currency), 'RUB'),
+      )
+    })
+    // BYN-цены пересчитаны в рубли (курс 27), а не показаны как BYN.
+    expect(card.text()).toContain('₽')
+    expect(card.text()).not.toContain(' Br')
   })
 
   it('filters models by category', async () => {
