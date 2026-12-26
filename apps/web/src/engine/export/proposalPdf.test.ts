@@ -84,6 +84,36 @@ describe('buildProposalDocument', () => {
     expect(doc.selectedTotal).toBe(1450)
   })
 
+  it('пересчитывает смету и итоги в валюту проекта по курсам', () => {
+    const project = createEmptyProject()
+    project.currency = 'RUB'
+    project.exchangeRates = { ...project.exchangeRates, RUB: 27 }
+    const doc = buildProposalDocument({
+      project,
+      quote,
+      totals: { best: 1500, selected: 1450 },
+      date: new Date(2026, 0, 5),
+    })
+    expect(doc.currency).toBe('RUB')
+    // Смета пришла в BYN; 1 BYN = 27 RUB.
+    expect(doc.sections[0]!.rows[0]!.total).toBe(27000)
+    expect(doc.sections[1]!.rows[0]!.total).toBe(3240)
+    expect(doc.sections[1]!.rows[1]!.total).toBe(8100)
+    expect(doc.sections[2]!.rows[0]!.total).toBe(2160)
+    expect(doc.bestTotal).toBe(40500)
+    expect(doc.selectedTotal).toBe(39150)
+
+    const presentation = buildPresentationDocument({
+      project,
+      quote,
+      totals: { best: 1500, selected: 1450 },
+      date: new Date(2026, 0, 5),
+    })
+    expect(presentation.currency).toBe('RUB')
+    expect(presentation.selectedTotal).toBe(39150)
+    expect(presentation.sections[0]!.rows[0]!.total).toBe(27000)
+  })
+
   it('works without a quote and hides disabled room', () => {
     const project = createEmptyProject()
     project.room.enabled = false

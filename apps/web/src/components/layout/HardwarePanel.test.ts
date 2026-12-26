@@ -3,6 +3,7 @@ import type { KbHardware } from '@/engine/cloud/kbApi'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { useKbStore } from '@/stores/kb'
 import { useProjectStore } from '@/stores/project'
 import HardwarePanel from './HardwarePanel.vue'
@@ -104,6 +105,16 @@ describe('панель фурнитуры', () => {
     expect(wrapper.get('[data-testid="hardware-count"]').text()).toContain('(4)')
     for (const hw of fixtureKbHardware())
       expect(wrapper.find(`[data-testid="hardware-item-${hw.id}"]`).exists()).toBe(true)
+  })
+
+  it('показывает цены фурнитуры в валюте проекта', async () => {
+    const wrapper = mountPanel()
+    const projectStore = useProjectStore()
+    projectStore.setProjectCurrency('USD')
+    await nextTick()
+    const item = wrapper.get('[data-testid="hardware-item-blum-clip-top-110"]')
+    // 4.2 EUR → BYN (÷0.3) → USD (×0.33) = 4.62 USD.
+    expect(item.text()).toContain('4,62 $')
   })
 
   it('показывает секции по категориям каталога БЗ', () => {

@@ -73,12 +73,14 @@ const materialGroups = computed<MaterialGroup[]>(() => {
     const sheetAreaM2 = (sheetSize.width * sheetSize.height) / 1e6
     const partsAreaM2 = parts.reduce((s, p) => s + (p.width * p.height * p.quantity) / 1e6, 0)
     const wasteM2 = Math.max(result.totalSheets * sheetAreaM2 - partsAreaM2, 0)
-    const priceBySheet = material?.pricePerSheet ?? 0
+    // Стоимость отходов — в валюте проекта (цена листа пересчитывается из
+    // валюты поставщика по курсам проекта).
+    const priceBySheet = projectStore.convertPrice(material?.pricePerSheet, material?.priceCurrency)
     groups.push({
       materialId,
       name: material?.name ?? materialId,
       priceBySheet,
-      priceCurrency: material?.priceCurrency ?? projectStore.project.currency,
+      priceCurrency: projectStore.project.currency,
       sheetSize,
       parts,
       result,

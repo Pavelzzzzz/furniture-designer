@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import type { WallSide } from '@/engine/room/room'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { applianceCategoryMeta } from '@/engine/appliances/catalog'
 import {
   DOOR_TYPE_CABINET_TYPES,
   doorTypeOf,
 } from '@/engine/cabinet/presets'
-import { formatPrice } from '@/engine/pricing/currency'
+import {
+  isValidModuleDimension,
+  MODULE_DIMENSION_LIMITS,
+  sanitizeModuleDimension,
+} from '@/engine/model/project'
+import { formatPrice, isCurrencyCode } from '@/engine/pricing/currency'
 import { WALL_SIDES } from '@/engine/room/room'
 import { t } from '@/i18n'
 import { useProjectStore } from '@/stores/project'
@@ -200,7 +205,7 @@ function snapToWall(wall: WallSide) {
             </template>
           </div>
           <div v-if="applianceInfo.price" class="text-xs text-muted">
-            {{ t('properties.fromPrice', { price: formatPrice(applianceInfo.price, 'BYN') }) }}
+            {{ t('properties.fromPrice', { price: formatPrice(applianceInfo.price, projectStore.project.currency) }) }}
           </div>
         </div>
 

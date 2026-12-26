@@ -84,7 +84,12 @@ export function buildProposalDocument(input: {
   date?: Date
 }): ProposalDocument {
   const { project, quote, totals } = input
-  const currency = ((quote?.currency as CurrencyCode | undefined) ?? project.currency) as CurrencyCode
+  // Смета приходит в валюте ответа (у бэкенда — BYN); КП клиенту считаем
+  // и печатаем в валюте проекта, пересчитывая суммы по курсам проекта.
+  const quoteCurrency = ((quote?.currency as CurrencyCode | undefined) ?? project.currency) as CurrencyCode
+  const currency = project.currency
+  const toProject = (amount: number): number =>
+    convertAmount(amount, quoteCurrency, currency, project.exchangeRates)
   const sections: ProposalSection[] = []
   if (quote) {
     if (quote.materials.length > 0) {
@@ -94,7 +99,7 @@ export function buildProposalDocument(input: {
           label: m.name,
           quantity: m.sheets,
           unit: 'лист',
-          total: m.best_total,
+          total: toProject(m.best_total),
         })),
       })
     }
@@ -105,7 +110,7 @@ export function buildProposalDocument(input: {
           label: hardwareLabel(h.category),
           quantity: h.quantity,
           unit: 'шт',
-          total: h.best_total,
+          total: toProject(h.best_total),
         })),
       })
     }
@@ -116,7 +121,7 @@ export function buildProposalDocument(input: {
           label: SERVICE_LABELS[s.service] ?? s.service,
           quantity: s.quantity,
           unit: s.unit === 'm2' ? 'м²' : s.unit === 'm' ? 'п.м' : s.unit === 'hole' ? 'отв.' : 'шт',
-          total: s.best_total,
+          total: toProject(s.best_total),
         })),
       })
     }
