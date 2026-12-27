@@ -6,7 +6,7 @@ test('app shell mounts from the built bundle', async ({ page }) => {
 
   await page.goto('/')
 
-  await expect(page).toHaveTitle('Furniture Designer')
+  await expect(page).toHaveTitle('Онлайн-конструктор корпусной мебели 3D/2D — МебельКонструктор')
   // AppHeader renders client-side: its presence proves the SPA bundle executed
   await expect(page.locator('.app-header')).toBeVisible()
   // Root route (EditorView) mounted without runtime errors

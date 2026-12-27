@@ -84,6 +84,7 @@
 - **Сообщество**: публикация/снятие с публикации, ссылки-приглашения, read-only просмотр по ссылке, галерея с поиском, сортировкой и лайками; миграция `009_community.sql`.
 - **UX**: мастера-сценарии «Кухня по стене»/«Гардероб в нишу» (один шаг undo), гостевой черновик в localStorage с миграцией в облако при входе, индикатор автосохранения в шапке (`autosaveStatus`) и `flushAutosave({ keepalive })` на `pagehide`/`visibilitychange`, тач-управление камерой, лендинг `/welcome` и SEO-страницы решений.
 - **Локализация**: ru/en через `vue-i18n` (composition mode) — синглтон `src/i18n/index.ts`, обёртка `t(key, params)`, словари `src/i18n/locales/{ru,en}.ts` (паритет ключей проверяется unit-тестом); переключатель в шапке и настройках, выбор персистится в `localStorage` (`furniture-locale`), `<html lang>` синхронен; дефолт — `ru`.
+- **SEO-мета**: для каждого маршрута обновляются `<title>`, `meta[name=description]`, `robots`, Open Graph (`og:title/description/type/site_name/locale/url`) и `link[rel=canonical]` (`src/seo/meta.ts`, `installSeoMeta(router)` в `main.ts`); при смене языка мета пересобирается из словарей ru/en; `/welcome` и страницы решений индексируются, неизвестный slug — `noindex, follow` без canonical, `/settings` и `/admin` — `noindex, nofollow`.
 
 ## 4. Нефункциональные требования
 
