@@ -13,7 +13,7 @@ export function isLandingPageSlug(slug: string): slug is LandingPageSlug {
 
 export type RobotsDirective = 'index, follow' | 'noindex, nofollow' | 'noindex, follow'
 
-/** Мета-описание страницы для `<head>` (title, description, OG/Twitter, canonical). */
+/** Мета-описание страницы для `<head>` (title, description, Open Graph, canonical). */
 export interface SeoMeta {
   title: string
   description: string
@@ -184,9 +184,6 @@ export function applySeoMeta(meta: SeoMeta, origin?: string): void {
   setMetaTag('property', 'og:site_name', t('common.appName'))
   setMetaTag('property', 'og:locale', meta.ogLocale)
   setMetaTag('property', 'og:url', url)
-  setMetaTag('name', 'twitter:card', 'summary')
-  setMetaTag('name', 'twitter:title', meta.title)
-  setMetaTag('name', 'twitter:description', meta.description)
   setCanonical(url)
 }
 

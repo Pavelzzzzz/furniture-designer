@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 /**
- * SEO-мета страниц проекта: title, description, Open Graph, Twitter, canonical
+ * SEO-мета страниц проекта: title, description, Open Graph, canonical
  * и robots обновляются при клиентской навигации, для 404-лендинга и при смене
  * языка интерфейса.
  */
@@ -13,7 +13,6 @@ test('SEO-мета обновляется на страницах проекта
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow')
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Онлайн-конструктор корпусной мебели — МебельКонструктор')
   await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'website')
-  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary')
   await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', /\/welcome$/)
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/welcome$/)
 
@@ -56,5 +55,4 @@ test('SEO-мета следует за сменой языка интерфей�
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Design a kitchen/)
   await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'en_US')
   await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content', 'MebelKonstruktor')
-  await expect(page.locator('meta[name="twitter:description"]')).toHaveAttribute('content', /Design a kitchen/)
 })

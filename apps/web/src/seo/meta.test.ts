@@ -30,9 +30,6 @@ function clearSeoHead(): void {
   for (const selector of [
     'meta[name="description"]',
     'meta[name="robots"]',
-    'meta[name="twitter:card"]',
-    'meta[name="twitter:title"]',
-    'meta[name="twitter:description"]',
     'meta[property^="og:"]',
     'link[rel="canonical"]',
   ]) {
@@ -117,9 +114,6 @@ describe('applySeoMeta', () => {
     expect(metaContent('meta[property="og:site_name"]')).toBe('МебельКонструктор')
     expect(metaContent('meta[property="og:locale"]')).toBe('ru_RU')
     expect(metaContent('meta[property="og:url"]')).toBe('https://example.test/community')
-    expect(metaContent('meta[name="twitter:card"]')).toBe('summary')
-    expect(metaContent('meta[name="twitter:title"]')).toBe(document.title)
-    expect(metaContent('meta[name="twitter:description"]')).toBe(t('seo.pages.community.description'))
     expect(
       document.head.querySelector('link[rel="canonical"]')?.getAttribute('href'),
     ).toBe('https://example.test/community')
