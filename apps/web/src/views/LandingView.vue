@@ -1,70 +1,36 @@
 <script setup lang="ts">
+import type { LandingPageSlug } from '@/seo/meta'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { t } from '@/i18n'
+import { isLandingPageSlug, LANDING_PAGE_SLUGS } from '@/seo/meta'
 import { useUIStore } from '@/stores/ui'
 
 const route = useRoute()
 const uiStore = useUIStore()
 
 interface LandingPage {
-  slug: string
+  slug: LandingPageSlug
   title: string
   lead: string
   bullets: string[]
   cta: string
 }
 
-const PAGES = computed<LandingPage[]>(() => [
-  {
-    slug: 'kitchen',
-    title: t('landing.pages.kitchen.title'),
-    lead: t('landing.pages.kitchen.lead'),
+const PAGES = computed<LandingPage[]>(() =>
+  LANDING_PAGE_SLUGS.map(slug => ({
+    slug,
+    title: t(`landing.pages.${slug}.title`),
+    lead: t(`landing.pages.${slug}.lead`),
     bullets: [
-      t('landing.pages.kitchen.b1'),
-      t('landing.pages.kitchen.b2'),
-      t('landing.pages.kitchen.b3'),
-      t('landing.pages.kitchen.b4'),
+      t(`landing.pages.${slug}.b1`),
+      t(`landing.pages.${slug}.b2`),
+      t(`landing.pages.${slug}.b3`),
+      t(`landing.pages.${slug}.b4`),
     ],
-    cta: t('landing.pages.kitchen.cta'),
-  },
-  {
-    slug: 'wardrobe',
-    title: t('landing.pages.wardrobe.title'),
-    lead: t('landing.pages.wardrobe.lead'),
-    bullets: [
-      t('landing.pages.wardrobe.b1'),
-      t('landing.pages.wardrobe.b2'),
-      t('landing.pages.wardrobe.b3'),
-      t('landing.pages.wardrobe.b4'),
-    ],
-    cta: t('landing.pages.wardrobe.cta'),
-  },
-  {
-    slug: 'nesting',
-    title: t('landing.pages.nesting.title'),
-    lead: t('landing.pages.nesting.lead'),
-    bullets: [
-      t('landing.pages.nesting.b1'),
-      t('landing.pages.nesting.b2'),
-      t('landing.pages.nesting.b3'),
-      t('landing.pages.nesting.b4'),
-    ],
-    cta: t('landing.pages.nesting.cta'),
-  },
-  {
-    slug: 'quote',
-    title: t('landing.pages.quote.title'),
-    lead: t('landing.pages.quote.lead'),
-    bullets: [
-      t('landing.pages.quote.b1'),
-      t('landing.pages.quote.b2'),
-      t('landing.pages.quote.b3'),
-      t('landing.pages.quote.b4'),
-    ],
-    cta: t('landing.pages.quote.cta'),
-  },
-])
+    cta: t(`landing.pages.${slug}.cta`),
+  })),
+)
 
 const slug = computed(() => {
   const param = route.params.slug
@@ -75,7 +41,9 @@ const page = computed(() =>
   PAGES.value.find(p => p.slug === slug.value) ?? null,
 )
 
-const showNotFound = computed(() => slug.value !== '' && !page.value)
+const showNotFound = computed(() =>
+  slug.value !== '' && !isLandingPageSlug(slug.value),
+)
 </script>
 
 <template>
