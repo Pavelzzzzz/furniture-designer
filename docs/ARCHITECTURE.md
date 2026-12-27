@@ -80,6 +80,7 @@ apps/web/src/
 ├── main.ts                 # создание приложения, Pinia, router, стили
 ├── App.vue                 # каркас, глобальные горячие клавиши, ToastContainer
 ├── router/index.ts         # /, /nesting, /hardware, /export, /settings, /community, /welcome/*
+├── seo/meta.ts             # SEO-мета маршрутов: title, description, OG/Twitter, canonical, robots
 ├── views/                  # EditorView, NestingView, HardwareView, ExportView, SettingsView,
 │                           #   CommunityView, LandingView, AdminView
 ├── components/
@@ -140,6 +141,12 @@ apps/web/src/
   горячие клавиши: `Ctrl/Cmd+Z`, `Shift+Ctrl/Cmd+Z`, `Ctrl/Cmd+Y`,
   стрелки (сдвиг выбранного модуля; `Shift` — мелкий шаг), `Delete`.
   Ввод в `input/textarea/select/contenteditable` игнорируется.
+- `seo/meta.ts` — SEO-мета страниц: `buildSeoMeta(route)` по имени маршрута и
+  текущей локали (тексты `seo.pages.*`, страницы решений — `landing.pages.*`),
+  `applySeoMeta` обновляет `<title>`, `description`, `robots`, `og:*`,
+  `twitter:*` и `link[rel=canonical]` без дублей, `installSeoMeta(router)`
+  вызывается в `main.ts` до `app.use(router)` и слушает `afterEach` и смену
+  локали; `LANDING_PAGE_SLUGS` — общий список slug'ов для лендинга и меты.
 - В `App.vue` при старте разбирается OAuth-фрагмент (`#oauth-token=...` /
   `#oauth-error=...`), вызываются `theme`, `loadGuestDraft`, а после
   `router.isReady()` — `openShareFromQuery()` для `/?share=<token>` (проект
