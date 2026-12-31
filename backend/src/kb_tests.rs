@@ -166,6 +166,25 @@ async fn public_catalogs_are_readable() {
 }
 
 #[tokio::test]
+async fn seeded_hinges_cover_multiple_brands() {
+    let Some(app) = test_app().await else { return };
+    let (status, body) = app.get("/api/kb/hardware", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let hinges: Vec<&serde_json::Value> = body
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|h| h["category"] == "hinge")
+        .collect();
+    for brand in ["blum", "hettich", "gtv", "boyard", "salice"] {
+        assert!(
+            hinges.iter().any(|h| h["brand"] == brand),
+            "no seeded {brand} hinge"
+        );
+    }
+}
+
+#[tokio::test]
 async fn kb_write_requires_admin() {
     let Some(app) = test_app().await else { return };
     // Anonymous write is rejected.
@@ -269,14 +288,26 @@ async fn kb_validates_enum_fields() {
     app.delete("/api/kb/appliances/test-enum-ap", Some(&token))
         .await;
 
-    // Hardware rejects unknown brands.
-    let hardware = json!({
-        "name": "Петля", "category": "hinge", "brand": "nope", "specs": {}
+    // Hardware: бренд — расширяемый slug, пустой/некорректный отклоняется,
+    // а новый производитель (salice) сохраняется без миграции.
+    let bad_brand = json!({
+        "name": "Петля", "category": "hinge", "brand": "  ", "specs": {}
     });
     let (status, _) = app
-        .put("/api/kb/hardware/test-enum-hw", hardware, Some(&token))
+        .put("/api/kb/hardware/test-enum-hw", bad_brand, Some(&token))
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let new_brand = json!({
+        "name": "Петля Salice", "category": "hinge", "brand": "Salice", "specs": {}
+    });
+    let (status, body) = app
+        .put("/api/kb/hardware/test-enum-hw", new_brand, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "new hardware brand: {body}");
+    assert_eq!(body["brand"], "salice");
+    app.delete("/api/kb/hardware/test-enum-hw", Some(&token))
+        .await;
 
     // Presets reject non-object parameters.
     let preset = json!({

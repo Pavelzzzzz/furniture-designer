@@ -15,7 +15,11 @@ const kbStore = useKbStore()
 const catalog = kbStore.catalog
 // Чип фурнитуры — по составу текущего проекта, а не по размеру каталога.
 const hardwareCount = computed(
-  () => selectAllHardware(projectStore.modules, catalog.hardware()).length,
+  () => selectAllHardware(
+    projectStore.modules,
+    catalog.hardware(),
+    projectStore.project.hardwareSelection,
+  ).length,
 )
 const partsCount = computed(() => countPartPieces(projectStore.parts))
 const invalidDimensions = computed(

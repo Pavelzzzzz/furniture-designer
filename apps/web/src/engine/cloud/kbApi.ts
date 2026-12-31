@@ -17,7 +17,8 @@ export type KbHardwareCategory =
   | 'leg'
   | 'connector'
   | 'handle'
-export type KbHardwareBrand = 'blum' | 'hettich' | 'gtv' | 'boyard' | 'generic'
+/** Расширяемый slug производителя (blum, hettich, salice, …). */
+export type KbHardwareBrand = string
 export type KbCurrency = 'BYN' | 'RUB' | 'USD' | 'EUR'
 
 /** Предложение магазина для техники (таблица kb_appliance_offers). */

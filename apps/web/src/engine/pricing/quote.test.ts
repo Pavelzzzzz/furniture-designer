@@ -166,6 +166,50 @@ describe('buildQuoteRequest', () => {
     expect(withKb.hardware).toContainEqual(
       expect.objectContaining({ category: 'hinge', quantity: 4 }),
     )
+    // Без явного выбора модель не фиксируем — смета показывает все варианты категории.
+    expect(withKb.hardware.find(h => h.category === 'hinge')).not.toHaveProperty('article')
+  })
+
+  it('sends the article of an explicitly selected hardware model', () => {
+    const module: Module = {
+      id: 'd1',
+      number: 1,
+      type: 'door_swing',
+      name: 'Шкаф с фасадом',
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      dimensions: { width: 600, height: 1800, depth: 560 },
+      parameters: { doorCount: 2 },
+      children: [],
+    }
+    const project = projectFixture([], [module])
+    project.hardwareSelection = { hinge: 'hettich-sensys-110' }
+    const catalog = [
+      {
+        id: 'blum-71t3550',
+        name: 'Петля Blum CLIP top 110°',
+        category: 'hinge' as const,
+        brand: 'blum',
+        article: '71T3550',
+        specs: {},
+        compatibleWith: ['door_swing'],
+      },
+      {
+        id: 'hettich-sensys-110',
+        name: 'Петля Hettich Sensys 110°',
+        category: 'hinge' as const,
+        brand: 'hettich',
+        article: 'Sensys 110 SC',
+        specs: {},
+        compatibleWith: ['door_swing'],
+      },
+    ]
+    const req = buildQuoteRequest(project, catalog)
+    expect(req.hardware).toContainEqual({
+      category: 'hinge',
+      article: 'Sensys 110 SC',
+      quantity: 4,
+    })
   })
 })
 

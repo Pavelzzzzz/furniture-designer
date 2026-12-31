@@ -1,7 +1,24 @@
-import type { HardwareItem, Module } from '@/engine/model/project'
+import type { HardwareCategory, HardwareItem, HardwareSelection, Module } from '@/engine/model/project'
 import { doorTypeOf } from '@/engine/cabinet/presets'
 import { moduleFastenerPlan } from '@/engine/structural'
 import { paramNum } from '@/utils/params'
+
+/**
+ * Выбрать позицию категории: явный выбор пользователя, если он совместим,
+ * иначе первая подходящая позиция каталога (детерминированный fallback).
+ */
+function pickHardware(
+  catalog: HardwareItem[],
+  category: HardwareCategory,
+  compatibility: string,
+  selection?: HardwareSelection,
+): HardwareItem | undefined {
+  const candidates = catalog.filter(
+    h => h.category === category && h.compatibleWith.includes(compatibility),
+  )
+  const selectedId = selection?.[category]
+  return candidates.find(h => h.id === selectedId) ?? candidates[0]
+}
 
 /**
  * Auto-select hardware for a cabinet module
@@ -9,6 +26,7 @@ import { paramNum } from '@/utils/params'
 export function selectHardwareForModule(
   module: Module,
   catalog: HardwareItem[],
+  selection?: HardwareSelection,
 ): Array<{ item: HardwareItem, quantity: number }> {
   const result: Array<{ item: HardwareItem, quantity: number }> = []
 
@@ -18,24 +36,23 @@ export function selectHardwareForModule(
     && (module.type === 'door_swing' || paramNum(module.parameters.doorCount) > 0)
   ) {
     const doorCount = paramNum(module.parameters.doorCount, 1)
-    const [firstHinge] = catalog.filter(h => h.category === 'hinge' && h.compatibleWith.includes('door_swing'))
-    if (firstHinge) {
+    const hinge = pickHardware(catalog, 'hinge', 'door_swing', selection)
+    if (hinge) {
       // 2 hinges per door for height < 2000, 3 for taller
       const hingesPerDoor = module.dimensions.height > 2000 ? 3 : 2
-      result.push({ item: firstHinge, quantity: doorCount * hingesPerDoor })
+      result.push({ item: hinge, quantity: doorCount * hingesPerDoor })
     }
   }
 
   // Drawer slides
   if (module.type === 'drawer' || module.type === 'cargo') {
-    const [firstSlide] = catalog.filter(h => h.category === 'drawer_slide' && h.compatibleWith.includes('drawer'))
-    if (firstSlide) {
-      result.push({ item: firstSlide, quantity: 1 }) // 1 pair per drawer
+    const slide = pickHardware(catalog, 'drawer_slide', 'drawer', selection)
+    if (slide) {
+      result.push({ item: slide, quantity: 1 }) // 1 pair per drawer
     }
   }
   if (module.type === 'drawer_unit') {
-    const slides = catalog.filter(h => h.category === 'drawer_slide')
-    const slide = slides.find(h => h.compatibleWith.includes('drawer')) ?? slides[0]
+    const slide = pickHardware(catalog, 'drawer_slide', 'drawer', selection)
     if (slide) {
       const count = Math.max(1, Math.round(paramNum(module.parameters.drawerCount, 3)))
       result.push({ item: slide, quantity: count })
@@ -49,9 +66,9 @@ export function selectHardwareForModule(
     || module.type === 'corner_angled'
     || module.type === 'drawer_unit'
   ) {
-    const [firstLeg] = catalog.filter(h => h.category === 'leg' && h.compatibleWith.includes('base_cabinet'))
-    if (firstLeg) {
-      result.push({ item: firstLeg, quantity: 4 })
+    const leg = pickHardware(catalog, 'leg', 'base_cabinet', selection)
+    if (leg) {
+      result.push({ item: leg, quantity: 4 })
     }
   }
 
@@ -75,11 +92,12 @@ export function selectHardwareForModule(
 export function selectAllHardware(
   modules: Module[],
   catalog: HardwareItem[],
+  selection?: HardwareSelection,
 ): Array<{ item: HardwareItem, quantity: number, moduleId: string, moduleName: string }> {
   const result: Array<{ item: HardwareItem, quantity: number, moduleId: string, moduleName: string }> = []
 
   for (const mod of modules) {
-    const hw = selectHardwareForModule(mod, catalog)
+    const hw = selectHardwareForModule(mod, catalog, selection)
     hw.forEach((h) => {
       result.push({ ...h, moduleId: mod.id, moduleName: mod.name })
     })
