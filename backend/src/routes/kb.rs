@@ -671,13 +671,19 @@ impl UpsertHardware {
         Ok(brand)
     }
 
-    fn validate(&self) -> AppResult<()> {
+    /// Проверить поля и вернуть нормализованные бренд и валюту,
+    /// чтобы хендлер не повторял нормализацию.
+    fn validate(&self) -> AppResult<(String, Option<Currency>)> {
         check_enum("category", &self.category, HARDWARE_CATEGORIES)?;
-        self.normalized_brand()?;
-        parse_currency(self.currency.as_deref())?;
-        if self.price.is_some_and(|price| price < 0.0) {
+        let brand = self.normalized_brand()?;
+        let currency = parse_currency(self.currency.as_deref())?;
+        // Нулевая цена означала бы «бесплатно» в смете; неизвестная цена — NULL.
+        if self
+            .price
+            .is_some_and(|price| !price.is_finite() || price <= 0.0)
+        {
             return Err(AppError::BadRequest(
-                "Поле «price» не может быть отрицательным".into(),
+                "Поле «price» должно быть положительным (или пустым, если цена неизвестна)".into(),
             ));
         }
         if !self.specs.is_object() {
@@ -685,7 +691,7 @@ impl UpsertHardware {
                 "Поле «specs» должно быть объектом характеристик".into(),
             ));
         }
-        Ok(())
+        Ok((brand, currency))
     }
 }
 
@@ -695,9 +701,7 @@ pub async fn upsert_hardware(
     Path(id): Path<String>,
     Json(body): Json<UpsertHardware>,
 ) -> AppResult<Json<KbHardware>> {
-    body.validate()?;
-    let brand = body.normalized_brand()?;
-    let currency = parse_currency(body.currency.as_deref())?;
+    let (brand, currency) = body.validate()?;
     let id = id.trim();
     if id.is_empty() || id.len() > 128 {
         return Err(AppError::BadRequest("Некорректный идентификатор".into()));

@@ -21,16 +21,35 @@ SET article = '71T3650'
 WHERE supplier_id = 'blum' AND category = 'hinge' AND article = '71B3650';
 
 -- Направляющие GTV/Boyard 450 мм уже были в прайсе без артикула: привязываем
--- их к позициям каталога, чтобы не плодить дубли одного бренда в смете.
-UPDATE hardware_prices
-SET article = 'GTV 450', name = 'Направляющие GTV 450 мм'
-WHERE supplier_id = 'gtv' AND category = 'drawer_slide'
-  AND article IS NULL AND name LIKE 'Направляющие GTV%450%';
-
-UPDATE hardware_prices
-SET article = 'Boyard 450', name = 'Направляющие Boyard 450 мм'
-WHERE supplier_id = 'boyard' AND category = 'drawer_slide'
-  AND article IS NULL AND name LIKE 'Направляющие Boyard%450%';
+-- их к позициям каталога по бренду, категории и длине из specs (а не по маске
+-- имени), чтобы не плодить дубли одного бренда в смете. Промах не проглатывается:
+-- если для позиции каталога нашлось не ровно одна строка прайса, миграция
+-- явно предупреждает об этом в логах.
+DO $$
+DECLARE
+    catalog_row RECORD;
+    affected INTEGER;
+BEGIN
+    FOR catalog_row IN
+        SELECT brand, article, name
+        FROM kb_hardware
+        WHERE brand IN ('gtv', 'boyard')
+          AND category = 'drawer_slide'
+          AND specs->>'length' = '450'
+    LOOP
+        UPDATE hardware_prices
+        SET article = catalog_row.article, name = catalog_row.name
+        WHERE supplier_id = catalog_row.brand
+          AND category = 'drawer_slide'
+          AND article IS NULL
+          AND unit = 'pair';
+        GET DIAGNOSTICS affected = ROW_COUNT;
+        IF affected <> 1 THEN
+            RAISE WARNING '011_hardware_prices: для % (%) ожидалась 1 строка прайса, обновлено %',
+                catalog_row.brand, catalog_row.article, affected;
+        END IF;
+    END LOOP;
+END $$;
 
 INSERT INTO hardware_prices
     (supplier_id, article, name, category, price, currency, unit, note)

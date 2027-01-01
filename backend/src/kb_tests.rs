@@ -322,6 +322,46 @@ async fn kb_validates_enum_fields() {
 }
 
 #[tokio::test]
+async fn kb_hardware_rejects_non_positive_price() {
+    let Some(app) = test_app().await else { return };
+    let email = unique_email("hwprice");
+    let token = app.register_user(email.clone()).await;
+    app.grant_admin(&email).await;
+
+    let mut body = json!({
+        "name": "Петля тест", "category": "hinge", "brand": "testbrand",
+        "specs": {}, "price": 0
+    });
+    let (status, resp) = app
+        .put("/api/kb/hardware/test-price-hw", body.clone(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "zero price: {resp}");
+
+    body["price"] = json!(-1.5);
+    let (status, resp) = app
+        .put("/api/kb/hardware/test-price-hw", body.clone(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "negative price: {resp}");
+
+    // Положительная цена и отсутствие цены (NULL — «уточнить у поставщика») допустимы.
+    body["price"] = json!(12.5);
+    let (status, resp) = app
+        .put("/api/kb/hardware/test-price-hw", body.clone(), Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "positive price: {resp}");
+    assert_eq!(resp["price"], json!(12.5));
+
+    body["price"] = Value::Null;
+    let (status, resp) = app
+        .put("/api/kb/hardware/test-price-hw", body, Some(&token))
+        .await;
+    assert_eq!(status, StatusCode::OK, "null price: {resp}");
+    assert!(resp["price"].is_null());
+    app.delete("/api/kb/hardware/test-price-hw", Some(&token))
+        .await;
+}
+
+#[tokio::test]
 async fn seeded_countertops_have_suppliers_and_price_variants() {
     let Some(app) = test_app().await else { return };
 

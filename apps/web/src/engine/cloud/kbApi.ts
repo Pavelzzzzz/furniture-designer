@@ -17,8 +17,6 @@ export type KbHardwareCategory =
   | 'leg'
   | 'connector'
   | 'handle'
-/** Расширяемый slug производителя (blum, hettich, salice, …). */
-export type KbHardwareBrand = string
 export type KbCurrency = 'BYN' | 'RUB' | 'USD' | 'EUR'
 
 /** Предложение магазина для техники (таблица kb_appliance_offers). */
@@ -69,7 +67,8 @@ export interface KbHardware {
   id: string
   name: string
   category: KbHardwareCategory
-  brand: KbHardwareBrand
+  /** Расширяемый slug производителя (blum, hettich, salice, …). */
+  brand: string
   article: string
   specs: Record<string, unknown>
   price: number | null
