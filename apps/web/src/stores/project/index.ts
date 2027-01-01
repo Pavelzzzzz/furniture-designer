@@ -29,7 +29,7 @@ import {
   sanitizeExchangeRates,
 } from '@/engine/pricing/currency'
 import { materialSelectionKey } from '@/engine/pricing/quote'
-import { fitRoomToModules, placeModuleAtWall } from '@/engine/room/room'
+import { clampRoomOpenings, fitRoomToModules, placeModuleAtWall } from '@/engine/room/room'
 import { useCloudStore } from '../cloud'
 import { createUndoHistory } from './history'
 import {
@@ -587,7 +587,7 @@ export const useProjectStore = defineStore('project', () => {
 
   /** Обновить параметры комнаты (частичный патч). */
   function updateRoom(patch: Partial<RoomConfig>) {
-    project.value.room = { ...project.value.room, ...patch }
+    project.value.room = clampRoomOpenings({ ...project.value.room, ...patch })
     project.value.updatedAt = Date.now()
     persist()
   }

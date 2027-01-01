@@ -4,7 +4,7 @@ import type { SpringState } from '@/engine/animation/spring'
 import type { VisualBox, VisualRole } from '@/engine/cabinet/visuals'
 import type { DecorItem, Module } from '@/engine/model/project'
 import type { RenderMode } from '@/engine/render/mode'
-import type { RoomConfig, RoomOpening } from '@/engine/room/room'
+import type { PlanPoint, RoomConfig, RoomOpening } from '@/engine/room/room'
 import type { ToneMappingOption } from '@/stores/renderPrefs'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -24,7 +24,7 @@ import { getRenderModeStrategy } from '@/engine/render/mode'
 import { defaultInteriorTheme, materialForRole, pbrParamsForRole } from '@/engine/render/photoreal'
 import { resolvePostprocessorsForMode } from '@/engine/render/postprocessors'
 import { makeLdspTexture, makeParquetTexture, makeTileTexture } from '@/engine/render/textures'
-import { lightingRig } from '@/engine/room/room'
+import { edgeSegment, lightingRig } from '@/engine/room/room'
 import { magnetSnap, toSnapBox } from '@/engine/snap'
 import { t } from '@/i18n'
 import { useAnimationStore } from '@/stores/animation'
@@ -754,6 +754,21 @@ function wallShapeGeometry(length: number, height: number, openings: RoomOpening
   return new THREE.ShapeGeometry(shape)
 }
 
+/** Плоскость пола/потолка по произвольному контуру (мм → м). */
+function outlineShape(points: readonly PlanPoint[], flipZ: boolean): THREE.Shape {
+  const shape = new THREE.Shape()
+  points.forEach((p, i) => {
+    const x = p.x / 1000
+    const y = (flipZ ? -p.z : p.z) / 1000
+    if (i === 0)
+      shape.moveTo(x, y)
+    else
+      shape.lineTo(x, y)
+  })
+  shape.closePath()
+  return shape
+}
+
 /** Плоскость проёма (стекло окна или полотно двери) в координатах комнаты. */
 function addWallOpening(group: THREE.Group, room: RoomConfig, opening: RoomOpening, isDoor: boolean, windowLight: number) {
   const W = room.width / 1000
@@ -762,28 +777,49 @@ function addWallOpening(group: THREE.Group, room: RoomConfig, opening: RoomOpeni
   const h = opening.height / 1000
   const off = opening.offset / 1000
   const y = opening.sill / 1000 + h / 2
+  const seg = room.outline && room.outline.length >= 3
+    ? edgeSegment(room.outline, opening.edge ?? 0)
+    : null
   let x = 0
   let z = 0
   let rotY = 0
-  switch (opening.wall) {
-    case 'back':
-      x = -W / 2 + off + w / 2
-      z = -D / 2 + 0.014
-      break
-    case 'front':
-      x = -W / 2 + off + w / 2
-      z = D / 2 - 0.014
-      break
-    case 'left':
-      x = -W / 2 + 0.014
-      z = -D / 2 + off + w / 2
-      rotY = Math.PI / 2
-      break
-    case 'right':
-      x = W / 2 - 0.014
-      z = -D / 2 + off + w / 2
-      rotY = Math.PI / 2
-      break
+  let offsetDir = 1
+  if (seg) {
+    const dx = seg.x2 - seg.x1
+    const dz = seg.z2 - seg.z1
+    const len = Math.hypot(dx, dz)
+    if (len < 1)
+      return
+    const t = (opening.offset + opening.width / 2) / len
+    const nx = -dz / len
+    const nz = dx / len
+    // Смещаем плоскость проёма внутрь контура (к его центру).
+    const inward = (-((seg.x1 + dx * t) / 1000) * nx - ((seg.z1 + dz * t) / 1000) * nz) >= 0 ? 1 : -1
+    x = (seg.x1 + dx * t) / 1000 + inward * nx * 0.014
+    z = (seg.z1 + dz * t) / 1000 + inward * nz * 0.014
+    rotY = Math.atan2(-dz, dx)
+    offsetDir = (Math.sin(rotY) * nx + Math.cos(rotY) * nz) * inward >= 0 ? 1 : -1
+  } else {
+    switch (opening.wall) {
+      case 'back':
+        x = -W / 2 + off + w / 2
+        z = -D / 2 + 0.014
+        break
+      case 'front':
+        x = -W / 2 + off + w / 2
+        z = D / 2 - 0.014
+        break
+      case 'left':
+        x = -W / 2 + 0.014
+        z = -D / 2 + off + w / 2
+        rotY = Math.PI / 2
+        break
+      case 'right':
+        x = W / 2 - 0.014
+        z = -D / 2 + off + w / 2
+        rotY = Math.PI / 2
+        break
+    }
   }
 
   const frameMat = new THREE.MeshStandardMaterial({
@@ -795,8 +831,7 @@ function addWallOpening(group: THREE.Group, room: RoomConfig, opening: RoomOpeni
   const frame = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.09, h + 0.09), frameMat)
   frame.position.set(x, y, z)
   frame.rotation.y = rotY
-  const offset = 0.006
-  frame.translateZ(offset)
+  const offset = 0.006 * offsetDir
   group.add(frame)
 
   if (isDoor) {
@@ -809,7 +844,7 @@ function addWallOpening(group: THREE.Group, room: RoomConfig, opening: RoomOpeni
     const leaf = new THREE.Mesh(new THREE.PlaneGeometry(w, h), leafMat)
     leaf.position.set(x, y, z)
     leaf.rotation.y = rotY
-    leaf.translateZ(offset + 0.004)
+    leaf.translateZ(offset + 0.004 * offsetDir)
     group.add(leaf)
     // Ручка двери — небольшой тёмный брусок у края полотна.
     const handle = new THREE.Mesh(
@@ -819,7 +854,7 @@ function addWallOpening(group: THREE.Group, room: RoomConfig, opening: RoomOpeni
     handle.position.set(x, 1.05, z)
     handle.rotation.y = rotY
     handle.translateX(w * 0.36)
-    handle.translateZ(offset + 0.03)
+    handle.translateZ(offset + 0.03 * offsetDir)
     group.add(handle)
     return
   }
@@ -831,7 +866,7 @@ function addWallOpening(group: THREE.Group, room: RoomConfig, opening: RoomOpeni
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat)
   glass.position.set(x, y, z)
   glass.rotation.y = rotY
-  glass.translateZ(offset + 0.004)
+  glass.translateZ(offset + 0.004 * offsetDir)
   group.add(glass)
 
   // Перекладина рамы (вертикальная и горизонтальная) — читаемый «оконный» силуэт.
@@ -844,12 +879,12 @@ function addWallOpening(group: THREE.Group, room: RoomConfig, opening: RoomOpeni
   const barV = new THREE.Mesh(new THREE.PlaneGeometry(0.04, h), barMat)
   barV.position.set(x, y, z)
   barV.rotation.y = rotY
-  barV.translateZ(offset + 0.008)
+  barV.translateZ(offset + 0.008 * offsetDir)
   group.add(barV)
   const barH = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.04), barMat)
   barH.position.set(x, y, z)
   barH.rotation.y = rotY
-  barH.translateZ(offset + 0.008)
+  barH.translateZ(offset + 0.008 * offsetDir)
   group.add(barH)
 }
 
@@ -861,6 +896,7 @@ function buildRoomInterior(room: RoomConfig) {
   const W = room.width / 1000
   const D = room.depth / 1000
   const H = room.height / 1000
+  const outline = room.outline && room.outline.length >= 3 ? room.outline : null
   const rig = lightingRig(room.lighting)
   const wallColor = hexColor(room.wallColor, 0xF1EDE4)
   const floorColor = hexColor(room.floorColor, 0xB08968)
@@ -904,7 +940,12 @@ function buildRoomInterior(room: RoomConfig) {
       metalness: 0,
     })
   }
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), floorMat)
+  const floor = new THREE.Mesh(
+    outline
+      ? new THREE.ShapeGeometry(outlineShape(outline, true))
+      : new THREE.PlaneGeometry(W, D),
+    floorMat,
+  )
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   interiorGroup.add(floor)
@@ -916,26 +957,47 @@ function buildRoomInterior(room: RoomConfig) {
     metalness: 0,
     side: THREE.DoubleSide,
   })
-  const openingsOn = (wall: RoomOpening['wall']) =>
-    [...room.windows, ...room.doors].filter(o => o.wall === wall)
-  const wallDefs: Array<{ openings: RoomOpening[], len: number, pos: [number, number, number], rotY: number }> = [
-    { openings: openingsOn('back'), len: W, pos: [-W / 2, 0, -D / 2], rotY: 0 },
-    { openings: openingsOn('front'), len: W, pos: [-W / 2, 0, D / 2], rotY: 0 },
-    { openings: openingsOn('left'), len: D, pos: [-W / 2, 0, -D / 2], rotY: -Math.PI / 2 },
-    { openings: openingsOn('right'), len: D, pos: [W / 2, 0, -D / 2], rotY: -Math.PI / 2 },
-  ]
-  for (const def of wallDefs) {
-    const wall = new THREE.Mesh(wallShapeGeometry(def.len, H, def.openings), wallMat)
-    wall.position.set(...def.pos)
-    wall.rotation.y = def.rotY
-    wall.receiveShadow = true
-    interiorGroup.add(wall)
+  const allOpenings = [...room.windows, ...room.doors]
+  if (outline) {
+    for (let i = 0; i < outline.length; i++) {
+      const seg = edgeSegment(outline, i)!
+      const dx = (seg.x2 - seg.x1) / 1000
+      const dz = (seg.z2 - seg.z1) / 1000
+      const len = Math.hypot(dx, dz)
+      if (len < 0.05)
+        continue
+      const wall = new THREE.Mesh(
+        wallShapeGeometry(len, H, allOpenings.filter(o => (o.edge ?? 0) === i)),
+        wallMat,
+      )
+      wall.position.set((seg.x1 + seg.x2) / 2000, 0, (seg.z1 + seg.z2) / 2000)
+      wall.rotation.y = Math.atan2(-dz, dx)
+      wall.receiveShadow = true
+      interiorGroup.add(wall)
+    }
+  } else {
+    const openingsOn = (wall: RoomOpening['wall']) => allOpenings.filter(o => o.wall === wall)
+    const wallDefs: Array<{ openings: RoomOpening[], len: number, pos: [number, number, number], rotY: number }> = [
+      { openings: openingsOn('back'), len: W, pos: [-W / 2, 0, -D / 2], rotY: 0 },
+      { openings: openingsOn('front'), len: W, pos: [-W / 2, 0, D / 2], rotY: 0 },
+      { openings: openingsOn('left'), len: D, pos: [-W / 2, 0, -D / 2], rotY: -Math.PI / 2 },
+      { openings: openingsOn('right'), len: D, pos: [W / 2, 0, -D / 2], rotY: -Math.PI / 2 },
+    ]
+    for (const def of wallDefs) {
+      const wall = new THREE.Mesh(wallShapeGeometry(def.len, H, def.openings), wallMat)
+      wall.position.set(...def.pos)
+      wall.rotation.y = def.rotY
+      wall.receiveShadow = true
+      interiorGroup.add(wall)
+    }
   }
 
   // Потолок (опционально)
   if (room.showCeiling) {
     const ceiling = new THREE.Mesh(
-      new THREE.PlaneGeometry(W, D),
+      outline
+        ? new THREE.ShapeGeometry(outlineShape(outline, false))
+        : new THREE.PlaneGeometry(W, D),
       new THREE.MeshStandardMaterial({
         color: wallColor,
         roughness: 0.95,

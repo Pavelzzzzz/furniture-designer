@@ -5,6 +5,7 @@
  */
 import type { Module } from '@/engine/model/project'
 import type { RoomConfig } from '@/engine/room/room'
+import { edgeSegment } from '@/engine/room/room'
 
 export interface PlanSvgOptions {
   /** пикселей на миллиметр, по умолчанию 0.06 */
@@ -83,13 +84,30 @@ export function planSvg(
   const ty = (zMm: number) => originY + zMm * scale
 
   // Стены и фон пола
-  const roomRect = `<rect x="${fmt(PAD)}" y="${fmt(PAD + TITLE_H)}" width="${fmt(roomW)}" height="${fmt(roomD)}" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/>`
+  const outline = room.outline && room.outline.length >= 3 ? room.outline : null
+  const roomRect = outline
+    ? `<polygon points="${outline.map(p => `${fmt(tx(p.x))},${fmt(ty(p.z))}`).join(' ')}" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/>`
+    : `<rect x="${fmt(PAD)}" y="${fmt(PAD + TITLE_H)}" width="${fmt(roomW)}" height="${fmt(roomD)}" fill="#f8fafc" stroke="#0f172a" stroke-width="3"/>`
 
   // Проёмы: окна — голубые полосы на стене, двери — разрыв/дуга
   const openings = [
     ...room.windows.map(w => ({ ...w, kind: 'window' as const })),
     ...room.doors.map(d => ({ ...d, kind: 'door' as const })),
   ].map((o) => {
+    const color = o.kind === 'window' ? '#38bdf8' : '#f59e0b'
+    if (outline) {
+      const seg = edgeSegment(outline, o.edge ?? 0)
+      if (!seg)
+        return ''
+      const edgeLen = Math.hypot(seg.x2 - seg.x1, seg.z2 - seg.z1)
+      if (edgeLen < 1)
+        return ''
+      const ux = (seg.x2 - seg.x1) / edgeLen
+      const uz = (seg.z2 - seg.z1) / edgeLen
+      const a = Math.min(o.offset, edgeLen)
+      const b = Math.min(o.offset + o.width, edgeLen)
+      return `<line x1="${fmt(tx(seg.x1 + ux * a))}" y1="${fmt(ty(seg.z1 + uz * a))}" x2="${fmt(tx(seg.x1 + ux * b))}" y2="${fmt(ty(seg.z1 + uz * b))}" stroke="${color}" stroke-width="5"/>`
+    }
     const start = o.offset * scale
     const len = o.width * scale
     const sill = o.sill * scale

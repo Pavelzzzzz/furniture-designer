@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultRoom } from '@/engine/room/room'
+import { defaultRoom, makeOutlinePreset } from '@/engine/room/room'
 import { moduleFootprint, planSvg } from './planSvg'
 
 describe('planSvg', () => {
@@ -49,5 +49,35 @@ describe('planSvg', () => {
   it('handles an empty room without crashing', () => {
     const svg = planSvg(defaultRoom(), [])
     expect(svg).toContain('мебели: 0')
+  })
+
+  it('draws a custom outline and edge-bound openings', () => {
+    const room = defaultRoom(6000, 4000)
+    room.outline = makeOutlinePreset('lShape', 6000, 4000)
+    room.windows = [{
+      id: 'w1',
+      wall: 'back',
+      edge: 2,
+      offset: 100,
+      width: 1200,
+      height: 1500,
+      sill: 850,
+    }]
+    room.doors = [{
+      id: 'd1',
+      wall: 'back',
+      edge: 1,
+      offset: 200,
+      width: 900,
+      height: 2050,
+      sill: 0,
+    }]
+    const svg = planSvg(room, [])
+    expect(svg).toContain('<polygon')
+    expect(svg).not.toContain('<rect')
+    expect(svg).toContain('#38bdf8')
+    expect(svg).toContain('#f59e0b')
+    expect(svg).toContain('6000 мм')
+    expect(svg).toContain('4000 мм')
   })
 })

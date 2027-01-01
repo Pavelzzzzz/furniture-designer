@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import type { FloorStyle, LightingMode, RoomLightKind, RoomOpening, WallSide } from '@/engine/room/room'
-import { computed } from 'vue'
+import type { FloorStyle, LightingMode, OutlinePreset, PlanPoint, RoomLightKind, RoomOpening, WallSide } from '@/engine/room/room'
+import { computed, ref } from 'vue'
 import {
   DECOR_CATALOG,
   decorModel,
 } from '@/engine/decor/catalog'
 import {
+  edgeLength,
   lightingRig,
+  makeOutlinePreset,
+  OUTLINE_PRESETS,
+  outlineBounds,
+  outlineSize,
+  parseOutlineImport,
+  sanitizeOutline,
+  scaleOutline,
   WALL_SIDES,
   wallLength,
 } from '@/engine/room/room'
@@ -53,10 +61,115 @@ const wallSizes = computed(() => ({
   right: wallLength(room.value, 'right'),
 }))
 
+const outline = computed(() => room.value.outline)
+const hasOutline = computed(() => (outline.value?.length ?? 0) >= 3)
+const outlineDims = computed(() => outlineSize(outline.value))
+const edgeOptions = computed(() => outline.value
+  ? outline.value.map((_, i) => ({ index: i, length: Math.round(edgeLength(outline.value, i)) }))
+  : [])
+
+const importText = ref('')
+const importError = ref('')
+
+const outlinePreview = computed(() => {
+  const pts = outline.value
+  if (!pts || pts.length < 3)
+    return { points: '', viewBox: '0 0 120 90' }
+  const b = outlineBounds(pts)!
+  const w = Math.max(1, b.maxX - b.minX)
+  const d = Math.max(1, b.maxZ - b.minZ)
+  const scale = Math.min(104 / w, 74 / d)
+  const ox = 60 - ((b.minX + b.maxX) / 2) * scale
+  const oy = 45 - ((b.minZ + b.maxZ) / 2) * scale
+  return {
+    points: pts.map(p => `${(p.x * scale + ox).toFixed(1)},${(p.z * scale + oy).toFixed(1)}`).join(' '),
+    viewBox: '0 0 120 90',
+  }
+})
+
+function applyOutlinePoints(points: PlanPoint[]): boolean {
+  const clean = sanitizeOutline(points)
+  if (!clean) {
+    importError.value = t('room.importError')
+    return false
+  }
+  importError.value = ''
+  const size = outlineSize(clean)
+  projectStore.updateRoom({
+    outline: clean,
+    ...(size ? { width: size.width, depth: size.depth } : {}),
+  })
+  return true
+}
+
+function applyPreset(preset: OutlinePreset) {
+  const points = makeOutlinePreset(preset, room.value.width, room.value.depth)
+  if (preset === 'rectangle') {
+    projectStore.updateRoom({ outline: null })
+    return
+  }
+  applyOutlinePoints(points)
+}
+
 function updateNumber(field: 'width' | 'depth' | 'height', value: number) {
   if (!Number.isFinite(value))
     return
+  if (hasOutline.value && outline.value && (field === 'width' || field === 'depth')) {
+    const next = scaleOutline(
+      outline.value,
+      field === 'width' ? value : room.value.width,
+      field === 'depth' ? value : room.value.depth,
+    )
+    applyOutlinePoints(next)
+    return
+  }
   projectStore.updateRoom({ [field]: value })
+}
+
+function updateVertex(index: number, axis: 'x' | 'z', value: number) {
+  if (!outline.value || !Number.isFinite(value))
+    return
+  const next = outline.value.map((p, i) => (i === index ? { ...p, [axis]: Math.round(value) } : p))
+  applyOutlinePoints(next)
+}
+
+function addVertex() {
+  if (!outline.value)
+    return
+  const n = outline.value.length
+  const a = outline.value[n - 1]!
+  const b = outline.value[0]!
+  applyOutlinePoints([...outline.value, {
+    x: Math.round((a.x + b.x) / 2),
+    z: Math.round((a.z + b.z) / 2),
+  }])
+}
+
+function removeVertex(index: number) {
+  if (!outline.value || outline.value.length <= 3)
+    return
+  applyOutlinePoints(outline.value.filter((_, i) => i !== index))
+}
+
+function applyImport() {
+  const parsed = parseOutlineImport(importText.value)
+  if (!parsed) {
+    importError.value = t('room.importError')
+    uiStore.addToast('error', importError.value)
+    return
+  }
+  applyOutlinePoints(parsed)
+  uiStore.addToast('success', t('room.importSuccess', { n: parsed.length }))
+}
+
+async function onImportFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file)
+    return
+  importText.value = await file.text()
+  applyImport()
+  input.value = ''
 }
 
 function updateOpening(kind: 'windows' | 'doors', id: string, patch: Partial<RoomOpening>) {
@@ -67,11 +180,14 @@ function updateOpening(kind: 'windows' | 'doors', id: string, patch: Partial<Roo
 function addOpening(kind: 'windows' | 'doors') {
   const isDoor = kind === 'doors'
   const wall: WallSide = 'back'
-  const length = wallSizes.value[wall]
+  const length = hasOutline.value && outline.value
+    ? edgeLength(outline.value, 0)
+    : wallSizes.value[wall]
   const width = isDoor ? 900 : 1200
   const item: RoomOpening = {
     id: crypto.randomUUID(),
     wall,
+    ...(hasOutline.value ? { edge: 0 } : {}),
     offset: Math.max(0, Math.round((length - width) / 2)),
     width,
     height: isDoor ? 2050 : 1500,
@@ -199,6 +315,101 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           >
           {{ t('room.ceiling') }}
         </label>
+      </div>
+    </div>
+
+    <div class="toolbar-section">
+      <div class="toolbar-title">
+        {{ t('room.floorPlan') }}
+      </div>
+      <div class="row-actions">
+        <button
+          v-for="preset in OUTLINE_PRESETS"
+          :key="preset"
+          class="btn btn-secondary btn-sm"
+          :data-testid="`room-outline-${preset}`"
+          @click="applyPreset(preset)"
+        >
+          {{ t(`room.presets.${preset}`) }}
+        </button>
+        <button
+          class="btn btn-ghost btn-sm"
+          data-testid="room-outline-reset"
+          @click="applyPreset('rectangle')"
+        >
+          {{ t('room.resetOutline') }}
+        </button>
+      </div>
+      <div v-if="hasOutline && outlineDims" class="outline-box">
+        <svg class="outline-preview" :viewBox="outlinePreview.viewBox" role="img">
+          <polygon :points="outlinePreview.points" fill="#e0f2fe" stroke="#0f172a" stroke-width="1.5" />
+        </svg>
+        <div class="hint">
+          {{ t('room.outlineSize', { w: Math.round(outlineDims.width), d: Math.round(outlineDims.depth), n: outline!.length }) }}
+        </div>
+        <div v-for="(p, i) in outline" :key="i" class="vertex-row">
+          <span class="vertex-label">{{ t('room.vertex', { n: i + 1 }) }}</span>
+          <input
+            class="form-input"
+            type="number"
+            step="50"
+            :value="p.x"
+            :data-testid="`room-outline-x-${i}`"
+            @change="updateVertex(i, 'x', +($event.target as HTMLInputElement).value)"
+          >
+          <input
+            class="form-input"
+            type="number"
+            step="50"
+            :value="p.z"
+            :data-testid="`room-outline-z-${i}`"
+            @change="updateVertex(i, 'z', +($event.target as HTMLInputElement).value)"
+          >
+          <button
+            class="btn btn-ghost btn-sm"
+            :title="t('room.removeVertex')"
+            :data-testid="`room-outline-remove-${i}`"
+            :disabled="outline!.length <= 3"
+            @click="removeVertex(i)"
+          >
+            ✕
+          </button>
+        </div>
+        <div class="row-actions">
+          <button
+            class="btn btn-secondary btn-sm"
+            data-testid="room-outline-add-vertex"
+            :disabled="outline!.length >= 48"
+            @click="addVertex()"
+          >
+            {{ t('room.addVertex') }}
+          </button>
+        </div>
+      </div>
+      <div class="import-box">
+        <label class="form-label">{{ t('room.importPlan') }}</label>
+        <div class="hint">
+          {{ t('room.floorPlanHint') }}
+        </div>
+        <textarea
+          v-model="importText"
+          class="form-input import-textarea"
+          rows="3"
+          :placeholder="t('room.importPaste')"
+          data-testid="room-outline-import"
+        />
+        <div class="row-actions">
+          <button class="btn btn-secondary btn-sm" data-testid="room-outline-import-apply" @click="applyImport()">
+            {{ t('room.importApply') }}
+          </button>
+          <label class="btn btn-ghost btn-sm file-btn">
+            {{ t('room.importFile') }}
+            <input type="file" accept=".csv,.json,.txt,text/csv,application/json" data-testid="room-outline-file" @change="onImportFile">
+          </label>
+        </div>
+        <div v-if="importError" class="import-error">
+          {{ importError }}
+        </div>
       </div>
     </div>
 
@@ -361,6 +572,18 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           </button>
         </div>
         <select
+          v-if="hasOutline"
+          class="form-input"
+          :value="win.edge ?? 0"
+          data-testid="window-edge"
+          @change="updateOpening('windows', win.id, { edge: +($event.target as HTMLSelectElement).value })"
+        >
+          <option v-for="e in edgeOptions" :key="e.index" :value="e.index">
+            {{ t('room.edgeN', { n: e.index + 1 }) }} — {{ e.length }} мм
+          </option>
+        </select>
+        <select
+          v-else
           class="form-input"
           :value="win.wall"
           data-testid="window-wall"
@@ -397,6 +620,18 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
           </button>
         </div>
         <select
+          v-if="hasOutline"
+          class="form-input"
+          :value="door.edge ?? 0"
+          data-testid="door-edge"
+          @change="updateOpening('doors', door.id, { edge: +($event.target as HTMLSelectElement).value })"
+        >
+          <option v-for="e in edgeOptions" :key="e.index" :value="e.index">
+            {{ t('room.edgeN', { n: e.index + 1 }) }} — {{ e.length }} мм
+          </option>
+        </select>
+        <select
+          v-else
           class="form-input"
           :value="door.wall"
           @change="updateOpening('doors', door.id, { wall: ($event.target as HTMLSelectElement).value as WallSide })"
@@ -484,4 +719,13 @@ function updateDecorCoord(id: string, axis: 'x' | 'y' | 'z' | 'rotationY', value
 .palette-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .decor-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; font-size: 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text); cursor: pointer; font-family: inherit; }
 .decor-btn:hover { border-color: var(--color-primary); background: var(--color-primary-light); }
+.outline-box { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 6px; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.outline-preview { width: 100%; height: 90px; background: var(--color-bg); border-radius: 4px; }
+.vertex-row { display: grid; grid-template-columns: 62px 1fr 1fr 24px; gap: 4px; align-items: center; }
+.vertex-label { font-size: 10px; color: var(--color-text-muted); }
+.import-box { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.import-textarea { font-family: monospace; font-size: 11px; resize: vertical; }
+.import-error { font-size: 11px; color: #dc2626; }
+.file-btn { position: relative; overflow: hidden; cursor: pointer; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 </style>
