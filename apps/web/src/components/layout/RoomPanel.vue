@@ -13,6 +13,7 @@ import {
   outlineBounds,
   outlineSize,
   parseOutlineImport,
+  remapOpeningToOutline,
   sanitizeOutline,
   scaleOutline,
   WALL_SIDES,
@@ -95,9 +96,14 @@ function applyOutlinePoints(points: PlanPoint[]): boolean {
   }
   importError.value = ''
   const size = outlineSize(clean)
+  const previous = outline.value
+  const remap = (list: RoomOpening[]) =>
+    list.map(o => remapOpeningToOutline(o, previous, clean))
   projectStore.updateRoom({
     outline: clean,
     ...(size ? { width: size.width, depth: size.depth } : {}),
+    windows: remap(room.value.windows),
+    doors: remap(room.value.doors),
   })
   return true
 }

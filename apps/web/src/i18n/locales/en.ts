@@ -353,7 +353,7 @@ export default {
     importPaste: 'Paste X,Z coordinates',
     importApply: 'Apply',
     importFile: 'CSV/JSON file',
-    importError: 'Could not parse the floor plan (at least 3 points required)',
+    importError: 'Could not parse the floor plan: outline must be non-degenerate and non-self-intersecting',
     importSuccess: 'Floor plan loaded: {n} vertices',
     edge: 'Wall edge',
     edgeN: 'Edge {n}',

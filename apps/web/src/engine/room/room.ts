@@ -142,11 +142,65 @@ function point(value: unknown): PlanPoint | null {
   }
 }
 
+/** Минимальная площадь невырожденного контура, мм² (0.25 м²). */
+export const MIN_OUTLINE_AREA = 250_000
+
+/** Подписанная площадь замкнутого полигона по формуле шнурования, мм². */
+export function outlineSignedArea(points: readonly PlanPoint[]): number {
+  let sum = 0
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]!
+    const b = points[(i + 1) % points.length]!
+    sum += a.x * b.z - b.x * a.z
+  }
+  return sum / 2
+}
+
+function cross(ax: number, az: number, bx: number, bz: number, cx: number, cz: number): number {
+  return (bx - ax) * (cz - az) - (bz - az) * (cx - ax)
+}
+
+function pointOnSegment(p: PlanPoint, a: PlanPoint, b: PlanPoint): boolean {
+  return cross(a.x, a.z, b.x, b.z, p.x, p.z) === 0
+    && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x)
+    && p.z >= Math.min(a.z, b.z) && p.z <= Math.max(a.z, b.z)
+}
+
+function segmentsIntersect(a: PlanPoint, b: PlanPoint, c: PlanPoint, d: PlanPoint): boolean {
+  const d1 = cross(c.x, c.z, d.x, d.z, a.x, a.z)
+  const d2 = cross(c.x, c.z, d.x, d.z, b.x, b.z)
+  const d3 = cross(a.x, a.z, b.x, b.z, c.x, c.z)
+  const d4 = cross(a.x, a.z, b.x, b.z, d.x, d.z)
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))
+    && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    return true
+  }
+  return pointOnSegment(a, c, d) || pointOnSegment(b, c, d)
+    || pointOnSegment(c, a, b) || pointOnSegment(d, a, b)
+}
+
+/** Проверка отсутствия самопересечений (в том числе касаний не соседних рёбер). */
+export function outlineSelfIntersects(points: readonly PlanPoint[]): boolean {
+  const n = points.length
+  for (let i = 0; i < n; i++) {
+    const a = points[i]!
+    const b = points[(i + 1) % n]!
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1)
+        continue // соседние рёбра через замыкание контура
+      if (segmentsIntersect(a, b, points[j]!, points[(j + 1) % n]!))
+        return true
+    }
+  }
+  return false
+}
+
 /**
  * Нормализация произвольного контура планировки:
- * валидирует вершины, центрирует контур по ограничивающему прямоугольнику
+ * отсекает вырожденные (нулевая площадь) и самопересекающиеся полигоны,
+ * приводит обход к CCW и центрирует контур по ограничивающему прямоугольнику
  * в начале координат (как прямоугольная комната). Возвращает null, если
- * контур отсутствует или содержит менее 3 корректных вершин.
+ * контур некорректен или отсутствует.
  */
 export function sanitizeOutline(raw: unknown): PlanPoint[] | null {
   if (!Array.isArray(raw))
@@ -155,14 +209,26 @@ export function sanitizeOutline(raw: unknown): PlanPoint[] | null {
     .map(point)
     .filter((p): p is PlanPoint => p !== null)
     .slice(0, MAX_OUTLINE_POINTS)
-  if (points.length < 3)
+  // Убрать повторяющиеся подряд вершины и замкнувшую запись первой точки.
+  const unique = points.filter((p, i) => i === 0
+    || p.x !== points[i - 1]!.x || p.z !== points[i - 1]!.z)
+  if (unique.length >= 2
+    && unique[0]!.x === unique[unique.length - 1]!.x
+    && unique[0]!.z === unique[unique.length - 1]!.z) {
+    unique.pop()
+  }
+  if (unique.length < 3)
     return null
-  const bounds = outlineBounds(points)
+  const area = outlineSignedArea(unique)
+  if (Math.abs(area) < MIN_OUTLINE_AREA || outlineSelfIntersects(unique))
+    return null
+  const ordered = area < 0 ? [...unique].reverse() : unique
+  const bounds = outlineBounds(ordered)
   if (!bounds)
     return null
   const cx = (bounds.minX + bounds.maxX) / 2
   const cz = (bounds.minZ + bounds.maxZ) / 2
-  return points.map(p => ({ x: p.x - cx, z: p.z - cz }))
+  return ordered.map(p => ({ x: p.x - cx, z: p.z - cz }))
 }
 
 /** Ограничивающий прямоугольник контура в плане (мм); null для пустого контура. */
@@ -361,6 +427,58 @@ export function parseOutlineImport(text: string): PlanPoint[] | null {
       points.push({ x, z })
   }
   return sanitizeOutline(points)
+}
+
+/**
+ * Перенести привязку проёма на ближайшее ребро нового контура по его
+ * прежней геометрической позиции (центр проёма на старом ребре).
+ * Не даёт окнам/дверям «отъехать» на другую стену при правке вершин.
+ */
+export function remapOpeningToOutline(
+  opening: RoomOpening,
+  oldOutline: readonly PlanPoint[] | null,
+  newOutline: readonly PlanPoint[],
+): RoomOpening {
+  const oldSeg = oldOutline && oldOutline.length >= 3 && opening.edge !== undefined
+    ? edgeSegment(oldOutline, opening.edge)
+    : null
+  const oldLen = oldSeg ? Math.hypot(oldSeg.x2 - oldSeg.x1, oldSeg.z2 - oldSeg.z1) : 0
+  if (!oldSeg || oldLen < 1) {
+    const edge = clamp(opening.edge ?? 0, 0, newOutline.length - 1)
+    return {
+      ...opening,
+      edge,
+      offset: clamp(opening.offset, 0, Math.max(0, edgeLength(newOutline, edge) - opening.width)),
+    }
+  }
+  const t = Math.min(1, (opening.offset + opening.width / 2) / oldLen)
+  const px = oldSeg.x1 + (oldSeg.x2 - oldSeg.x1) * t
+  const pz = oldSeg.z1 + (oldSeg.z2 - oldSeg.z1) * t
+  let bestEdge = 0
+  let bestDist = Infinity
+  let bestOffset = 0
+  let bestLen = 0
+  for (let i = 0; i < newOutline.length; i++) {
+    const s = edgeSegment(newOutline, i)!
+    const dx = s.x2 - s.x1
+    const dz = s.z2 - s.z1
+    const len = Math.hypot(dx, dz)
+    if (len < 1)
+      continue
+    const proj = clamp(((px - s.x1) * dx + (pz - s.z1) * dz) / (len * len), 0, 1)
+    const dist = Math.hypot(px - (s.x1 + dx * proj), pz - (s.z1 + dz * proj))
+    if (dist < bestDist) {
+      bestDist = dist
+      bestEdge = i
+      bestLen = len
+      bestOffset = proj * len - opening.width / 2
+    }
+  }
+  return {
+    ...opening,
+    edge: bestEdge,
+    offset: clamp(Math.round(bestOffset), 0, Math.max(0, bestLen - opening.width)),
+  }
 }
 
 /** Привести проёмы к допустимым ребрам/стенам и длинам после смены контура. */

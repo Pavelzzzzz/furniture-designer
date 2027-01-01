@@ -12,9 +12,11 @@ import {
   makeOutlinePreset,
   MAX_OUTLINE_POINTS,
   OUTLINE_PRESETS,
+  outlineSignedArea,
   outlineSize,
   parseOutlineImport,
   placeModuleAtWall,
+  remapOpeningToOutline,
   sanitizeOutline,
   sanitizeRoom,
   scaleOutline,
@@ -142,20 +144,80 @@ describe('room model', () => {
   it('sanitizeOutline validates, clamps and centers polygon points', () => {
     expect(sanitizeOutline(undefined)).toBeNull()
     expect(sanitizeOutline([{ x: 0, z: 0 }, { x: 1000, z: 0 }])).toBeNull()
-    expect(sanitizeOutline([{ x: 'a', z: 0 }, { x: 1, z: 2 }, { x: 3, z: 4 }, { x: 5, z: 6 }]))
-      .toEqual([{ x: -2, z: -2 }, { x: 0, z: 0 }, { x: 2, z: 2 }])
+    // Три точки на одной прямой — вырожденный контур нулевой площади.
+    expect(sanitizeOutline([{ x: 'a', z: 0 }, { x: 0, z: 0 }, { x: 1000, z: 1000 }, { x: 2000, z: 2000 }]))
+      .toBeNull()
 
     const centered = sanitizeOutline([
       { x: 1000, z: 2000 },
       { x: 3000, z: 2000 },
       { x: 3000, z: 5000 },
       { x: 1000, z: 5000 },
+      { x: 1000, z: 2000 }, // замкнувшая запись первой вершины
     ])!
     expect(outlineSize(centered)).toEqual({ width: 2000, depth: 3000 })
     expect(centered[0]).toEqual({ x: -1000, z: -1500 })
 
-    const huge = Array.from({ length: MAX_OUTLINE_POINTS + 10 }, (_, i) => ({ x: i * 100, z: 0 }))
+    const total = MAX_OUTLINE_POINTS + 10
+    const half = Math.ceil(total / 2)
+    const huge = Array.from({ length: total }, (_, i) =>
+      i < half ? { x: i * 100, z: 0 } : { x: (total - 1 - i) * 100, z: 4000 })
     expect(sanitizeOutline(huge)).toHaveLength(MAX_OUTLINE_POINTS)
+  })
+
+  it('sanitizeOutline rejects self-intersecting polygons and normalizes winding to CCW', () => {
+    // «Бабочка»: самопересечение на диагоналях.
+    const bowtie = sanitizeOutline([
+      { x: 0, z: 0 },
+      { x: 4000, z: 3000 },
+      { x: 0, z: 3000 },
+      { x: 4000, z: 0 },
+    ])
+    expect(bowtie).toBeNull()
+
+    const cw = sanitizeOutline([
+      { x: -2000, z: -1500 },
+      { x: -2000, z: 1500 },
+      { x: 2000, z: 1500 },
+      { x: 2000, z: -1500 },
+    ])!
+    expect(outlineSignedArea(cw)).toBeGreaterThan(0)
+    const canonical = makeOutlinePreset('rectangle', 4000, 3000)
+    expect([...cw].sort((a, b) => a.x - b.x || a.z - b.z))
+      .toEqual([...canonical].sort((a, b) => a.x - b.x || a.z - b.z))
+  })
+
+  it('remapOpeningToOutline follows the nearest edge when the outline changes', () => {
+    const oldOutline = makeOutlinePreset('rectangle', 4000, 3000)
+    const newOutline = makeOutlinePreset('lShape', 4000, 3000)
+    const window = {
+      id: 'w1',
+      wall: 'back' as const,
+      edge: 0,
+      offset: 1400,
+      width: 1200,
+      height: 1500,
+      sill: 850,
+    }
+    // Окно на задней (верхней по Z) стене остаётся на том же ребре L-контура.
+    const same = remapOpeningToOutline(window, oldOutline, newOutline)
+    expect(same.edge).toBe(0)
+    expect(same.offset).toBe(1400)
+
+    // Дверь на правой стене (edge 1) при переходе к L-форме смещается
+    // на ближайшее ребро, а не остаётся на несуществующей прямой стене.
+    const door = {
+      id: 'd1',
+      wall: 'right' as const,
+      edge: 1,
+      offset: 1050,
+      width: 900,
+      height: 2050,
+      sill: 0,
+    }
+    const moved = remapOpeningToOutline(door, oldOutline, newOutline)
+    expect(moved.edge).toBe(1)
+    expect(moved.offset).toBeLessThanOrEqual(edgeLength(newOutline, moved.edge!) - moved.width)
   })
 
   it('sanitizeRoom derives dimensions from outline and clamps openings to edges', () => {
