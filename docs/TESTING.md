@@ -47,8 +47,8 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 - **Команды:**
   - `pnpm test` → `vitest run` (все файлы, один прогон);
   - `pnpm test:ui` → интерактивный UI Vitest.
-- **Расположение:** тесты лежат рядом с кодом (`*.test.ts`). Всего 58 файлов
-  (последний известный прогон — 550 тестов).
+- **Расположение:** тесты лежат рядом с кодом (`*.test.ts`). Всего 59 файлов
+  (последний известный прогон — 558 тестов).
 
 Покрытие по областям:
 
@@ -67,6 +67,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 | Облако и сообщество | `engine/cloud/{api,oauth}.test.ts`, `stores/community.test.ts` | Нормализация `apiBase`, `CloudApiError`, разбор OAuth-фрагмента и сообщения; галерея, ссылки, публикация, лайки, открытие по `?share=`. |
 | Сторы/UI | `stores/project.test.ts`, `stores/cloud.test.ts`, `stores/project/{history,modules}.test.ts`, `stores/appliances.test.ts`, `stores/animation.test.ts`, `stores/standards.test.ts`, `stores/renderPrefs.test.ts`, `stores/community.test.ts`, `engine/model/project.test.ts`, `views/SettingsView.test.ts`, `components/layout/AppliancePanel.test.ts`, `components/layout/HardwarePanel.test.ts` | Санитизация/персист (гостевой черновик и миграция)/история проекта, лимиты габаритов 10–6000, автосохранение и статусы облака, срезы истории и модулей, чистая модель, стор норм, стор техники, анимации, настройки рендера, сообщество, настройки (happy-dom), панели техники/фурнитуры (валюта проекта). |
 | Локализация | `i18n/i18n.test.ts` | Паритет ключей ru/en (все значения непустые), переключение локали через `setLocale`, `<html lang>`, персист выбора в `localStorage` и восстановление при новом импорте модулей, интерполяция параметров. |
+| SEO-мета | `seo/meta.test.ts` | title/description/robots/canonical для маршрутов и страниц решений, 404-slug лендинга без canonical, fallback главной, английская локаль и `og:locale`, обновление `<head>` без дублей, установка на роутер и реакция на смену языка. |
 
 Правила написания unit-тестов:
 
@@ -119,7 +120,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 - **Артефакты:** `playwright-report/` и `test-results/`; CI загружает их как
   артефакт при падении (retention 7 дней).
 
-Состав e2e-сценариев (41 тест в 18 файлах):
+Состав e2e-сценариев (43 теста в 19 файлах):
 
 | Файл | Сценарии |
 |---|---|
@@ -135,6 +136,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 | `showcase-kitchen.spec.ts` | Витринная кухня: разные модули, раскрой, смета; опциональные скриншоты. |
 | `showcase-gallery.spec.ts` | Галерея сценариев (линейная кухня, остров, колонна с техникой, гардероб в нише, П-образная гардеробная, шкаф с раздвижными дверями) + свой модуль из конструктора. |
 | `features.spec.ts` | Лендинг `/welcome` и `/welcome/kitchen`; мастера-сценарии с undo; комната/свет/декор и привязка к стене; настройки рендера с перезагрузкой; «Полёт» и линейка; чертежи PDF, G-code `.nc`, КП и презентация PDF. |
+| `seo.spec.ts` | SEO-мета страниц: title/description/OG/canonical/robots при клиентской навигации, 404-slug лендинга без canonical, `noindex` настроек, обновление меты при смене языка. |
 | `community.spec.ts` | Регистрация через API, сохранение в облако, ссылка-приглашение, публикация с описанием, поиск и лайк в галерее, открытие как своей копии, `/?share=<token>` без входа, снятие с публикации. |
 | `boring-preview.spec.ts` | Превью присадки: карта отверстий и размеры. |
 | `numbering.spec.ts` | Сквозная нумерация модулей «М{n}» и деталей «№{n}» в дереве/раскрое/присадке. |

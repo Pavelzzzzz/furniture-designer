@@ -162,6 +162,42 @@ export default {
       },
     },
   },
+  seo: {
+    pages: {
+      editor: {
+        title: 'Online 3D/2D cabinet furniture designer',
+        description: 'Design kitchens, wardrobes and walk-ins in a 3D editor: parametric modules, a room, automatic part calculation, cutting, drilling, hardware and quotes.',
+      },
+      nesting: {
+        title: 'Panel cutting and drilling',
+        description: 'Automatic chipboard nesting, drilling maps, dimensioned drawings and CNC G-code — furniture production preparation right in your browser.',
+      },
+      hardware: {
+        title: 'Hardware selection and bill of materials',
+        description: 'Automatic selection of hinges, slides and fasteners by facade and drawer type: hardware list by brand and project quote.',
+      },
+      export: {
+        title: 'Quote and project export',
+        description: 'Production quote in BYN, RUB, USD and EUR, PDF proposal and presentation, DXF, CSV, GLB and CNC G-code export.',
+      },
+      community: {
+        title: 'Community projects',
+        description: 'Public gallery of cabinet furniture projects: search, sorting by popularity and recency, likes and opening a project in the editor.',
+      },
+      settings: {
+        title: 'Settings',
+        description: 'Furniture designer settings: project currency and rates, service prices, cloud account, interface language and theme.',
+      },
+      admin: {
+        title: 'Knowledge base',
+        description: 'Manage the designer knowledge base catalogs: materials, hardware, standards and suppliers.',
+      },
+      landing: {
+        title: 'Online cabinet furniture designer',
+        description: 'Design kitchens, wardrobes and walk-ins online: 3D room, automatic cutting and drilling, hardware, quotes, rendering and documentation for clients and production.',
+      },
+    },
+  },
   settings: {
     title: 'Settings',
     theme: 'Theme',
