@@ -1471,6 +1471,32 @@ function pickModule(): string | null {
   return null
 }
 
+/**
+ * Пересчитать масштаб «пиксель→мм» и горизонтальный базис по текущей камере.
+ * Вызывается и на pointerdown, и на каждом move: если камера изменилась
+ * во время перетаскивания (зум/ресайз), модуль всё равно идёт за курсором.
+ */
+function updateDragScale(origin: { x: number, y: number, z: number }, heightMm: number) {
+  if (!camera || !renderer)
+    return
+  const camForward = new THREE.Vector3()
+  camera.getWorldDirection(camForward)
+  const center = new THREE.Vector3(
+    origin.x / 1000,
+    (origin.y + heightMm / 2) / 1000,
+    origin.z / 1000,
+  )
+  const depth = Math.max(center.sub(camera.position).dot(camForward), 0.1)
+  dragWorldPerPx
+    = (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+      / Math.max(renderer.domElement.clientHeight, 1)
+  dragMoveForward.set(camForward.x, 0, camForward.z)
+  if (dragMoveForward.lengthSq() < 1e-6)
+    dragMoveForward.set(0, 0, -1)
+  dragMoveForward.normalize()
+  dragMoveRight.crossVectors(dragMoveForward, camera.up).normalize()
+}
+
 function onPointerDown(e: PointerEvent) {
   if (e.button !== 0 || !e.isPrimary || !renderer)
     return
@@ -1515,22 +1541,10 @@ function onPointerDown(e: PointerEvent) {
     // Экранное смещение курсора переводим в горизонтальное перемещение по
     // полу на глубине модуля (а не в точку пересечения луча с полом): иначе
     // при клике по верху высокого шкафа модуль «улетает» на десятки метров.
-    const camForward = new THREE.Vector3()
-    camera.getWorldDirection(camForward)
-    const center = new THREE.Vector3(
-      (dragged?.position.x ?? 0) / 1000,
-      ((dragged?.position.y ?? 0) + (dragged?.dimensions.height ?? 0) / 2) / 1000,
-      (dragged?.position.z ?? 0) / 1000,
+    updateDragScale(
+      { x: dragged?.position.x ?? 0, y: dragged?.position.y ?? 0, z: dragged?.position.z ?? 0 },
+      dragged?.dimensions.height ?? 0,
     )
-    const depth = Math.max(center.sub(camera.position).dot(camForward), 0.1)
-    dragWorldPerPx
-      = (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
-        / Math.max(renderer.domElement.clientHeight, 1)
-    dragMoveForward.set(camForward.x, 0, camForward.z)
-    if (dragMoveForward.lengthSq() < 1e-6)
-      dragMoveForward.set(0, 0, -1)
-    dragMoveForward.normalize()
-    dragMoveRight.crossVectors(dragMoveForward, camera.up).normalize()
     dragStartX = e.clientX
     dragStartY = e.clientY
     dragMoved = false
@@ -1578,6 +1592,10 @@ function onPointerMove(e: PointerEvent) {
     const grabbedOrigin = dragGroupOrigins.find(g => g.id === dragModuleId)
     if (!grabbedOrigin)
       return
+    const dragged = projectStore.modules.find(m => m.id === dragModuleId)
+    if (!dragged)
+      return
+    updateDragScale(grabbedOrigin, dragged.dimensions.height)
     const dxPx = e.clientX - dragStartX
     const dyPx = e.clientY - dragStartY
     // Вниз по экрану — к камере (против горизонтального forward камеры).
@@ -1594,7 +1612,6 @@ function onPointerMove(e: PointerEvent) {
     if (dragGroupOrigins.length > 1) {
       // Групповое перетаскивание: захватчик притягивается магнитами,
       // остальная группа едет на той же дельте одним шагом undo.
-      const dragged = projectStore.modules.find(m => m.id === dragModuleId)
       if (dragged) {
         // Магниты работают и при пустом списке соседей: цель — стены x/z=0.
         const mag = magnetSnap(
@@ -1616,7 +1633,6 @@ function onPointerMove(e: PointerEvent) {
         )
       }
     } else {
-      const dragged = projectStore.modules.find(m => m.id === dragModuleId)
       if (dragged) {
         const mag = magnetSnap(
           toSnapBox({
