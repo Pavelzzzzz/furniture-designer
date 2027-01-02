@@ -69,6 +69,50 @@ describe('selectHardwareForModule — крепеж из структурного
   })
 })
 
+describe('выбор модели фурнитуры', () => {
+  const hinges: HardwareItem[] = [
+    {
+      id: 'blum-hinge',
+      name: 'Петля Blum',
+      category: 'hinge',
+      brand: 'blum',
+      article: 'BLUM-110',
+      specs: {},
+      price: 5,
+      priceCurrency: 'EUR',
+      compatibleWith: ['door_swing'],
+    },
+    {
+      id: 'hettich-hinge',
+      name: 'Петля Hettich',
+      category: 'hinge',
+      brand: 'hettich',
+      article: 'HET-110',
+      specs: {},
+      price: 4,
+      priceCurrency: 'EUR',
+      compatibleWith: ['door_swing'],
+    },
+  ]
+
+  it('использует выбранную модель вместо первой позиции каталога', () => {
+    const hw = selectHardwareForModule(makeModule(), hinges, { hinge: 'hettich-hinge' })
+    const hinge = hw.find(h => h.item.category === 'hinge')
+    expect(hinge?.item.id).toBe('hettich-hinge')
+    expect(hinge?.quantity).toBe(4)
+  })
+
+  it('возвращается к совместимой позиции, если выбранная модель не подходит', () => {
+    const incompatible: HardwareItem = {
+      ...hinges[1]!,
+      id: 'lift-only',
+      category: 'lift_system',
+    }
+    const hw = selectHardwareForModule(makeModule(), hinges, { hinge: incompatible.id })
+    expect(hw.find(h => h.item.category === 'hinge')?.item.id).toBe('blum-hinge')
+  })
+})
+
 describe('selectAllHardware', () => {
   it('aggregates quantities across modules by article', () => {
     const rows = selectAllHardware(

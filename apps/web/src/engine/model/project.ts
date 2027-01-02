@@ -36,12 +36,43 @@ export interface HardwareItem {
     | 'leg'
     | 'connector'
     | 'handle'
-  brand: 'blum' | 'hettich' | 'gtv' | 'boyard' | 'generic'
+  brand: string
   article: string
   specs: Record<string, string | number | boolean>
   price?: number // in the supplier's currency (see priceCurrency)
   priceCurrency?: CurrencyCode // defaults to the brand's supplier currency
   compatibleWith: string[] // module types
+}
+
+export type HardwareCategory = HardwareItem['category']
+
+/**
+ * Выбор конкретной модели фурнитуры по категории для проекта.
+ * Пустое значение = автоматический подбор из каталога.
+ */
+export type HardwareSelection = Partial<Record<HardwareCategory, string>>
+
+const HARDWARE_CATEGORIES: readonly HardwareCategory[] = [
+  'hinge',
+  'drawer_slide',
+  'lift_system',
+  'sliding_door',
+  'leg',
+  'connector',
+  'handle',
+]
+
+function sanitizeHardwareSelection(raw: unknown): HardwareSelection {
+  if (typeof raw !== 'object' || raw === null)
+    return {}
+  const source = raw as Record<string, unknown>
+  const out: HardwareSelection = {}
+  for (const category of HARDWARE_CATEGORIES) {
+    const value = source[category]
+    if (typeof value === 'string' && value.trim())
+      out[category] = value
+  }
+  return out
 }
 
 /**
@@ -293,6 +324,8 @@ export interface Project {
   }
   /** Выбор поставщиков по строкам сметы (пусто = лучший вариант). */
   purchaseVariants: PurchaseVariants
+  /** Выбранные модели фурнитуры по категориям (пусто = автоподбор). */
+  hardwareSelection: HardwareSelection
   /** Server-side project id when linked with the cloud (manual sync). */
   cloudId?: string
 }
@@ -397,6 +430,7 @@ export function createEmptyProject(): Project {
       serviceRates: { ...DEFAULT_SERVICE_RATES },
     },
     purchaseVariants: emptyPurchaseVariants(),
+    hardwareSelection: {},
   }
 }
 
@@ -471,6 +505,7 @@ export function sanitizeProject(raw: unknown): Project | null {
       serviceRates: sanitizeServiceRates(settings.serviceRates),
     },
     purchaseVariants: sanitizePurchaseVariants(r.purchaseVariants),
+    hardwareSelection: sanitizeHardwareSelection(r.hardwareSelection),
   }
   if (typeof r.cloudId === 'string' && r.cloudId)
     project.cloudId = r.cloudId

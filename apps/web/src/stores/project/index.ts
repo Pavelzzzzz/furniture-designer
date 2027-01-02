@@ -1,6 +1,7 @@
 import type { SupplierOption } from '@/engine/materials/countertop'
 import type {
   DecorItem,
+  HardwareCategory,
   Material,
   Module,
   PurchaseVariants,
@@ -696,6 +697,18 @@ export const useProjectStore = defineStore('project', () => {
     persist()
   }
 
+  /** Выбрать модель фурнитуры категории; пустой id возвращает автоподбор. */
+  function setHardwareSelection(category: HardwareCategory, itemId: string) {
+    const next = { ...project.value.hardwareSelection }
+    if (itemId)
+      next[category] = itemId
+    else
+      delete next[category]
+    project.value.hardwareSelection = next
+    project.value.updatedAt = Date.now()
+    persist()
+  }
+
   /** Choose a purchase variant (supplier) for a quote row; empty id = best. */
   function setVariantSelection(
     group: keyof PurchaseVariants,
@@ -725,6 +738,7 @@ export const useProjectStore = defineStore('project', () => {
     setProjectCurrency,
     setExchangeRate,
     setServiceRate,
+    setHardwareSelection,
     setVariantSelection,
     addMaterial,
     removeMaterial,
