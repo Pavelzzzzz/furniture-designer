@@ -112,15 +112,18 @@ const moduleMeshes: THREE.Mesh[] = []
 /** Единая плита столешницы на ряд модулей (ключ — id ряда). */
 const counterSlabs = new Map<string, THREE.Mesh>()
 
-/** Floor plane (y = 0) that drag gestures intersect against. */
+/** Floor plane (y = 0) that ruler pick gestures intersect against. */
 const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
-const planeHit = new THREE.Vector3()
 
 let dragModuleId: string | null = null
 /** Начальные позиции всех модулей тащимой группы (групповое перетаскивание). */
 let dragGroupOrigins: Array<{ id: string, x: number, y: number, z: number }> = []
 let dragOriginY = 0
 let dragStartX = 0
+/** Перевод пикселей курсора в горизонтальное перемещение на глубине модуля. */
+const dragMoveForward = new THREE.Vector3(0, 0, -1)
+const dragMoveRight = new THREE.Vector3(1, 0, 0)
+let dragWorldPerPx = 0.005
 let dragStartY = 0
 let dragMoved = false
 /** Pointer went down on empty space; a click without movement deselects. */
@@ -1468,6 +1471,32 @@ function pickModule(): string | null {
   return null
 }
 
+/**
+ * Пересчитать масштаб «пиксель→мм» и горизонтальный базис по текущей камере.
+ * Вызывается и на pointerdown, и на каждом move: если камера изменилась
+ * во время перетаскивания (зум/ресайз), модуль всё равно идёт за курсором.
+ */
+function updateDragScale(origin: { x: number, y: number, z: number }, heightMm: number) {
+  if (!camera || !renderer)
+    return
+  const camForward = new THREE.Vector3()
+  camera.getWorldDirection(camForward)
+  const center = new THREE.Vector3(
+    origin.x / 1000,
+    (origin.y + heightMm / 2) / 1000,
+    origin.z / 1000,
+  )
+  const depth = Math.max(center.sub(camera.position).dot(camForward), 0.1)
+  dragWorldPerPx
+    = (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+      / Math.max(renderer.domElement.clientHeight, 1)
+  dragMoveForward.set(camForward.x, 0, camForward.z)
+  if (dragMoveForward.lengthSq() < 1e-6)
+    dragMoveForward.set(0, 0, -1)
+  dragMoveForward.normalize()
+  dragMoveRight.crossVectors(dragMoveForward, camera.up).normalize()
+}
+
 function onPointerDown(e: PointerEvent) {
   if (e.button !== 0 || !e.isPrimary || !renderer)
     return
@@ -1507,7 +1536,15 @@ function onPointerDown(e: PointerEvent) {
       .map(sid => projectStore.modules.find(m => m.id === sid))
       .filter((m): m is NonNullable<typeof m> => Boolean(m))
       .map(m => ({ id: m.id, x: m.position.x, y: m.position.y, z: m.position.z }))
-    dragOriginY = projectStore.modules.find(m => m.id === id)?.position.y ?? 0
+    const dragged = projectStore.modules.find(m => m.id === id)
+    dragOriginY = dragged?.position.y ?? 0
+    // Экранное смещение курсора переводим в горизонтальное перемещение по
+    // полу на глубине модуля (а не в точку пересечения луча с полом): иначе
+    // при клике по верху высокого шкафа модуль «улетает» на десятки метров.
+    updateDragScale(
+      { x: dragged?.position.x ?? 0, y: dragged?.position.y ?? 0, z: dragged?.position.z ?? 0 },
+      dragged?.dimensions.height ?? 0,
+    )
     dragStartX = e.clientX
     dragStartY = e.clientY
     dragMoved = false
@@ -1552,36 +1589,41 @@ function onPointerMove(e: PointerEvent) {
       return
     }
     dragMoved = true
-    updatePointerNdc(e)
-    raycaster.setFromCamera(pointerNdc, camera)
-    if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
-      const x = snapMm(planeHit.x * 1000, e.shiftKey)
-      const z = snapMm(planeHit.z * 1000, e.shiftKey)
-      // Magnets win over the grid: align edges/centers to neighbours and walls.
-      // Магниты игнорируют весь выделенный набор — цель snapping только
-      // для невыделенных соседей.
-      const others = projectStore.modules
-        .filter(m => !projectStore.selectedModuleIds.includes(m.id))
-        .map(toSnapBox)
-      if (dragGroupOrigins.length > 1) {
-        // Групповое перетаскивание: захватчик притягивается магнитами,
-        // остальная группа едет на той же дельте одним шагом undo.
-        const grabbed = dragGroupOrigins.find(g => g.id === dragModuleId)
-        const dragged = projectStore.modules.find(m => m.id === dragModuleId)
-        let dx = 0
-        let dz = 0
-        if (grabbed && dragged && others.length > 0) {
-          const mag = magnetSnap(
-            toSnapBox({
-              position: { ...dragged.position, x, z },
-              dimensions: dragged.dimensions,
-            }),
-            others,
-            { axes: { x: true, z: true } },
-          )
-          dx = mag.x - grabbed.x
-          dz = mag.z - grabbed.z
-        }
+    const grabbedOrigin = dragGroupOrigins.find(g => g.id === dragModuleId)
+    if (!grabbedOrigin)
+      return
+    const dragged = projectStore.modules.find(m => m.id === dragModuleId)
+    if (!dragged)
+      return
+    updateDragScale(grabbedOrigin, dragged.dimensions.height)
+    const dxPx = e.clientX - dragStartX
+    const dyPx = e.clientY - dragStartY
+    // Вниз по экрану — к камере (против горизонтального forward камеры).
+    const moveX = (dragMoveRight.x * dxPx - dragMoveForward.x * dyPx) * dragWorldPerPx * 1000
+    const moveZ = (dragMoveRight.z * dxPx - dragMoveForward.z * dyPx) * dragWorldPerPx * 1000
+    const x = snapMm(grabbedOrigin.x + moveX, e.shiftKey)
+    const z = snapMm(grabbedOrigin.z + moveZ, e.shiftKey)
+    // Magnets win over the grid: align edges/centers to neighbours and walls.
+    // Магниты игнорируют весь выделенный набор — цель snapping только
+    // для невыделенных соседей.
+    const others = projectStore.modules
+      .filter(m => !projectStore.selectedModuleIds.includes(m.id))
+      .map(toSnapBox)
+    if (dragGroupOrigins.length > 1) {
+      // Групповое перетаскивание: захватчик притягивается магнитами,
+      // остальная группа едет на той же дельте одним шагом undo.
+      if (dragged) {
+        // Магниты работают и при пустом списке соседей: цель — стены x/z=0.
+        const mag = magnetSnap(
+          toSnapBox({
+            position: { ...dragged.position, x, z },
+            dimensions: dragged.dimensions,
+          }),
+          others,
+          { axes: { x: true, z: true } },
+        )
+        const dx = mag.x - grabbedOrigin.x
+        const dz = mag.z - grabbedOrigin.z
         projectStore.moveModules(
           dragGroupOrigins.map(g => ({
             id: g.id,
@@ -1589,25 +1631,24 @@ function onPointerMove(e: PointerEvent) {
           })),
           'move-group',
         )
+      }
+    } else {
+      if (dragged) {
+        const mag = magnetSnap(
+          toSnapBox({
+            position: { ...dragged.position, x, z },
+            dimensions: dragged.dimensions,
+          }),
+          others,
+          { axes: { x: true, z: true } },
+        )
+        projectStore.moveModule(dragModuleId, {
+          x: mag.x,
+          y: dragOriginY,
+          z: mag.z,
+        })
       } else {
-        const dragged = projectStore.modules.find(m => m.id === dragModuleId)
-        if (dragged) {
-          const mag = magnetSnap(
-            toSnapBox({
-              position: { ...dragged.position, x, z },
-              dimensions: dragged.dimensions,
-            }),
-            others,
-            { axes: { x: true, z: true } },
-          )
-          projectStore.moveModule(dragModuleId, {
-            x: mag.x,
-            y: dragOriginY,
-            z: mag.z,
-          })
-        } else {
-          projectStore.moveModule(dragModuleId, { x, y: dragOriginY, z })
-        }
+        projectStore.moveModule(dragModuleId, { x, y: dragOriginY, z })
       }
     }
     return
