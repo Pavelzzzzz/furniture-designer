@@ -120,7 +120,7 @@ DATABASE_URL=postgres://postgres:devpass@127.0.0.1:5432/furniture cargo test
 - **Артефакты:** `playwright-report/` и `test-results/`; CI загружает их как
   артефакт при падении (retention 7 дней).
 
-Состав e2e-сценариев (42 теста в 19 файлах):
+Состав e2e-сценариев (43 теста в 19 файлах):
 
 | Файл | Сценарии |
 |---|---|

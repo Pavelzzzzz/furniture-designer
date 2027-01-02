@@ -28,6 +28,14 @@ describe('magnetSnap', () => {
     expect(r.y).toBe(0)
   })
 
+  it('snaps to the origin walls x=0 / z=0 even with no neighbours', () => {
+    // Групповое перетаскивание игнорирует выделенные модули: список соседей пуст.
+    const r = magnetSnap({ ...base, x: 420, z: -320 }, [], { axes: { x: true, z: true } })
+    expect(r.snapped).toEqual({ x: true, y: false, z: true })
+    expect(r.x).toBe(400) // левый край 20 → 0
+    expect(r.z).toBe(-300) // передний край -20 → 0
+  })
+
   it('snaps centers to centres', () => {
     const neighbour = { ...base, x: 1000 }
     const dragged = { ...base, x: 1030 } // center 30 mm off
