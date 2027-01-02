@@ -126,6 +126,16 @@ describe('панель фурнитуры', () => {
     expect(wrapper.get('[data-testid="hardware-item-generic-leg-100"]').text()).toContain('—')
   })
 
+  it('позволяет выбрать модель фурнитуры для проекта и вернуть автоподбор', async () => {
+    const wrapper = mountPanel()
+    const projectStore = useProjectStore()
+    const select = wrapper.get('[data-testid="hardware-select-hinge"]')
+    await select.setValue('blum-clip-top-110')
+    expect(projectStore.project.hardwareSelection.hinge).toBe('blum-clip-top-110')
+    await select.setValue('')
+    expect(projectStore.project.hardwareSelection.hinge).toBeUndefined()
+  })
+
   it('показывает пустое состояние, когда каталога нет и ошибки нет', () => {
     const pinia = createPinia()
     setActivePinia(pinia)

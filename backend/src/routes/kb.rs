@@ -39,7 +39,6 @@ const HARDWARE_CATEGORIES: &[&str] = &[
     "connector",
     "handle",
 ];
-const HARDWARE_BRANDS: &[&str] = &["blum", "hettich", "gtv", "boyard", "generic"];
 const CURRENCIES: &[&str] = &["BYN", "RUB", "USD", "EUR"];
 
 fn check_enum(field: &str, value: &str, allowed: &[&str]) -> AppResult<()> {
@@ -655,16 +654,44 @@ pub struct UpsertHardware {
 }
 
 impl UpsertHardware {
-    fn validate(&self) -> AppResult<()> {
+    /// Бренд — расширяемый slug (blum, hettich, salice, …), а не закрытый список:
+    /// новые производители добавляются через админку без миграции.
+    fn normalized_brand(&self) -> AppResult<String> {
+        let brand = self.brand.trim().to_lowercase();
+        let valid = !brand.is_empty()
+            && brand.len() <= 64
+            && brand
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+        if !valid {
+            return Err(AppError::BadRequest(
+                "Поле «brand»: укажите непустой slug из латинских букв, цифр, дефиса или подчёркивания".into(),
+            ));
+        }
+        Ok(brand)
+    }
+
+    /// Проверить поля и вернуть нормализованные бренд и валюту,
+    /// чтобы хендлер не повторял нормализацию.
+    fn validate(&self) -> AppResult<(String, Option<Currency>)> {
         check_enum("category", &self.category, HARDWARE_CATEGORIES)?;
-        check_enum("brand", &self.brand, HARDWARE_BRANDS)?;
-        parse_currency(self.currency.as_deref())?;
+        let brand = self.normalized_brand()?;
+        let currency = parse_currency(self.currency.as_deref())?;
+        // Нулевая цена означала бы «бесплатно» в смете; неизвестная цена — NULL.
+        if self
+            .price
+            .is_some_and(|price| !price.is_finite() || price <= 0.0)
+        {
+            return Err(AppError::BadRequest(
+                "Поле «price» должно быть положительным (или пустым, если цена неизвестна)".into(),
+            ));
+        }
         if !self.specs.is_object() {
             return Err(AppError::BadRequest(
                 "Поле «specs» должно быть объектом характеристик".into(),
             ));
         }
-        Ok(())
+        Ok((brand, currency))
     }
 }
 
@@ -674,8 +701,7 @@ pub async fn upsert_hardware(
     Path(id): Path<String>,
     Json(body): Json<UpsertHardware>,
 ) -> AppResult<Json<KbHardware>> {
-    body.validate()?;
-    let currency = parse_currency(body.currency.as_deref())?;
+    let (brand, currency) = body.validate()?;
     let id = id.trim();
     if id.is_empty() || id.len() > 128 {
         return Err(AppError::BadRequest("Некорректный идентификатор".into()));
@@ -694,7 +720,7 @@ pub async fn upsert_hardware(
     .bind(id)
     .bind(&body.name)
     .bind(&body.category)
-    .bind(&body.brand)
+    .bind(&brand)
     .bind(&body.article)
     .bind(&body.specs)
     .bind(body.price)

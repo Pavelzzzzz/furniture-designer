@@ -530,6 +530,8 @@ export default {
     catalogNotLoaded: 'Каталог не загружен: {error}',
     retry: 'Повторить',
     empty: 'Каталога фурнитуры пока нет — он заполняется в админке.',
+    auto: 'Авто — первая подходящая',
+    pickModel: 'Модель для проекта',
     categories: {
       hinge: 'Петли',
       drawer_slide: 'Направляющие',
@@ -815,6 +817,7 @@ export default {
       brands: {
         generic: 'Прочее',
       },
+      brandHint: 'Например: blum, hettich, gtv, boyard, salice, grass, hafele',
       compat: 'Совместимость (ID модулей через запятую)',
       specsJson: 'Характеристики (JSON-объект)',
     },
