@@ -552,6 +552,8 @@ export default {
     catalogNotLoaded: 'Catalog not loaded: {error}',
     retry: 'Retry',
     empty: 'The hardware catalog is empty — fill it in the admin panel.',
+    auto: 'Auto — first compatible',
+    pickModel: 'Model for project',
     categories: {
       hinge: 'Hinges',
       drawer_slide: 'Slides',
@@ -837,6 +839,7 @@ export default {
       brands: {
         generic: 'Other',
       },
+      brandHint: 'For example: blum, hettich, gtv, boyard, salice, grass, hafele',
       compat: 'Compatibility (module IDs, comma-separated)',
       specsJson: 'Specifications (JSON object)',
     },

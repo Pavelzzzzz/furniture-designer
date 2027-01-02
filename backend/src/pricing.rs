@@ -140,9 +140,24 @@ pub fn calculate_quote(req: &QuoteRequest, book: &PriceBook) -> QuoteResponse {
         .hardware
         .iter()
         .map(|line| {
+            let article = line
+                .article
+                .as_deref()
+                .map(str::trim)
+                .filter(|a| !a.is_empty())
+                .map(normalize);
             let variants = build_variants(
                 &book.hardware_prices,
-                |p| normalize(&p.category) == normalize(&line.category),
+                |p| {
+                    let category_ok = normalize(&p.category) == normalize(&line.category);
+                    let model_ok = match &article {
+                        Some(article) => {
+                            p.article.as_deref().map(normalize).as_deref() == Some(article.as_str())
+                        }
+                        None => true,
+                    };
+                    category_ok && model_ok
+                },
                 supplier_name,
                 |p| {
                     (
@@ -313,7 +328,7 @@ mod tests {
                 HardwarePrice {
                     id: 1,
                     supplier_id: "blum".into(),
-                    article: None,
+                    article: Some("blum-hinge".into()),
                     name: "Петля Blum".into(),
                     category: "hinge".into(),
                     price: 10.0, // EUR
@@ -324,7 +339,7 @@ mod tests {
                 HardwarePrice {
                     id: 2,
                     supplier_id: "gtv".into(),
-                    article: None,
+                    article: Some("gtv-hinge".into()),
                     name: "Петля GTV".into(),
                     category: "hinge".into(),
                     price: 15.0, // BYN
@@ -477,6 +492,7 @@ mod tests {
             materials: vec![],
             hardware: vec![QuoteHardwareLine {
                 category: "hinge".into(),
+                article: None,
                 quantity: 20.0,
             }],
             services: QuoteServiceLines::default(),
@@ -489,6 +505,25 @@ mod tests {
         assert_eq!(line.best_total, 300.0); // 20 * 15
         let best = line.variants.iter().find(|v| v.is_best).unwrap();
         assert_eq!(best.supplier_id, "gtv");
+    }
+
+    #[test]
+    fn hardware_article_limits_variants_to_selected_model() {
+        let req = QuoteRequest {
+            materials: vec![],
+            hardware: vec![QuoteHardwareLine {
+                category: "hinge".into(),
+                article: Some(" GTV-HINGE ".into()),
+                quantity: 4.0,
+            }],
+            services: QuoteServiceLines::default(),
+            rates: [("EUR".to_string(), 3.35)].into_iter().collect(),
+        };
+        let resp = calculate_quote(&req, &book());
+        let line = &resp.hardware[0];
+        assert_eq!(line.variants.len(), 1);
+        assert_eq!(line.variants[0].supplier_id, "gtv");
+        assert_eq!(line.best_total, 60.0); // 4 × 15 BYN
     }
 
     #[test]
@@ -574,6 +609,7 @@ mod tests {
             materials: vec![],
             hardware: vec![QuoteHardwareLine {
                 category: "appliance:bosch-hbf014br0m".into(),
+                article: None,
                 quantity: 1.0,
             }],
             services: QuoteServiceLines::default(),

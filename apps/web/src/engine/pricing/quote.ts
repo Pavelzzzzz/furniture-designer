@@ -1,5 +1,7 @@
 import type {
+  HardwareCategory,
   HardwareItem,
+  HardwareSelection,
   Material,
   Module,
   Part,
@@ -94,6 +96,8 @@ export interface QuoteMaterialLineReq {
 
 export interface QuoteHardwareLineReq {
   category: string
+  /** Артикул явно выбранной пользователем модели; пусто — все варианты категории. */
+  article?: string | null
   quantity: number
 }
 
@@ -253,6 +257,7 @@ interface ProjectLike {
   modules: Module[]
   materials: Material[]
   hardware: HardwareItem[]
+  hardwareSelection?: HardwareSelection
   parts: Part[]
   settings: { sawKerf: number }
 }
@@ -340,17 +345,45 @@ export function buildQuoteRequest(
   }
 
   // Фурнитура: агрегация по категориям (каталог — из БЗ или проекта).
-  const hwByCategory = new Map<string, number>()
+  const hwByCategory = new Map<string, {
+    quantity: number
+    ids: Set<string>
+    articles: Set<string>
+  }>()
   for (const h of selectAllHardware(
     project.modules,
     hardwareCatalog ?? project.hardware,
+    project.hardwareSelection,
   )) {
     const cat = h.item.category
-    hwByCategory.set(cat, (hwByCategory.get(cat) || 0) + h.quantity)
+    let entry = hwByCategory.get(cat)
+    if (!entry) {
+      entry = { quantity: 0, ids: new Set(), articles: new Set() }
+      hwByCategory.set(cat, entry)
+    }
+    entry.quantity += h.quantity
+    entry.ids.add(h.item.id)
+    const article = h.item.article.trim()
+    if (article)
+      entry.articles.add(article)
   }
   const hardware: QuoteHardwareLineReq[] = []
-  for (const [category, quantity] of hwByCategory)
-    hardware.push({ category, quantity })
+  for (const [category, entry] of hwByCategory) {
+    const selectedId = project.hardwareSelection?.[category as HardwareCategory]
+    // Артикул передаём только при явном выборе модели и только если все
+    // модули категории используют именно её; иначе смета показывает все
+    // предложения категории (автоподбор и альтернативы).
+    const article
+      = selectedId
+        && entry.ids.size === 1
+        && entry.ids.has(selectedId)
+        && entry.articles.size === 1
+        ? [...entry.articles][0]
+        : undefined
+    hardware.push(article
+      ? { category, article, quantity: entry.quantity }
+      : { category, quantity: entry.quantity })
+  }
 
   // Техника из каталога — отдельные строки hardware-категорий `appliance:<id>`.
   for (const [modelId, quantity] of collectProjectAppliances(project.modules))
@@ -457,6 +490,7 @@ export function localQuote(
   for (const h of selectAllHardware(
     project.modules,
     hardwareCatalog ?? project.hardware,
+    project.hardwareSelection,
   )) {
     const cat = h.item.category
     hwQty.set(cat, (hwQty.get(cat) || 0) + h.quantity)

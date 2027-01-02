@@ -219,7 +219,7 @@ const hwForm = reactive({
   id: '',
   name: '',
   category: 'hinge' as 'hinge' | 'drawer_slide' | 'lift_system' | 'sliding_door' | 'leg' | 'connector' | 'handle',
-  brand: 'generic' as 'blum' | 'hettich' | 'gtv' | 'boyard' | 'generic',
+  brand: 'generic',
   article: '',
   specsJson: '{}',
   price: '',
@@ -619,12 +619,24 @@ onMounted(() => {
             </label>
             <label>{{ t('admin.name') }}<input v-model="hwForm.name" required></label>
             <label>{{ t('admin.brand') }}
-              <select v-model="hwForm.brand">
-                <option value="blum">Blum</option><option value="hettich">Hettich</option>
-                <option value="gtv">GTV</option><option value="boyard">Boyard</option>
-                <option value="generic">{{ t('admin.hardware.brands.generic') }}</option>
-              </select>
+              <input
+                v-model="hwForm.brand"
+                list="hardware-brand-suggestions"
+                required
+                pattern="[A-Za-z0-9_-]+"
+                :title="t('admin.hardware.brandHint')"
+              >
             </label>
+            <datalist id="hardware-brand-suggestions">
+              <option value="blum" />
+              <option value="hettich" />
+              <option value="gtv" />
+              <option value="boyard" />
+              <option value="salice" />
+              <option value="grass" />
+              <option value="hafele" />
+              <option value="generic" />
+            </datalist>
             <label>{{ t('admin.article') }}<input v-model="hwForm.article"></label>
             <label>{{ t('admin.price') }}<input v-model="hwForm.price" type="number" step="0.01"></label>
             <label>{{ t('admin.currency') }}

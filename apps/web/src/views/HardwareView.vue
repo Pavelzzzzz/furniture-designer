@@ -12,7 +12,11 @@ const catalog = kbStore.catalog
 
 // Каталог фурнитуры — из базы знаний (backend), не из проекта.
 const grouped = computed(() =>
-  selectAllHardware(projectStore.modules, catalog.hardware()),
+  selectAllHardware(
+    projectStore.modules,
+    catalog.hardware(),
+    projectStore.project.hardwareSelection,
+  ),
 )
 
 const byBrand = computed(() => {

@@ -225,7 +225,7 @@ pub struct KbHardware {
     pub name: String,
     /// hinge | drawer_slide | lift_system | sliding_door | leg | connector | handle
     pub category: String,
-    /// blum | hettich | gtv | boyard | generic
+    /// Расширяемый slug производителя (blum, hettich, gtv, boyard, salice, …).
     pub brand: String,
     pub article: String,
     pub specs: serde_json::Value,
@@ -279,6 +279,9 @@ pub struct QuoteMaterialLine {
 pub struct QuoteHardwareLine {
     /// Категория фурнитуры: hinge, drawer_slide, ...
     pub category: String,
+    /// Артикул выбранной модели: если задан, цены подбираются только по нему.
+    #[serde(default)]
+    pub article: Option<String>,
     pub quantity: f64,
 }
 

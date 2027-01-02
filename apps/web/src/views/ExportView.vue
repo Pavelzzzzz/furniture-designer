@@ -47,7 +47,11 @@ const parts = computed(() => projectStore.parts)
 const partPieces = computed(() => countPartPieces(parts.value))
 // Каталог фурнитуры — из базы знаний (backend), не из проекта.
 const hardwareList = computed(() =>
-  selectAllHardware(projectStore.modules, catalog.hardware()),
+  selectAllHardware(
+    projectStore.modules,
+    catalog.hardware(),
+    projectStore.project.hardwareSelection,
+  ),
 )
 
 const totalSheets = computed(() => {
